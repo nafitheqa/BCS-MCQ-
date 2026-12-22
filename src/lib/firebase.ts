@@ -21,6 +21,7 @@ import {
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocFromServer,
@@ -1028,6 +1029,7 @@ function mapFeedbackDoc(id: string, data: Record<string, unknown>): FeedbackMess
   const createdTs = data.createdAt as { toMillis?: () => number } | undefined;
   const updatedTs = data.updatedAt as { toMillis?: () => number } | undefined;
   const closedTs = data.closedAt as { toMillis?: () => number } | undefined;
+  const reopenedTs = data.reopenedAt as { toMillis?: () => number } | undefined;
   const rawCat = String(data.category || 'suggestion');
   const category: FeedbackCategory =
     rawCat === 'correction' || rawCat === 'bug' || rawCat === 'contact'
@@ -1079,6 +1081,19 @@ function mapFeedbackDoc(id: string, data: Record<string, unknown>): FeedbackMess
     replyCount,
     lastReplyBy,
     closedAtMs: typeof closedTs?.toMillis === 'function' ? closedTs.toMillis() : undefined,
+    reopenedAtMs:
+      typeof reopenedTs?.toMillis === 'function' ? reopenedTs.toMillis() : undefined,
+    reopenCount:
+      typeof data.reopenCount === 'number' && Number.isFinite(data.reopenCount)
+        ? Math.max(0, Math.floor(data.reopenCount))
+        : 0,
+    deletionRequested: Boolean(data.deletionRequested),
+    deletionRequestReason:
+      typeof data.deletionRequestReason === 'string' ? data.deletionRequestReason : undefined,
+    deletionRequestedAtMs:
+      typeof (data.deletionRequestedAt as { toMillis?: () => number })?.toMillis === 'function'
+        ? (data.deletionRequestedAt as { toMillis?: () => number }).toMillis!()
+        : undefined,
     createdAtMs: typeof createdTs?.toMillis === 'function' ? createdTs.toMillis() : undefined,
     updatedAtMs: typeof updatedTs?.toMillis === 'function' ? updatedTs.toMillis() : undefined,
   };
@@ -1457,6 +1472,75 @@ export async function updateFeedbackStatusAdmin(
   }
 }
 
+export async function reopenFeedbackTicketAdmin(
+  user: User,
+  ticket: FeedbackMessage,
+  rawNote?: string,
+  senderUsername?: string,
+): Promise<{ reply?: TicketReply; nextReopenCount: number }> {
+  if (!isOwnerAdmin(user)) {
+    throw new Error('শুধুমাত্র যাচাইকৃত Admin বন্ধ টিকেট পুনরায় খুলতে পারবেন।');
+  }
+  if (ticket.status !== 'closed') {
+    throw new Error('শুধুমাত্র বন্ধ (Closed) টিকেট পুনরায় খোলা যায়।');
+  }
+
+  const safeId = ticket.id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const path = `feedback/${safeId}`;
+  const cleanNote = String(rawNote || '').trim().slice(0, 2000);
+  const nextReopenCount = (ticket.reopenCount || 0) + 1;
+  const cleanUsername =
+    senderUsername && !validateUsername(senderUsername)
+      ? normalizeUsername(senderUsername)
+      : '';
+
+  const ticketUpdate: Record<string, unknown> = {
+    status: 'reviewed',
+    closedAt: deleteField(),
+    reopenedAt: serverTimestamp(),
+    reopenCount: nextReopenCount,
+    updatedAt: serverTimestamp(),
+  };
+
+  let createdReply: TicketReply | undefined;
+
+  try {
+    const batch = writeBatch(db);
+    if (cleanNote) {
+      const replyId = `rep_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const replyPayload: Record<string, unknown> = {
+        feedbackId: safeId,
+        senderUid: user.uid,
+        senderRole: 'admin',
+        senderName: 'প্রজ্ঞাচর্চা অ্যাডমিন',
+        message: cleanNote,
+        createdAt: serverTimestamp(),
+      };
+      if (cleanUsername) {
+        replyPayload.senderUsername = cleanUsername;
+      }
+      ticketUpdate.replyCount = increment(1);
+      ticketUpdate.lastReplyBy = 'admin';
+      batch.set(doc(db, 'feedback', safeId, 'replies', replyId), replyPayload);
+      createdReply = {
+        id: replyId,
+        feedbackId: safeId,
+        senderUid: user.uid,
+        senderRole: 'admin',
+        senderName: 'প্রজ্ঞাচর্চা অ্যাডমিন',
+        senderUsername: cleanUsername || undefined,
+        message: cleanNote,
+        createdAtMs: Date.now(),
+      };
+    }
+    batch.update(doc(db, 'feedback', safeId), ticketUpdate);
+    await batch.commit();
+    return { reply: createdReply, nextReopenCount };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function deleteFeedbackMessage(id: string): Promise<void> {
   const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '');
   const path = `feedback/${safeId}`;
@@ -1466,3 +1550,94 @@ export async function deleteFeedbackMessage(id: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+/**
+ * Admin cannot unilaterally delete a ticket (so audit records cannot be destroyed).
+ * Instead, admin can issue a formal deletion request with a reason to the user.
+ */
+export async function requestFeedbackDeletionAdmin(
+  user: User,
+  ticket: FeedbackMessage,
+  reason: string,
+): Promise<void> {
+  if (!isOwnerAdmin(user)) {
+    throw new Error('শুধুমাত্র অনুমোদিত Admin মুছে ফেলার অনুরোধ পাঠাতে পারেন।');
+  }
+  const safeId = ticket.id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const path = `feedback/${safeId}`;
+  const cleanReason = (
+    reason || 'সমস্যা সমাধান হওয়ায় টিকেটটি মুছে ফেলার অনুরোধ করা হলো।'
+  )
+    .trim()
+    .slice(0, 1000);
+  try {
+    await updateDoc(doc(db, 'feedback', safeId), {
+      deletionRequested: true,
+      deletionRequestReason: cleanReason,
+      deletionRequestedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+/**
+ * Admin cancels a pending deletion request.
+ */
+export async function cancelFeedbackDeletionAdmin(
+  user: User,
+  ticket: FeedbackMessage,
+): Promise<void> {
+  if (!isOwnerAdmin(user)) {
+    throw new Error('শুধুমাত্র অনুমোদিত Admin এই অনুরোধ প্রত্যাহার করতে পারেন।');
+  }
+  const safeId = ticket.id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const path = `feedback/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'feedback', safeId), {
+      deletionRequested: false,
+      deletionRequestReason: deleteField(),
+      deletionRequestedAt: deleteField(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+/**
+ * User responds to an admin deletion request:
+ * - If accepted: user deletes the ticket from their end (permitted by Firestore rules).
+ * - If declined: user resets the deletion request flag, keeping the ticket intact as proof.
+ */
+export async function respondToDeletionRequestUser(
+  user: User,
+  ticket: FeedbackMessage,
+  accept: boolean,
+): Promise<void> {
+  if (!user || user.uid !== ticket.senderUid) {
+    throw new Error('শুধুমাত্র টিকেট প্রেরণকারী শিক্ষার্থী এই অনুরোধে সাড়া দিতে পারেন।');
+  }
+  const safeId = ticket.id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const path = `feedback/${safeId}`;
+  if (accept) {
+    try {
+      await deleteDoc(doc(db, 'feedback', safeId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
+  } else {
+    try {
+      await updateDoc(doc(db, 'feedback', safeId), {
+        deletionRequested: false,
+        deletionRequestReason: deleteField(),
+        deletionRequestedAt: deleteField(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  }
+}
+

@@ -38,6 +38,7 @@ import {
   type AchievementItem,
   type UserStats,
 } from '../lib/gamification';
+import { OWNER_ADMIN_EMAIL } from '../lib/firebase';
 
 interface ProfileViewProps {
   user: User | null;
@@ -554,7 +555,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {/* Email Verification Warning (only shown when Owner Admin email needs verification for Admin Panel) */}
       {user &&
         !user.emailVerified &&
-        (user.email || '').trim().toLowerCase() === 'nafitheqa@gmail.com' && (
+        (user.email || '').trim().toLowerCase() === OWNER_ADMIN_EMAIL && (
           <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warn-line bg-warn-bg px-5 py-4 text-warn">
             <div className="flex items-start gap-3 min-w-0">
               <MailWarning className="h-5 w-5 shrink-0 mt-0.5" />

@@ -939,7 +939,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
               }
               className="h-4 w-4 accent-emerald-brand"
             />
-            অপশনের ক্রমও এলোমেলো করুন
+            অপশনের ক্রম অটো এলোমেলো রাখুন
           </label>
         </div>
 

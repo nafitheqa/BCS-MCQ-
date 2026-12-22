@@ -15,6 +15,7 @@ import {
   MessageSquare,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Send,
   Trash2,
@@ -120,8 +121,10 @@ interface AdminViewProps {
     ticket: FeedbackMessage,
     status: FeedbackStatus,
   ) => Promise<void>;
+  onReopenTicket: (ticket: FeedbackMessage, note?: string) => Promise<void>;
   onSearchTicketById: (code: string) => Promise<FeedbackMessage[]>;
-  onDeleteFeedback: (id: string) => Promise<void>;
+  onRequestDeletion: (ticket: FeedbackMessage, reason: string) => Promise<void>;
+  onCancelDeletionRequest: (ticket: FeedbackMessage) => Promise<void>;
   onConfirm: (state: ConfirmModalState) => void;
   onToast: (msg: string) => void;
 }
@@ -163,11 +166,16 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onLoadReplies,
   onSendTicketReply,
   onUpdateTicketStatus,
+  onReopenTicket,
   onSearchTicketById,
-  onDeleteFeedback,
+  onRequestDeletion,
+  onCancelDeletionRequest,
   onConfirm,
   onToast,
 }) => {
+  const [deleteReqTicket, setDeleteReqTicket] = useState<FeedbackMessage | null>(null);
+  const [deleteReqReason, setDeleteReqReason] = useState('');
+  const [deleteReqBusy, setDeleteReqBusy] = useState(false);
 
   // Add single question state
   const [cat, setCat] = useState('');
@@ -206,13 +214,16 @@ export const AdminView: React.FC<AdminViewProps> = ({
     () => feedbackItems.some(isActionableAdminTicket) || Boolean(focusTicketRequest),
   );
   const [feedbackFilter, setFeedbackFilter] = useState<
-    'all' | 'new' | 'reviewed' | 'resolved'
+    'all' | 'new' | 'reviewed' | 'resolved' | 'closed'
   >('all');
   const [ticketSearch, setTicketSearch] = useState('');
   const [searchingTicketId, setSearchingTicketId] = useState(false);
   const [expandedTicketIds, setExpandedTicketIds] = useState<Record<string, boolean>>({});
   const [highlightedTicketId, setHighlightedTicketId] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [reopenTargetId, setReopenTargetId] = useState<string | null>(null);
+  const [reopenNote, setReopenNote] = useState('');
+  const [reopenError, setReopenError] = useState('');
   const [busyFeedbackId, setBusyFeedbackId] = useState<string | null>(null);
   const [copiedTicketId, setCopiedTicketId] = useState<string | null>(null);
   const userToggledFeedbackRef = React.useRef(false);
@@ -259,7 +270,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
     const targetTicket = feedbackItems.find((item) => item.id === targetId);
     setOpenFeedbackBox(true);
     if (targetTicket?.status === 'closed') {
-      setTicketSearch(targetTicket.ticketId);
+      setTicketSearch('');
+      setFeedbackFilter('closed');
     } else {
       setTicketSearch('');
       setFeedbackFilter('all');
@@ -303,6 +315,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
           .toLowerCase();
         return hay.includes(q) || (qCode.length >= 4 && item.ticketId.toLowerCase().includes(qCode));
       });
+    }
+    if (feedbackFilter === 'closed') {
+      return feedbackItems.filter((item) => item.status === 'closed');
     }
     return feedbackFilter === 'all'
       ? activeFeedbackItems
@@ -773,29 +788,39 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-line bg-canvas p-1 shrink-0">
                   {(
                     [
-                      { id: 'all', label: `চলমান (${activeFeedbackItems.length})` },
-                      { id: 'new', label: `নতুন (${newFeedbackCount})` },
+                      { id: 'all', label: `চলমান`, count: activeFeedbackItems.length },
+                      { id: 'new', label: `নতুন`, count: newFeedbackCount },
                       {
                         id: 'reviewed',
-                        label: `দেখা (${activeFeedbackItems.filter((f) => f.status === 'reviewed').length})`,
+                        label: `দেখা`,
+                        count: activeFeedbackItems.filter((f) => f.status === 'reviewed').length,
                       },
                       {
                         id: 'resolved',
-                        label: `সমাধান (${activeFeedbackItems.filter((f) => f.status === 'resolved').length})`,
+                        label: `সমাধান`,
+                        count: activeFeedbackItems.filter((f) => f.status === 'resolved').length,
                       },
+                      { id: 'closed', label: `বন্ধ`, count: closedFeedbackCount },
                     ] as const
-                  ).map((chip) => (
+                  ).map((tab) => (
                     <button
-                      key={chip.id}
+                      key={tab.id}
                       type="button"
-                      onClick={() => setFeedbackFilter(chip.id)}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                        feedbackFilter === chip.id
+                      onClick={() => setFeedbackFilter(tab.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-all duration-150 whitespace-nowrap cursor-pointer ${
+                        feedbackFilter === tab.id
                           ? 'bg-emerald-deep text-white shadow-xs'
-                          : 'text-ink-muted hover:text-ink'
+                          : 'text-ink-muted hover:text-ink hover:bg-surface/70'
                       }`}
                     >
-                      {chip.label}
+                      <span>{tab.label}</span>
+                      <span
+                        className={`text-[11px] tabular-nums ${
+                          feedbackFilter === tab.id ? 'text-white/80' : 'text-ink-soft'
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -803,10 +828,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
             </div>
 
             {isSearchingTickets ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brass-line bg-brass-tint/60 px-3 py-2 text-[11.5px] text-[#6b4d12]">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brass-line bg-brass-tint/55 px-3.5 py-2 text-[11.5px] text-[#6b4d12]">
                 <span>
                   <strong>“{trimmedSearch}”</strong> এর জন্য{' '}
-                  <strong>{filteredFeedback.length}টি</strong> ফলাফল (বন্ধ/Closed টিকেটসহ দেখানো হচ্ছে)
+                  <strong className="tabular-nums">{filteredFeedback.length}টি</strong> ফলাফল (বন্ধ টিকেটসহ)
                 </span>
                 <button
                   type="button"
@@ -816,9 +841,15 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   সার্চ বন্ধ করুন
                 </button>
               </div>
+            ) : feedbackFilter === 'closed' ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-canvas/70 px-3.5 py-2 text-[11.5px] text-ink-muted">
+                <span>
+                  আর্কাইভ করা বন্ধ টিকেটসমূহ — যেকোনো টিকেট থেকে <strong className="text-ink">“পুনরায় খুলুন”</strong> চেপে পুনরায় সক্রিয় করতে পারবেন।
+                </span>
+              </div>
             ) : closedFeedbackCount > 0 ? (
-              <p className="text-[11px] text-ink-soft">
-                বন্ধ (Closed) হওয়া <span className="font-semibold tabular-nums">{closedFeedbackCount}</span>টি টিকেট ইনবক্স পরিচ্ছন্ন রাখতে হাইড করা আছে — সার্চ বক্সে Ticket ID বা নাম লিখে পুনরায় আনতে পারবেন।
+              <p className="text-[11.5px] text-ink-soft">
+                বন্ধ হওয়া <span className="font-semibold tabular-nums text-ink-muted">{closedFeedbackCount}টি</span> টিকেট আর্কাইভে আছে — উপরের <button type="button" onClick={() => setFeedbackFilter('closed')} className="font-semibold text-emerald-deep underline underline-offset-2 hover:text-emerald-brand cursor-pointer">বন্ধ ({closedFeedbackCount})</button> ট্যাব অথবা সার্চ থেকে খুলতে ও পুনরায় সক্রিয় করতে পারবেন।
               </p>
             ) : null}
 
@@ -868,64 +899,90 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-ink-muted">
                             <button
                               type="button"
                               onClick={() => void handleCopyTicket(item.ticketId)}
                               title="Ticket ID কপি করুন"
-                              className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-ink hover:border-emerald-brand cursor-pointer"
+                              className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-ink hover:text-emerald-brand transition-colors cursor-pointer"
                             >
                               <span>#{item.ticketId}</span>
                               {copiedTicketId === item.ticketId ? (
-                                <Check className="h-2.5 w-2.5 text-ok" />
+                                <Check className="h-3 w-3 text-ok" />
                               ) : (
-                                <Copy className="h-2.5 w-2.5 text-ink-soft" />
+                                <Copy className="h-3 w-3 text-ink-soft" />
                               )}
                             </button>
-                            <span className="font-semibold text-ink-muted">
-                              {FEEDBACK_CATEGORY_LABELS[item.category]}
-                            </span>
+                            <span aria-hidden="true" className="text-line-strong">·</span>
+                            <span>{FEEDBACK_CATEGORY_LABELS[item.category]}</span>
+                            <span aria-hidden="true" className="text-line-strong">·</span>
                             <span
-                              className={`rounded-md border px-1.5 py-0.5 text-[10.5px] font-bold ${statusMeta.cls}`}
+                              className={`font-bold ${
+                                item.status === 'new'
+                                  ? 'text-warn'
+                                  : item.status === 'reviewed'
+                                    ? 'text-[#7c5915]'
+                                    : item.status === 'resolved'
+                                      ? 'text-ok'
+                                      : 'text-ink-muted'
+                              }`}
                             >
                               {statusMeta.label}
                             </span>
                             {isWaitingReply && (
-                              <span className="rounded-md border border-warn-line bg-warn-bg px-1.5 py-0.5 text-[10px] font-bold text-warn">
-                                নতুন ইউজার রিপ্লাই
-                              </span>
+                              <>
+                                <span aria-hidden="true" className="text-line-strong">·</span>
+                                <span className="font-bold text-warn">
+                                  নতুন রিপ্লাই
+                                </span>
+                              </>
+                            )}
+                            {(item.reopenCount || 0) > 0 && (
+                              <>
+                                <span aria-hidden="true" className="text-line-strong">·</span>
+                                <span className="inline-flex items-center gap-1 font-semibold text-emerald-deep">
+                                  <RotateCcw className="h-2.5 w-2.5" />
+                                  পুনরায় খোলা ({item.reopenCount})
+                                </span>
+                              </>
                             )}
                             {item.refTicketId && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setTicketSearch(item.refTicketId || '');
-                                  void handleSearchTickets(item.refTicketId || '');
-                                }}
-                                title="রেফারেন্স করা টিকেট দেখুন"
-                                className="inline-flex items-center gap-0.5 rounded-md border border-brass-line bg-brass-tint px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#6b4d12] hover:underline cursor-pointer"
-                              >
-                                <Hash className="h-2.5 w-2.5" />
-                                রেফ: {item.refTicketId}
-                              </button>
+                              <>
+                                <span aria-hidden="true" className="text-line-strong">·</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setTicketSearch(item.refTicketId || '');
+                                    void handleSearchTickets(item.refTicketId || '');
+                                  }}
+                                  title="রেফারেন্স করা টিকেট দেখুন"
+                                  className="inline-flex items-center gap-0.5 font-mono text-[11px] font-semibold text-[#7c5915] hover:underline cursor-pointer"
+                                >
+                                  <Hash className="h-2.5 w-2.5" />
+                                  রেফ {item.refTicketId}
+                                </button>
+                              </>
                             )}
                             {item.createdAtMs && (
-                              <span className="text-ink-soft">
-                                · {formatRelativeTime(item.createdAtMs)}
-                              </span>
+                              <>
+                                <span aria-hidden="true" className="text-line-strong">·</span>
+                                <span className="text-ink-soft">
+                                  {formatRelativeTime(item.createdAtMs)}
+                                </span>
+                              </>
                             )}
                           </div>
-                          <h4 className="text-[13.5px] font-bold text-ink leading-snug">
+                          <h4 className="text-[14px] font-bold text-ink leading-snug">
                             {item.subject}
                           </h4>
-                          <p className="text-[11px] text-ink-muted">
+                          <p className="text-[11.5px] text-ink-muted">
                             <strong className="text-ink">{item.senderName}</strong>
                             {item.senderUsername ? (
                               <span className="ml-1 font-semibold text-emerald-brand">
                                 @{item.senderUsername}
                               </span>
                             ) : null}
-                            <span className="ml-1 text-ink-soft">
+                            <span className="ml-1.5 text-ink-soft">
                               · {item.senderEmail}
                             </span>
                           </p>
@@ -973,7 +1030,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                               disabled={isBusy}
                               onClick={() =>
                                 onConfirm({
-                                  message: `Ticket #${item.ticketId} সম্পূর্ণ বন্ধ (Closed) করবেন? বন্ধ করলে কেউ আর এই টিকেটে রিপ্লাই দিতে পারবে না এবং এটি ইনবক্স থেকে হাইড হয়ে যাবে (সার্চ করে ফিরিয়ে আনা যাবে)।`,
+                                  message: `Ticket #${item.ticketId} সম্পূর্ণ বন্ধ (Closed) করবেন? বন্ধ করলে এটি আর্কাইভে চলে যাবে এবং কেউ রিপ্লাই দিতে পারবে না। প্রয়োজনে পরে “বন্ধ” ট্যাব থেকে পুনরায় খোলা যাবে।`,
                                   confirmLabel: 'সম্পূর্ণ বন্ধ করুন',
                                   onConfirm: () => {
                                     setBusyFeedbackId(item.id);
@@ -989,29 +1046,64 @@ export const AdminView: React.FC<AdminViewProps> = ({
                               সম্পূর্ণ বন্ধ করুন
                             </button>
                           )}
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() =>
-                              onConfirm({
-                                message: `Ticket #${item.ticketId} ("${item.subject}") স্থায়ীভাবে মুছে ফেলবেন?`,
-                                confirmLabel: 'মুছুন',
-                                destructive: true,
-                                onConfirm: () => {
-                                  setBusyFeedbackId(item.id);
-                                  void onDeleteFeedback(item.id).finally(() =>
-                                    setBusyFeedbackId(null),
-                                  );
-                                },
-                              })
-                            }
-                            aria-label="টিকেট মুছুন"
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-surface text-ink-soft hover:border-bad-line hover:bg-bad-bg hover:text-bad transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          {isClosed && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => {
+                                setReopenError('');
+                                if (reopenTargetId === item.id) {
+                                  setReopenTargetId(null);
+                                  setReopenNote('');
+                                } else {
+                                  setReopenTargetId(item.id);
+                                  setReopenNote('');
+                                }
+                              }}
+                              className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-emerald-brand/35 bg-emerald-tint px-2.5 text-[11px] font-bold text-emerald-deep hover:bg-emerald-brand hover:text-white transition-colors cursor-pointer"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              পুনরায় খুলুন
+                            </button>
+                          )}
+                          {item.deletionRequested ? (
+                            <div className="inline-flex items-center gap-1.5 rounded-lg border border-brass-line bg-brass-tint px-2 py-0.5 text-[11px] font-semibold text-[#6b4d12]">
+                              <span>ইউজার সম্মতির অপেক্ষায়</span>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void onCancelDeletionRequest(item)}
+                                className="underline hover:text-bad font-bold cursor-pointer ml-1"
+                                title="অনুরোধ বাতিল করুন"
+                              >
+                                প্রত্যাহার
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => {
+                                setDeleteReqTicket(item);
+                                setDeleteReqReason('সমস্যা সমাধান হওয়ায় টিকেটটি মুছে ফেলার অনুরোধ করা হলো।');
+                              }}
+                              aria-label="মুছে ফেলার অনুরোধ পাঠান"
+                              title="ইউজারকে মুছে ফেলার অনুরোধ পাঠান"
+                              className="inline-flex h-7 items-center gap-1 rounded-lg border border-line bg-surface px-2 text-[11px] font-medium text-ink-muted hover:border-bad-line hover:bg-bad-bg hover:text-bad transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              <span>মুছে ফেলার অনুরোধ</span>
+                            </button>
+                          )}
                         </div>
                       </div>
+
+                      {item.deletionRequested && (
+                        <div className="rounded-lg border border-brass-line/80 bg-brass-tint/60 px-3 py-1.5 text-[11.5px] text-[#6b4d12] flex items-center gap-1.5">
+                          <span className="font-bold">⚠️ পেন্ডিং অনুরোধ:</span>
+                          <span>{item.deletionRequestReason || 'টিকেট মুছে ফেলার অনুরোধ পাঠানো হয়েছে।'} ইউজার গ্রহণ করলেই কেবল মুছে যাবে।</span>
+                        </div>
+                      )}
 
                       <p className="rounded-lg border border-line/70 bg-surface px-3 py-2 text-xs text-ink whitespace-pre-wrap leading-relaxed">
                         {item.message}
@@ -1104,12 +1196,118 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       )}
 
                       {isClosed ? (
-                        <div className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-[11px] font-medium text-ink-muted">
-                          <Lock className="h-3.5 w-3.5 shrink-0 text-ink-soft" />
-                          <span>
-                            টিকেটটি সম্পূর্ণ বন্ধ (Closed) — কেউ আর এখানে রিপ্লাই পাঠাতে পারবেন না।
-                          </span>
-                        </div>
+                        reopenTargetId === item.id ? (
+                          <div className="rounded-xl border border-emerald-brand/30 bg-emerald-tint/35 p-3.5 space-y-2.5 animate-soft-enter">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 text-xs font-bold text-emerald-deep">
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                <span>টিকেট #{item.ticketId} পুনরায় খুলুন</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReopenTargetId(null);
+                                  setReopenNote('');
+                                  setReopenError('');
+                                }}
+                                aria-label="বাতিল করুন"
+                                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-soft hover:bg-surface hover:text-ink cursor-pointer"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                            <p className="text-[11px] text-ink-muted leading-relaxed">
+                              পুনরায় খুললে টিকেটটি <strong>“দেখা হয়েছে”</strong> অবস্থায় ফিরে যাবে এবং ইউজার আবার রিপ্লাই দিতে পারবেন। নিচে ঐচ্ছিক একটি কারণ/নোট লিখলে তা কথোপকথনে যুক্ত হবে।
+                            </p>
+                            <textarea
+                              rows={2}
+                              maxLength={2000}
+                              value={reopenNote}
+                              onChange={(e) => setReopenNote(e.target.value)}
+                              placeholder="যেমন: আপনার বিষয়টি পুনরায় যাচাই করা হচ্ছে… (ঐচ্ছিক)"
+                              className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-emerald-brand focus:outline-none resize-none"
+                            />
+                            {reopenError && (
+                              <p className="text-[11px] font-medium text-bad">
+                                {reopenError}
+                              </p>
+                            )}
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => {
+                                  setReopenTargetId(null);
+                                  setReopenNote('');
+                                  setReopenError('');
+                                }}
+                                className="btn-secondary h-8 px-3 text-xs"
+                              >
+                                বাতিল
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={async () => {
+                                  setReopenError('');
+                                  setBusyFeedbackId(item.id);
+                                  try {
+                                    await onReopenTicket(item, reopenNote.trim() || undefined);
+                                    setReopenTargetId(null);
+                                    setReopenNote('');
+                                    setFeedbackFilter('reviewed');
+                                    setExpandedTicketIds((prev) => ({
+                                      ...prev,
+                                      [item.id]: true,
+                                    }));
+                                    void onLoadReplies(item.id);
+                                  } catch (err) {
+                                    setReopenError(
+                                      err instanceof Error && err.message
+                                        ? err.message
+                                        : 'টিকেট পুনরায় খোলা যায়নি।',
+                                    );
+                                  } finally {
+                                    setBusyFeedbackId(null);
+                                  }
+                                }}
+                                className="btn-primary h-8 px-3.5 text-xs"
+                              >
+                                {isBusy ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <RotateCcw className="h-3.5 w-3.5" />
+                                )}
+                                পুনরায় সক্রিয় করুন
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-[11px] text-ink-muted">
+                            <span className="inline-flex items-center gap-2">
+                              <Lock className="h-3.5 w-3.5 shrink-0 text-ink-soft" />
+                              <span>
+                                আর্কাইভ করা টিকেট
+                                {item.closedAtMs
+                                  ? ` · বন্ধ হয়েছে ${formatRelativeTime(item.closedAtMs)}`
+                                  : ''}
+                              </span>
+                            </span>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => {
+                                setReopenError('');
+                                setReopenTargetId(item.id);
+                                setReopenNote('');
+                              }}
+                              className="inline-flex items-center gap-1 font-bold text-emerald-deep hover:underline cursor-pointer"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              টিকেট পুনরায় খুলুন
+                            </button>
+                          </div>
+                        )
                       ) : (
                         <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                           <input
@@ -1723,6 +1921,74 @@ export const AdminView: React.FC<AdminViewProps> = ({
           </div>
         )}
       </section>
+
+      {/* Admin Two-Party Deletion Request Modal */}
+      {deleteReqTicket && (
+        <div
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#071610]/60 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="animate-modal-enter w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-ink">
+                টিকেট মুছে ফেলার অনুরোধ পাঠান (#{deleteReqTicket.ticketId})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDeleteReqTicket(null)}
+                className="rounded-lg p-1 text-ink-muted hover:bg-surface-subtle cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-ink-muted leading-relaxed">
+              অডিট ও রেকর্ডের স্বচ্ছতার জন্য অ্যাডমিন একতরফা টিকেট মুছতে পারেন না। ইউজারকে একটি অনুরোধ পাঠানো হবে, ইউজার সম্মতি জানিয়ে অনুমোদন করলেই কেবল টিকেটটি মুছে যাবে।
+            </p>
+
+            <div>
+              <label className="block text-xs font-semibold text-ink-muted mb-1">
+                অনুরোধের কারণ (ইউজার দেখতে পাবেন)
+              </label>
+              <textarea
+                rows={3}
+                maxLength={1000}
+                value={deleteReqReason}
+                onChange={(e) => setDeleteReqReason(e.target.value)}
+                placeholder="যেমন: সমস্যার সঠিক সমাধান হয়েছে এবং উভয় পক্ষের সম্মতি আছে…"
+                className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-emerald-brand focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteReqTicket(null)}
+                className="rounded-xl border border-line px-3.5 py-1.5 text-xs font-semibold text-ink-muted hover:bg-surface-subtle cursor-pointer"
+              >
+                বাতিল
+              </button>
+              <button
+                type="button"
+                disabled={deleteReqBusy || !deleteReqReason.trim()}
+                onClick={async () => {
+                  setDeleteReqBusy(true);
+                  try {
+                    await onRequestDeletion(deleteReqTicket, deleteReqReason.trim());
+                    setDeleteReqTicket(null);
+                  } finally {
+                    setDeleteReqBusy(false);
+                  }
+                }}
+                className="btn-primary h-8 px-4 text-xs font-semibold"
+              >
+                {deleteReqBusy ? 'পাঠানো হচ্ছে…' : 'অনুরোধ পাঠান'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

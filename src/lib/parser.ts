@@ -285,8 +285,8 @@ export function formatDuration(seconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-export function formatRelativeTime(timestamp: number): string {
-  if (!timestamp) return 'এখনো হয়নি';
+export function formatRelativeTime(timestamp?: number | null): string {
+  if (!timestamp || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) return 'এইমাত্র';
   const mins = Math.round((Date.now() - timestamp) / 60000);
   if (mins < 1) return 'এইমাত্র';
   if (mins < 60) return `${mins} মিনিট আগে`;
@@ -302,3 +302,62 @@ export function shuffleArray<T>(arr: T[]): T[] {
   }
   return copy;
 }
+
+const FIXED_POSITION_OPTION_RE =
+  /(উপরের\s*(সব|সবগুলো|সবকটি|কোনোটিই|কোনটিই|উভয়)|সব\s*গুলো|সবগুলো|সব\s*কটি|সবকটি|কোনটিই\s*নয়|কোনোটিই\s*নয়|কোনটি\s*নয়|কোনোটি\s*নয়|উভয়ই|ক\s*(ও|এবং)\s*খ|all\s+of\s+the\s+above|none\s+of\s+the\s+above|both\s+(\(?a\)?\s+and\s+\(?b\)?|of\s+the\s+above))/i;
+
+/**
+ * Shuffles a question's answer options while keeping positional phrases
+ * ("উপরের সবগুলো", "কোনটিই নয়", "All of the above", etc.) anchored in place,
+ * and ensures a different order from the original when ≥ 2 options can move.
+ */
+export function shuffleQuestionOptions<T extends { opts: string[]; ans: number }>(
+  q: T,
+): T {
+  const len = q.opts.length;
+  if (len < 2) return q;
+
+  const fixedPositions = new Set<number>();
+  q.opts.forEach((opt, idx) => {
+    if (FIXED_POSITION_OPTION_RE.test(opt)) {
+      fixedPositions.add(idx);
+    }
+  });
+
+  const movableIndices: number[] = [];
+  for (let i = 0; i < len; i++) {
+    if (!fixedPositions.has(i)) {
+      movableIndices.push(i);
+    }
+  }
+
+  // If fewer than 2 options can safely move, keep original order
+  if (movableIndices.length < 2) return q;
+
+  let shuffledMovable = shuffleArray(movableIndices);
+  // Guarantee the order actually changes when shuffling (avoid same-sequence luck)
+  const isUnchanged = shuffledMovable.every((origIdx, i) => origIdx === movableIndices[i]);
+  if (isUnchanged) {
+    // Rotate or swap first two unique entries so sequence strictly differs
+    const first = shuffledMovable[0];
+    shuffledMovable = [...shuffledMovable.slice(1), first];
+  }
+
+  const perm = new Array<number>(len);
+  let mPtr = 0;
+  for (let i = 0; i < len; i++) {
+    if (fixedPositions.has(i)) {
+      perm[i] = i;
+    } else {
+      perm[i] = shuffledMovable[mPtr++];
+    }
+  }
+
+  const nextAns = perm.indexOf(q.ans);
+  return {
+    ...q,
+    opts: perm.map((idx) => q.opts[idx]),
+    ans: nextAns >= 0 ? nextAns : q.ans,
+  };
+}
+

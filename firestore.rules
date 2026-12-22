@@ -137,7 +137,8 @@ service cloud.firestore {
           'ticketId', 'senderUid', 'senderName', 'senderUsername', 'senderEmail',
           'category', 'subject', 'message', 'refTicketId', 'refTicketDocId',
           'status', 'adminReply', 'replyCount', 'lastReplyBy', 'closedAt',
-          'createdAt', 'updatedAt'
+          'reopenedAt', 'reopenCount', 'deletionRequested', 'deletionRequestReason',
+          'deletionRequestedAt', 'createdAt', 'updatedAt'
         ])
         && (!('ticketId' in data) || isValidTicketCode(data.ticketId))
         && data.senderUid is string && isValidId(data.senderUid)
@@ -154,6 +155,11 @@ service cloud.firestore {
         && (!('replyCount' in data) || (data.replyCount is number && data.replyCount >= 0 && data.replyCount <= 10000))
         && (!('lastReplyBy' in data) || (data.lastReplyBy is string && (data.lastReplyBy in ['user', 'admin'])))
         && (!('closedAt' in data) || data.closedAt is timestamp)
+        && (!('reopenedAt' in data) || data.reopenedAt is timestamp)
+        && (!('reopenCount' in data) || (data.reopenCount is number && data.reopenCount >= 0 && data.reopenCount <= 1000))
+        && (!('deletionRequested' in data) || data.deletionRequested is bool)
+        && (!('deletionRequestReason' in data) || (data.deletionRequestReason is string && data.deletionRequestReason.size() <= 1000))
+        && (!('deletionRequestedAt' in data) || data.deletionRequestedAt is timestamp)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -280,6 +286,11 @@ service cloud.firestore {
         && !('adminReply' in incoming())
         && !('lastReplyBy' in incoming())
         && !('closedAt' in incoming())
+        && !('reopenedAt' in incoming())
+        && !('reopenCount' in incoming())
+        && !('deletionRequested' in incoming())
+        && !('deletionRequestReason' in incoming())
+        && !('deletionRequestedAt' in incoming())
         && (
           (!('refTicketId' in incoming()) && !('refTicketDocId' in incoming()))
           || (
@@ -295,7 +306,6 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
 
       allow update: if isValidId(feedbackId)
-        && existing().status != 'closed'
         && isValidFeedbackMessage(incoming())
         && incoming().senderUid == existing().senderUid
         && incoming().senderEmail == existing().senderEmail
@@ -307,8 +317,9 @@ service cloud.firestore {
         && ((!('adminReply' in existing()) && !('adminReply' in incoming())) || (('adminReply' in existing()) && incoming().adminReply == existing().adminReply))
         && (
           (
-            isAdmin()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'replyCount', 'lastReplyBy', 'closedAt', 'updatedAt'])
+            existing().status != 'closed'
+            && isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'replyCount', 'lastReplyBy', 'closedAt', 'deletionRequested', 'deletionRequestReason', 'deletionRequestedAt', 'updatedAt'])
             && (
               (incoming().status == 'closed' && existing().status == 'resolved' && incoming().closedAt == request.time)
               || (incoming().status != 'closed' && !('closedAt' in incoming()))
@@ -324,22 +335,65 @@ service cloud.firestore {
             )
           )
           || (
-            isSignedIn()
+            existing().status == 'closed'
+            && isAdmin()
+            && (
+              (
+                incoming().status == 'reviewed'
+                && !('closedAt' in incoming())
+                && incoming().reopenedAt == request.time
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'closedAt', 'reopenedAt', 'reopenCount', 'replyCount', 'lastReplyBy', 'updatedAt'])
+                && (
+                  (!('reopenCount' in existing()) && incoming().reopenCount == 1)
+                  || (('reopenCount' in existing()) && incoming().reopenCount == existing().reopenCount + 1)
+                )
+              )
+              || (
+                incoming().status == 'closed'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['deletionRequested', 'deletionRequestReason', 'deletionRequestedAt', 'updatedAt'])
+              )
+            )
+            && (
+              !('lastReplyBy' in incoming().diff(existing()).affectedKeys())
+              || incoming().lastReplyBy == 'admin'
+            )
+            && (
+              !('replyCount' in incoming().diff(existing()).affectedKeys())
+              || (!('replyCount' in existing()) && incoming().replyCount == 1)
+              || (('replyCount' in existing()) && incoming().replyCount == existing().replyCount + 1)
+            )
+          )
+          || (
+            existing().status != 'closed'
+            && isSignedIn()
             && existing().senderUid == request.auth.uid
-            && incoming().diff(existing()).affectedKeys().hasOnly(['replyCount', 'lastReplyBy', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['replyCount', 'lastReplyBy', 'deletionRequested', 'deletionRequestReason', 'deletionRequestedAt', 'updatedAt'])
             && incoming().status == existing().status
             && !('closedAt' in incoming())
-            && incoming().lastReplyBy == 'user'
-            && ((!('replyCount' in existing()) && incoming().replyCount == 1)
-                || (('replyCount' in existing()) && incoming().replyCount == existing().replyCount + 1))
+            && (
+              !('lastReplyBy' in incoming().diff(existing()).affectedKeys())
+              || incoming().lastReplyBy == 'user'
+            )
+            && (
+              !('replyCount' in incoming().diff(existing()).affectedKeys())
+              || (!('replyCount' in existing()) && incoming().replyCount == 1)
+              || (('replyCount' in existing()) && incoming().replyCount == existing().replyCount + 1)
+            )
+          )
+          || (
+            existing().status == 'closed'
+            && isSignedIn()
+            && existing().senderUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['deletionRequested', 'deletionRequestReason', 'deletionRequestedAt', 'updatedAt'])
+            && incoming().status == 'closed'
           )
         );
 
+      // Strict user-only deletion: Admin cannot unilaterally destroy proof.
+      // Deletions can only occur from the authenticated user who submitted the ticket.
       allow delete: if isValidId(feedbackId)
-        && (isAdmin()
-            || (isSignedIn()
-                && existing().senderUid == request.auth.uid
-                && existing().status != 'closed'));
+        && isSignedIn()
+        && existing().senderUid == request.auth.uid;
 
       // ---------- /feedback/{feedbackId}/replies/{replyId} (Immutable Multi-Reply Thread) ----------
       match /replies/{replyId} {
@@ -359,19 +413,22 @@ service cloud.firestore {
           && incoming().senderUid == request.auth.uid
           && incoming().createdAt == request.time
           && exists(/databases/$(database)/documents/feedback/$(feedbackId))
-          && get(/databases/$(database)/documents/feedback/$(feedbackId)).data.status != 'closed'
           && (
-            (isAdmin() && incoming().senderRole == 'admin')
+            (isAdmin()
+              && incoming().senderRole == 'admin'
+              && (
+                get(/databases/$(database)/documents/feedback/$(feedbackId)).data.status != 'closed'
+                || getAfter(/databases/$(database)/documents/feedback/$(feedbackId)).data.status == 'reviewed'
+              ))
             || (incoming().senderRole == 'user'
+                && get(/databases/$(database)/documents/feedback/$(feedbackId)).data.status != 'closed'
                 && get(/databases/$(database)/documents/feedback/$(feedbackId)).data.senderUid == request.auth.uid)
           );
         allow update: if false;
         allow delete: if isValidId(feedbackId)
           && isValidId(replyId)
-          && (isAdmin()
-              || (isSignedIn()
-                  && get(/databases/$(database)/documents/feedback/$(feedbackId)).data.senderUid == request.auth.uid
-                  && get(/databases/$(database)/documents/feedback/$(feedbackId)).data.status != 'closed'));
+          && isSignedIn()
+          && get(/databases/$(database)/documents/feedback/$(feedbackId)).data.senderUid == request.auth.uid;
       }
     }
   }

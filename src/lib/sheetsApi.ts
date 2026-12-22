@@ -327,3 +327,169 @@ export async function appendQuestionsToGoogleSheet(
     title: meta.title,
   };
 }
+
+/**
+ * Updates an edited question directly in the connected Google Sheet by finding its original row.
+ * Overwrites that specific row's cells so Sheet and app remain 100% in sync without Apps Script.
+ */
+export async function updateQuestionInGoogleSheet(
+  spreadsheetId: string,
+  accessToken: string,
+  oldQ: Question,
+  newQ: Question,
+  existingMeta?: SheetMetadata | null,
+): Promise<{
+  success: boolean;
+  rowNumber?: number;
+  appended?: boolean;
+}> {
+  const meta =
+    existingMeta && existingMeta.spreadsheetId === spreadsheetId
+      ? existingMeta
+      : await fetchSpreadsheetMetadata(spreadsheetId, accessToken);
+
+  const range = `${escapeA1SheetName(meta.sheetTitle)}!A2:Z`;
+  const url =
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}` +
+    `/values/${encodeURIComponent(range)}`;
+
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (res.status === 401) throw new Error('AUTH_EXPIRED');
+  if (res.status === 403) throw new Error('PERMISSION_DENIED');
+  if (!res.ok) {
+    throw new Error(`Google Sheet পড়া যায়নি (HTTP ${res.status})`);
+  }
+
+  const data = await res.json();
+  const rows: unknown[][] = Array.isArray(data?.values) ? data.values : [];
+
+  const catIdx = meta.headers.length
+    ? findColumnIndex(meta.headers, ['category', 'cat', 'subject', 'topic', 'বিষয়', 'বিষয়'])
+    : 0;
+  const qIdx = meta.headers.length
+    ? findColumnIndex(meta.headers, ['que', 'question', 'questions', 'প্রশ্ন'])
+    : 1;
+
+  const effCatIdx = catIdx >= 0 ? catIdx : 0;
+  const effQIdx = qIdx >= 0 ? qIdx : 1;
+
+  const targetOldQ = normalizeForDupCheck(oldQ.q);
+  const targetOldCat = normalizeForDupCheck(oldQ.cat);
+
+  let matchRowIndex = -1;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const rQ = normalizeForDupCheck(String(r?.[effQIdx] ?? ''));
+    const rCat = normalizeForDupCheck(String(r?.[effCatIdx] ?? ''));
+    if (rQ === targetOldQ && (rCat === targetOldCat || !targetOldCat || !rCat)) {
+      matchRowIndex = i + 2;
+      break;
+    }
+  }
+
+  if (matchRowIndex > 0) {
+    const rowValues = buildSheetRowValues(meta.headers, newQ);
+    const updateRange = `${escapeA1SheetName(meta.sheetTitle)}!A${matchRowIndex}:Z${matchRowIndex}`;
+    const updateUrl =
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}` +
+      `/values/${encodeURIComponent(updateRange)}?valueInputOption=USER_ENTERED`;
+
+    const updateRes = await fetch(updateUrl, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        majorDimension: 'ROWS',
+        values: [rowValues],
+      }),
+    });
+
+    if (updateRes.status === 401) throw new Error('AUTH_EXPIRED');
+    if (updateRes.status === 403) throw new Error('PERMISSION_DENIED');
+    if (!updateRes.ok) {
+      throw new Error(`Google Sheet আপডেট করা যায়নি (HTTP ${updateRes.status})`);
+    }
+
+    return { success: true, rowNumber: matchRowIndex, appended: false };
+  } else {
+    await appendQuestionsToGoogleSheet(spreadsheetId, accessToken, [newQ], meta);
+    return { success: true, appended: true };
+  }
+}
+
+/**
+ * Clears a deleted question's row directly from Google Sheets so deletions are preserved.
+ */
+export async function deleteQuestionFromGoogleSheet(
+  spreadsheetId: string,
+  accessToken: string,
+  q: Question,
+  existingMeta?: SheetMetadata | null,
+): Promise<{ success: boolean; clearedRow?: number }> {
+  try {
+    const meta =
+      existingMeta && existingMeta.spreadsheetId === spreadsheetId
+        ? existingMeta
+        : await fetchSpreadsheetMetadata(spreadsheetId, accessToken);
+
+    const range = `${escapeA1SheetName(meta.sheetTitle)}!A2:Z`;
+    const url =
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}` +
+      `/values/${encodeURIComponent(range)}`;
+
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!res.ok) return { success: false };
+
+    const data = await res.json();
+    const rows: unknown[][] = Array.isArray(data?.values) ? data.values : [];
+
+    const catIdx = meta.headers.length
+      ? findColumnIndex(meta.headers, ['category', 'cat', 'subject', 'topic', 'বিষয়', 'বিষয়'])
+      : 0;
+    const qIdx = meta.headers.length
+      ? findColumnIndex(meta.headers, ['que', 'question', 'questions', 'প্রশ্ন'])
+      : 1;
+
+    const effCatIdx = catIdx >= 0 ? catIdx : 0;
+    const effQIdx = qIdx >= 0 ? qIdx : 1;
+
+    const targetQ = normalizeForDupCheck(q.q);
+    const targetCat = normalizeForDupCheck(q.cat);
+
+    let matchRowIndex = -1;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const rQ = normalizeForDupCheck(String(r?.[effQIdx] ?? ''));
+      const rCat = normalizeForDupCheck(String(r?.[effCatIdx] ?? ''));
+      if (rQ === targetQ && (rCat === targetCat || !targetCat || !rCat)) {
+        matchRowIndex = i + 2;
+        break;
+      }
+    }
+
+    if (matchRowIndex > 0) {
+      const clearRange = `${escapeA1SheetName(meta.sheetTitle)}!A${matchRowIndex}:Z${matchRowIndex}`;
+      const clearUrl =
+        `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}` +
+        `/values/${encodeURIComponent(clearRange)}:clear`;
+      await fetch(clearUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      return { success: true, clearedRow: matchRowIndex };
+    }
+  } catch {
+    // Non-fatal
+  }
+  return { success: false };
+}
+

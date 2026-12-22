@@ -106,7 +106,7 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
       await onSendReset(adminEmail);
       setResetCooldown(60);
       setNotice(
-        `${adminEmail}-এ রিসেট লিংক পাঠানো হয়েছে। লিংক কাজ না করলে উপরের "Google দিয়ে যাচাই করে নতুন পাসওয়ার্ড সেট করুন" ব্যবহার করুন—ইমেইল লিংক ছাড়াই সাথে সাথে পরিবর্তন হবে।`,
+        'আপনার নিবন্ধিত অ্যাডমিন ইমেইলে রিসেট লিংক পাঠানো হয়েছে। লিংক কাজ না করলে উপরের "Google দিয়ে যাচাই করে নতুন পাসওয়ার্ড সেট করুন" ব্যবহার করুন—ইমেইল লিংক ছাড়াই সাথে সাথে পরিবর্তন হবে।',
       );
     } catch (err) {
       setError(
@@ -118,6 +118,13 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
       setResetBusy(false);
     }
   };
+
+  const maskedEmail = React.useMemo(() => {
+    if (!adminEmail || !adminEmail.includes('@')) return 'admin@***';
+    const [local, domain] = adminEmail.split('@');
+    if (local.length <= 2) return `${local[0]}***@${domain}`;
+    return `${local[0]}***${local[local.length - 1]}@${domain}`;
+  }, [adminEmail]);
 
   return (
     <div className="animate-soft-enter mx-auto max-w-md py-4 sm:py-8">
@@ -153,18 +160,25 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
 
         <form onSubmit={(e) => void handleSubmit(e)} className="p-7 space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-ink-muted mb-1">
-              Admin ইমেইল (যাচাইকৃত)
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-xs font-semibold text-ink-muted">
+                Admin অ্যাকাউন্ট
+              </label>
+              <span className="text-[11px] text-emerald-brand font-medium">নিরাপদ ও সুরক্ষিত</span>
+            </div>
             <div className="relative">
               <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-soft" />
               <input
-                type="email"
-                value={adminEmail}
+                type="text"
+                value={maskedEmail}
                 readOnly
-                className="w-full rounded-xl border border-line bg-canvas pl-9 pr-3.5 py-2.5 text-sm font-medium text-ink-muted cursor-default"
+                aria-label="অ্যাডমিন ইমেইল (সুরক্ষিত)"
+                className="w-full rounded-xl border border-line bg-canvas pl-9 pr-3.5 py-2.5 text-sm font-medium text-ink-muted cursor-default select-none tracking-wider"
               />
             </div>
+            <p className="mt-1 text-[11px] text-ink-soft">
+              প্রাইভেসির স্বার্থে পুরো ইমেইল ঠিকানা সবার কাছ থেকে গোপন রাখা হয়েছে।
+            </p>
           </div>
 
           <div>

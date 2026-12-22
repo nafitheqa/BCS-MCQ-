@@ -43,6 +43,11 @@ export interface FeedbackMessage {
   replyCount: number;
   lastReplyBy?: 'user' | 'admin';
   closedAtMs?: number;
+  reopenedAtMs?: number;
+  reopenCount?: number;
+  deletionRequested?: boolean;
+  deletionRequestReason?: string;
+  deletionRequestedAtMs?: number;
   createdAtMs?: number;
   updatedAtMs?: number;
 }

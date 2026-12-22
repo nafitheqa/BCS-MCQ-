@@ -16,6 +16,7 @@ import {
   X,
   Pencil,
   AlertCircle,
+  CheckCircle2,
 } from 'lucide-react';
 import { OPTION_LETTERS } from '../lib/constants';
 import {
@@ -35,6 +36,9 @@ interface LibraryViewProps {
   syncing: boolean;
   isAdmin: boolean;
   hasScript: boolean;
+  sheetsConnected?: boolean;
+  hasEditSheet?: boolean;
+  onConnectSheets?: () => void;
   sessionCount: number;
   libCat: string;
   onLibCatChange: (cat: string) => void;
@@ -63,6 +67,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   syncing,
   isAdmin,
   hasScript,
+  sheetsConnected = false,
+  hasEditSheet = false,
+  onConnectSheets,
   sessionCount,
   libCat,
   onLibCatChange,
@@ -594,10 +601,30 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     />
                   </div>
 
-                  {q.src === 'sheet' && !hasScript && (
-                    <p className="rounded-xl border border-warn-line bg-warn-bg px-3.5 py-2.5 text-xs text-warn">
-                      এই প্রশ্নটি Sheet থেকে এসেছে, কিন্তু Apps Script setup নেই। বদলটি শুধু এই browser-এ থাকবে এবং পরের sync-এ ফিরে যেতে পারে।
-                    </p>
+                  {q.src === 'sheet' && (
+                    sheetsConnected ? (
+                      <div className="flex items-center gap-2 rounded-xl border border-ok-line bg-ok-bg px-3.5 py-2 text-xs font-semibold text-ok">
+                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        <span>Google Sheet সরাসরি সংযুক্ত — Save চাপলে সরাসরি Sheet-এ প্রশ্নটি আপডেট হয়ে যাবে।</span>
+                      </div>
+                    ) : hasEditSheet ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brass-line bg-brass-tint px-3.5 py-2 text-xs text-[#6b4d12]">
+                        <span>Google Sheet-এ সরাসরি আপডেট পাঠানোর জন্য সংযোগ দিন:</span>
+                        {onConnectSheets && (
+                          <button
+                            type="button"
+                            onClick={onConnectSheets}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-brass px-2.5 py-1 font-bold text-[#11221c] hover:bg-brass/80 transition-colors cursor-pointer"
+                          >
+                            Sheet কানেক্ট করুন
+                          </button>
+                        )}
+                      </div>
+                    ) : !hasScript ? (
+                      <p className="rounded-xl border border-line bg-canvas px-3.5 py-2 text-xs text-ink-muted">
+                        💡 বদলটি এই ডিভাইসে থাকবে। সরাসরি Google Sheet-এ সংরক্ষণ চাইলে Admin প্যানেলে Edit Sheet যুক্ত করুন।
+                      </p>
+                    ) : null
                   )}
 
                   {editError && (

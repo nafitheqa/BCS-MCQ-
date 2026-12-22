@@ -27,6 +27,7 @@ import {
   normText,
   questionsToCsv,
   shuffleArray,
+  shuffleQuestionOptions,
   uid,
 } from './lib/parser';
 import { autoCategorize } from './lib/categorizer';
@@ -65,6 +66,7 @@ import {
   isOwnerAdmin,
   isUsernameAvailable,
   refreshCurrentUser,
+  reopenFeedbackTicketAdmin,
   resendVerificationEmail,
   saveAdminConfig,
   saveCloudSession,
@@ -84,9 +86,14 @@ import {
   upsertLeaderboardEntry,
   upsertUserProfile,
   verifyAdminPassword,
+  requestFeedbackDeletionAdmin,
+  cancelFeedbackDeletionAdmin,
+  respondToDeletionRequestUser,
 } from './lib/firebase';
 import {
   appendQuestionsToGoogleSheet,
+  updateQuestionInGoogleSheet,
+  deleteQuestionFromGoogleSheet,
   extractSpreadsheetId,
   fetchSpreadsheetMetadata,
   type SheetMetadata,
@@ -98,6 +105,7 @@ import { LeaderboardView } from './components/LeaderboardView';
 import { ProfileView } from './components/ProfileView';
 import { AdminLockScreen } from './components/AdminLockScreen';
 import { AdminView } from './components/AdminView';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import {
   AdminNotificationsModal,
   getAdminNotificationKey,
@@ -213,7 +221,7 @@ export default function App() {
     min: '',
     neg: '0.25',
     shuf: true,
-    sopt: false,
+    sopt: true,
   });
   const setupInitializedRef = useRef(false);
 
@@ -510,6 +518,56 @@ export default function App() {
     );
   };
 
+  const handleAdminReopenTicket = async (
+    ticket: FeedbackMessage,
+    note?: string,
+  ) => {
+    const active = userRef.current;
+    if (!active) throw new Error('আগে Admin একাউন্টে লগইন করুন।');
+    const { reply, nextReopenCount } = await reopenFeedbackTicketAdmin(
+      active,
+      ticket,
+      note,
+      userUsernameRef.current || undefined,
+    );
+    if (reply) {
+      const existingLoaded = repliesByTicketRef.current[ticket.id];
+      if (existingLoaded) {
+        setRepliesByTicket((prev) => ({
+          ...prev,
+          [ticket.id]: [...(prev[ticket.id] || []), reply],
+        }));
+      } else {
+        void loadTicketReplies(ticket.id);
+      }
+    }
+    const nowMs = Date.now();
+    const applyPatch = (list: FeedbackMessage[]) =>
+      list
+        .map((m) =>
+          m.id === ticket.id
+            ? {
+                ...m,
+                status: 'reviewed' as FeedbackStatus,
+                closedAtMs: undefined,
+                reopenedAtMs: nowMs,
+                reopenCount: nextReopenCount,
+                replyCount: reply ? (m.replyCount || 0) + 1 : m.replyCount,
+                lastReplyBy: reply ? ('admin' as const) : m.lastReplyBy,
+                updatedAtMs: nowMs,
+              }
+            : m,
+        )
+        .sort(
+          (a, b) =>
+            (b.updatedAtMs || b.createdAtMs || 0) -
+            (a.updatedAtMs || a.createdAtMs || 0),
+        );
+    setAdminFeedback(applyPatch);
+    setMyFeedback(applyPatch);
+    showToast(`Ticket #${ticket.ticketId} পুনরায় খোলা হয়েছে`);
+  };
+
   const handleAdminSearchTicketById = async (
     code: string,
   ): Promise<FeedbackMessage[]> => {
@@ -529,16 +587,87 @@ export default function App() {
     return found;
   };
 
-  const handleAdminDeleteFeedback = async (id: string) => {
-    await deleteFeedbackMessage(id);
-    setAdminFeedback((prev) => prev.filter((m) => m.id !== id));
-    setMyFeedback((prev) => prev.filter((m) => m.id !== id));
-    setRepliesByTicket((prev) => {
-      const next = { ...prev };
-      delete next[id];
-      return next;
-    });
-    showToast('বার্তা মুছে ফেলা হয়েছে');
+  const handleAdminRequestDeletion = async (
+    ticket: FeedbackMessage,
+    reason: string,
+  ) => {
+    if (!user) return;
+    await requestFeedbackDeletionAdmin(user, ticket, reason);
+    setAdminFeedback((prev) =>
+      prev.map((t) =>
+        t.id === ticket.id
+          ? {
+              ...t,
+              deletionRequested: true,
+              deletionRequestReason: reason,
+              deletionRequestedAtMs: Date.now(),
+            }
+          : t,
+      ),
+    );
+    showToast('ইউজারকে মুছে ফেলার অনুরোধ পাঠানো হয়েছে');
+  };
+
+  const handleAdminCancelDeletionRequest = async (ticket: FeedbackMessage) => {
+    if (!user) return;
+    await cancelFeedbackDeletionAdmin(user, ticket);
+    setAdminFeedback((prev) =>
+      prev.map((t) =>
+        t.id === ticket.id
+          ? {
+              ...t,
+              deletionRequested: false,
+              deletionRequestReason: undefined,
+              deletionRequestedAtMs: undefined,
+            }
+          : t,
+      ),
+    );
+    showToast('মুছে ফেলার অনুরোধ প্রত্যাহার করা হয়েছে');
+  };
+
+  const handleUserRespondDeletionRequest = async (
+    ticket: FeedbackMessage,
+    accept: boolean,
+  ) => {
+    if (!user) return;
+    await respondToDeletionRequestUser(user, ticket, accept);
+    if (accept) {
+      setMyFeedback((prev) => prev.filter((m) => m.id !== ticket.id));
+      setAdminFeedback((prev) => prev.filter((m) => m.id !== ticket.id));
+      setRepliesByTicket((prev) => {
+        const next = { ...prev };
+        delete next[ticket.id];
+        return next;
+      });
+      showToast('টিকেটটি মুছে ফেলা হয়েছে');
+    } else {
+      setMyFeedback((prev) =>
+        prev.map((t) =>
+          t.id === ticket.id
+            ? {
+                ...t,
+                deletionRequested: false,
+                deletionRequestReason: undefined,
+                deletionRequestedAtMs: undefined,
+              }
+            : t,
+        ),
+      );
+      setAdminFeedback((prev) =>
+        prev.map((t) =>
+          t.id === ticket.id
+            ? {
+                ...t,
+                deletionRequested: false,
+                deletionRequestReason: undefined,
+                deletionRequestedAtMs: undefined,
+              }
+            : t,
+        ),
+      );
+      showToast('অনুরোধ বাতিল করা হয়েছে — টিকেটটি বহাল রাখা হয়েছে');
+    }
   };
 
   // Startup Firestore connectivity check + Firebase Auth listener
@@ -1332,15 +1461,7 @@ export default function App() {
         pool = pool.slice(0, n);
       }
 
-      const qs = pool.map((q) => {
-        if (!cfg.sopt) return q;
-        const perm = shuffleArray(q.opts.map((_, idx) => idx));
-        return {
-          ...q,
-          opts: perm.map((idx) => q.opts[idx]),
-          ans: perm.indexOf(q.ans),
-        };
-      });
+      const qs = pool.map((q) => (cfg.sopt ? shuffleQuestionOptions(q) : q));
 
       const isExam = cfg.mode === 'exam';
       const parsedMin = parseInt(cfg.min, 10);
@@ -1383,7 +1504,7 @@ export default function App() {
       min: mode === 'exam' ? '25' : '',
       neg: '0.5',
       shuf: true,
-      sopt: false,
+      sopt: true,
     };
     setSetup(quickCfg);
     startSession(undefined, quickCfg);
@@ -1544,13 +1665,38 @@ export default function App() {
     }
   };
 
-  const handleSaveEdit = (id: string, updated: Question) => {
+  const handleSaveEdit = async (id: string, updated: Question) => {
     const old = dbRef.current.questions.find((x) => x.id === id);
     if (!old) return;
     persistDB((prev) => ({
       ...prev,
       questions: prev.questions.map((x) => (x.id === id ? updated : x)),
     }));
+
+    // Direct Google Sheets update via REST API v4 (no Apps Script required)
+    const spreadsheetId = extractSpreadsheetId(editSheetUrl);
+    const token = getSheetsAccessToken();
+    if (spreadsheetId && token) {
+      try {
+        const res = await updateQuestionInGoogleSheet(
+          spreadsheetId,
+          token,
+          old,
+          updated,
+          sheetsMeta,
+        );
+        if (res.success) {
+          showToast('প্রশ্ন অ্যাপ ও Google Sheet-এ সফলভাবে আপডেট হয়েছে');
+          return;
+        }
+      } catch (err) {
+        console.warn('Direct Google Sheet update failed:', err);
+        showToast('প্রশ্ন অ্যাপে আপডেট হয়েছে, কিন্তু Sheet-এ সিঙ্ক করা যায়নি');
+      }
+    } else if (spreadsheetId && !token && isAdmin) {
+      showToast('প্রশ্ন অ্যাপে সেভ হয়েছে। Sheet-এ সরাসরি পাঠাতে কানেক্ট করুন।');
+    }
+
     if (dbRef.current.sync.script) {
       enqueueOp({ t: 'update', key: { cat: old.cat, q: old.q }, row: rowOf(updated) });
       void pushNow();
@@ -1562,17 +1708,24 @@ export default function App() {
     const q = dbRef.current.questions.find((x) => x.id === id);
     if (!q) return;
     setConfirmState({
-      message:
-        q.src === 'sheet' && !dbRef.current.sync.script
-          ? 'এই প্রশ্নটি মুছবেন? (Sheet-এ লেখার setup নেই, পরের sync-এ ফিরে আসতে পারে।)'
-          : 'এই প্রশ্নটি মুছে ফেলবেন?',
+      message: 'এই প্রশ্নটি মুছে ফেলবেন?',
       confirmLabel: 'মুছুন',
       destructive: true,
-      onConfirm: () => {
+      onConfirm: async () => {
         persistDB((prev) => ({
           ...prev,
           questions: prev.questions.filter((x) => x.id !== id),
         }));
+
+        const spreadsheetId = extractSpreadsheetId(editSheetUrl);
+        const token = getSheetsAccessToken();
+        if (spreadsheetId && token) {
+          try {
+            await deleteQuestionFromGoogleSheet(spreadsheetId, token, q, sheetsMeta);
+          } catch (err) {
+            console.warn('Failed to clear row from Google Sheet:', err);
+          }
+        }
         showToast('প্রশ্ন মুছে ফেলা হয়েছে');
       },
     });
@@ -2113,6 +2266,11 @@ export default function App() {
                   </span>
                 </button>
               )}
+
+              {/* PWA App Install Button */}
+              <div className="pt-1 mt-1 border-t border-line">
+                <PWAInstallButton />
+              </div>
             </nav>
 
             {/* Text Size Control */}
@@ -2227,6 +2385,9 @@ export default function App() {
                 syncing={syncing}
                 isAdmin={isAdmin}
                 hasScript={Boolean(db.sync.script)}
+                sheetsConnected={Boolean(sheetsMeta && getSheetsAccessToken())}
+                hasEditSheet={Boolean(extractSpreadsheetId(editSheetUrl))}
+                onConnectSheets={() => void handleConnectSheets(editSheetUrl)}
                 sessionCount={displayedHistory.length}
                 libCat={libCat}
                 onLibCatChange={setLibCat}
@@ -2473,8 +2634,10 @@ export default function App() {
                   handleSendTicketReply(ticket, msg, 'admin')
                 }
                 onUpdateTicketStatus={handleAdminUpdateTicketStatus}
+                onReopenTicket={handleAdminReopenTicket}
                 onSearchTicketById={handleAdminSearchTicketById}
-                onDeleteFeedback={handleAdminDeleteFeedback}
+                onRequestDeletion={handleAdminRequestDeletion}
+                onCancelDeletionRequest={handleAdminCancelDeletionRequest}
                 onConfirm={setConfirmState}
                 onToast={showToast}
               />
@@ -2601,6 +2764,7 @@ export default function App() {
         onSubmit={handleSubmitFeedback}
         onLoadReplies={loadTicketReplies}
         onSendReply={(ticket, msg) => handleSendTicketReply(ticket, msg, 'user')}
+        onRespondDeletionRequest={handleUserRespondDeletionRequest}
         onDeleteMine={handleDeleteMyFeedback}
         onToast={showToast}
       />

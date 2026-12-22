@@ -328,7 +328,30 @@
         "closedAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp when the ticket was permanently closed."
+          "description": "Server timestamp when the ticket was closed (removed when reopened)."
+        },
+        "reopenedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the ticket was most recently reopened by admin."
+        },
+        "reopenCount": {
+          "type": "number",
+          "description": "Total number of times the ticket was reopened from closed state."
+        },
+        "deletionRequested": {
+          "type": "boolean",
+          "description": "Whether the admin has requested the user to permanently delete this ticket."
+        },
+        "deletionRequestReason": {
+          "type": "string",
+          "description": "Optional reason provided by admin for requesting deletion.",
+          "maxLength": 1000
+        },
+        "deletionRequestedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when deletion request was sent."
         },
         "createdAt": {
           "type": "string",
