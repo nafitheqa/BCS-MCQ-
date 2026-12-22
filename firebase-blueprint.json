@@ -1,0 +1,240 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile for an authenticated BCS Prep learner. Strictly isolated per user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google account.",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address (private PII).",
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest profile update."
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "ExamSession": {
+      "title": "ExamSession",
+      "description": "A single completed practice or model test session saved privately for one user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the learner who completed the session.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["exam", "practice"],
+          "description": "Session mode."
+        },
+        "total": {
+          "type": "number",
+          "description": "Total number of questions in the session."
+        },
+        "c": {
+          "type": "number",
+          "description": "Count of correct answers."
+        },
+        "w": {
+          "type": "number",
+          "description": "Count of wrong answers."
+        },
+        "s": {
+          "type": "number",
+          "description": "Count of skipped answers."
+        },
+        "score": {
+          "type": "number",
+          "description": "Final score after negative marking."
+        },
+        "neg": {
+          "type": "number",
+          "description": "Negative mark penalty per wrong answer."
+        },
+        "secs": {
+          "type": "number",
+          "description": "Duration in seconds."
+        },
+        "d": {
+          "type": "number",
+          "description": "Session completion epoch milliseconds."
+        },
+        "cm": {
+          "type": "object",
+          "description": "Category accuracy map (category -> [correct, total])."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the session was saved."
+        }
+      },
+      "required": ["ownerId", "mode", "total", "c", "w", "s", "score", "neg", "secs", "d", "cm", "createdAt"]
+    },
+    "AdminAppConfig": {
+      "title": "AdminAppConfig",
+      "description": "Owner-only admin configuration document storing optional sync metadata.",
+      "type": "object",
+      "properties": {
+        "sheetUrl": {
+          "type": "string",
+          "description": "Published Google Sheet URL.",
+          "maxLength": 1000
+        },
+        "editSheetUrl": {
+          "type": "string",
+          "description": "Editable Google Sheet URL used by the owner admin for direct Sheets API writes.",
+          "maxLength": 1000
+        },
+        "mirror": {
+          "type": "boolean",
+          "description": "Whether deletions/edits mirror from the Sheet."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Admin UID who last updated the configuration.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest config update."
+        }
+      },
+      "required": ["sheetUrl", "mirror", "updatedBy", "updatedAt"]
+    },
+    "CloudQuestion": {
+      "title": "CloudQuestion",
+      "description": "Public BCS MCQ question added directly by the verified owner admin via Firestore without requiring Apps Script.",
+      "type": "object",
+      "properties": {
+        "cat": {
+          "type": "string",
+          "description": "Question category name.",
+          "maxLength": 120
+        },
+        "q": {
+          "type": "string",
+          "description": "Question prompt text.",
+          "maxLength": 2000
+        },
+        "opts": {
+          "type": "array",
+          "description": "List of 2 to 6 answer options.",
+          "items": { "type": "string" }
+        },
+        "ans": {
+          "type": "number",
+          "description": "Zero-based index of the correct option."
+        },
+        "exp": {
+          "type": "string",
+          "description": "Optional explanation or solution text.",
+          "maxLength": 4000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when question was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": ["cat", "q", "opts", "ans", "exp", "createdAt", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII competitive stats for a learner shown on the leaderboard.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public display name (never an email address).",
+          "maxLength": 60
+        },
+        "xp": {
+          "type": "number",
+          "description": "Total experience points earned."
+        },
+        "streak": {
+          "type": "number",
+          "description": "Current consecutive-day study streak."
+        },
+        "accuracy": {
+          "type": "number",
+          "description": "Average percentage accuracy (0-100)."
+        },
+        "sessionsCount": {
+          "type": "number",
+          "description": "Total completed practice and exam sessions."
+        },
+        "correctTotal": {
+          "type": "number",
+          "description": "Total correct answers across all sessions."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest leaderboard update."
+        }
+      },
+      "required": ["uid", "displayName", "xp", "streak", "accuracy", "sessionsCount", "correctTotal", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Strictly private user profile document; only accessible by its owner."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ExamSession" },
+      "description": "Strictly private exam and practice history records belonging exclusively to userId."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public non-PII leaderboard entries; users may only write their own document."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AdminAppConfig" },
+      "description": "Strictly admin-only configuration document (accessible only to verified owner email)."
+    },
+    "/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/CloudQuestion" },
+      "description": "Legacy question bank collection retained strictly so owner admin can remove existing docs."
+    }
+  }
+}

@@ -1,0 +1,2056 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BookOpen,
+  ClipboardCheck,
+  History,
+  LogIn,
+  LogOut,
+  Shield,
+  Trophy,
+  User as UserIcon,
+} from 'lucide-react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { DEFAULT_ZOOM, ZOOM_KEY } from './lib/constants';
+import {
+  countCategories,
+  downloadFile,
+  normText,
+  questionsToCsv,
+  shuffleArray,
+  uid,
+} from './lib/parser';
+import { autoCategorize } from './lib/categorizer';
+import { computeUserStats, sanitizePublicDisplayName } from './lib/gamification';
+import {
+  callAppsScript,
+  fetchQuestionsFromSheet,
+  loadDB,
+  rowOf,
+  saveDB,
+} from './lib/sync';
+import {
+  applyPasswordResetFromInput,
+  auth,
+  changePasswordWithCurrent,
+  changePasswordWithGoogleReauth,
+  clearCloudSessions,
+  clearSheetsAccessToken,
+  connectGoogleSheetsAdmin,
+  deleteCloudQuestionsBatch,
+  fetchAdminConfig,
+  fetchCloudQuestions,
+  fetchCloudSessions,
+  fetchLeaderboard,
+  formatAuthError,
+  getSheetsAccessToken,
+  hasGoogleProvider,
+  hasPasswordProvider,
+  isOwnerAdmin,
+  refreshCurrentUser,
+  resendVerificationEmail,
+  saveAdminConfig,
+  saveCloudSession,
+  sendPasswordReset,
+  setAdminPasswordForGoogleUser,
+  signInWithEmail,
+  signInWithGoogle,
+  signOutUser,
+  signUpWithEmail,
+  testConnection,
+  updateUserDisplayName,
+  upsertLeaderboardEntry,
+  upsertUserProfile,
+  verifyAdminPassword,
+} from './lib/firebase';
+import {
+  appendQuestionsToGoogleSheet,
+  extractSpreadsheetId,
+  fetchSpreadsheetMetadata,
+  type SheetMetadata,
+} from './lib/sheetsApi';
+import { LibraryView } from './components/LibraryView';
+import { ExamView } from './components/ExamView';
+import { HistoryView } from './components/HistoryView';
+import { LeaderboardView } from './components/LeaderboardView';
+import { ProfileView } from './components/ProfileView';
+import { AdminLockScreen } from './components/AdminLockScreen';
+import { AdminView } from './components/AdminView';
+import { GuideBookModal } from './components/GuideBookModal';
+import { ConfirmModal } from './components/ConfirmModal';
+import { LoginModal, type LoginMode } from './components/LoginModal';
+import { ResetPasswordModal } from './components/ResetPasswordModal';
+import { Toast } from './components/Toast';
+import type {
+  ActiveSession,
+  AppDB,
+  ConfirmModalState,
+  ExamSetup,
+  HistoryEntry,
+  LeaderboardEntry,
+  Question,
+  SyncOp,
+  TabId,
+} from './types';
+
+const EDIT_SHEET_URL_KEY = 'qa_sheet_edit_url';
+
+function readInitialEditSheetUrl(): string {
+  try {
+    return localStorage.getItem(EDIT_SHEET_URL_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function readInitialZoom(): number {
+  try {
+    const raw = localStorage.getItem(ZOOM_KEY);
+    if (!raw) return DEFAULT_ZOOM;
+    const val = parseFloat(raw);
+    if (!Number.isFinite(val)) return DEFAULT_ZOOM;
+    return Math.min(1.4, Math.max(0.7, val));
+  } catch {
+    return DEFAULT_ZOOM;
+  }
+}
+
+export default function App() {
+  const [db, setDb] = useState<AppDB>(() => loadDB());
+  const dbRef = useRef(db);
+  dbRef.current = db;
+
+  const [tab, setTab] = useState<TabId>('lib');
+  const [user, setUser] = useState<User | null>(null);
+  const [, setAuthVersion] = useState(0);
+  const [authReady, setAuthReady] = useState(false);
+  const [cloudHistory, setCloudHistory] = useState<HistoryEntry[]>([]);
+  const [cloudLoading, setCloudLoading] = useState(false);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  // Secondary admin panel password lock (strictly in memory — never persisted)
+  const [adminPanelUnlocked, setAdminPanelUnlocked] = useState(false);
+  const [staleCloudIds, setStaleCloudIds] = useState<string[]>([]);
+  const [cleaningCloud, setCleaningCloud] = useState(false);
+  const isAdmin = isOwnerAdmin(user);
+  const userRef = useRef<User | null>(null);
+  userRef.current = user;
+
+  // Direct Google Sheets API state (owner-admin only; OAuth token strictly in memory)
+  const [editSheetUrl, setEditSheetUrl] = useState<string>(() => readInitialEditSheetUrl());
+  const [sheetsMeta, setSheetsMeta] = useState<SheetMetadata | null>(null);
+  const [sheetsConnecting, setSheetsConnecting] = useState(false);
+  const [sheetsError, setSheetsError] = useState('');
+  const [sheetsPushing, setSheetsPushing] = useState(false);
+  const [sheetAddFeedback, setSheetAddFeedback] = useState<{
+    type: 'ok' | 'er' | 'wr';
+    text: string;
+  } | null>(null);
+
+  const [syncing, setSyncing] = useState(false);
+  const syncingRef = useRef(false);
+  const flushingRef = useRef<Promise<boolean> | null>(null);
+
+  const [libCat, setLibCat] = useState('');
+  const [libQ, setLibQ] = useState('');
+
+  const [setup, setSetup] = useState<ExamSetup>({
+    cats: [],
+    mode: 'practice',
+    n: '',
+    min: '',
+    neg: '0.25',
+    shuf: true,
+    sopt: false,
+  });
+  const setupInitializedRef = useRef(false);
+
+  const [session, setSession] = useState<ActiveSession | null>(null);
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const [timeLeft, setTimeLeft] = useState(0);
+
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [loginModalOpen, setLoginModalOpen] = useState(false);
+  const [loginMode, setLoginMode] = useState<LoginMode>('login');
+  const [resetOobCode, setResetOobCode] = useState<string | null>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('mode') === 'resetPassword' ? params.get('oobCode') : null;
+    } catch {
+      return null;
+    }
+  });
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  const [confirmState, setConfirmState] = useState<ConfirmModalState | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const [zoom, setZoom] = useState<number>(() => readInitialZoom());
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToastMsg(null), 2600);
+  }, []);
+
+  const persistDB = useCallback(
+    (updater: (prev: AppDB) => AppDB) => {
+      setDb((prev) => {
+        const next = updater(prev);
+        dbRef.current = next;
+        const ok = saveDB(next);
+        if (!ok) {
+          showToast('Save করা যায়নি (storage ভর্তি বা বন্ধ)।');
+        }
+        return next;
+      });
+    },
+    [showToast],
+  );
+
+  // Sync zoom CSS variable
+  useEffect(() => {
+    document.documentElement.style.setProperty('--app-zoom', String(zoom));
+    try {
+      localStorage.setItem(ZOOM_KEY, String(zoom));
+    } catch {
+      // ignore
+    }
+  }, [zoom]);
+
+  const adjustZoom = (delta: number, reset = false) => {
+    setZoom((prev) =>
+      reset
+        ? DEFAULT_ZOOM
+        : Math.min(1.4, Math.max(0.7, Math.round((prev + delta) * 10) / 10)),
+    );
+  };
+
+  // Pre-select all categories once questions first load
+  useEffect(() => {
+    if (db.questions.length && !setupInitializedRef.current) {
+      setupInitializedRef.current = true;
+      const names = Object.keys(countCategories(db.questions));
+      setSetup((prev) => ({ ...prev, cats: names }));
+    }
+  }, [db.questions]);
+
+  const refreshLeaderboard = useCallback(async () => {
+    setLeaderboardLoading(true);
+    try {
+      const items = await fetchLeaderboard(50);
+      setLeaderboard(items);
+    } catch {
+      // Non-fatal; keep existing cached list
+    } finally {
+      setLeaderboardLoading(false);
+    }
+  }, []);
+
+  const syncUserLeaderboard = useCallback(
+    async (
+      historyList: HistoryEntry[],
+      targetUser?: User | null,
+      overrideName?: string,
+    ) => {
+      const active = targetUser ?? userRef.current;
+      if (!active || !active.emailVerified) return;
+      const computed = computeUserStats(historyList);
+      try {
+        await upsertLeaderboardEntry(
+          active,
+          {
+            xp: computed.xp,
+            streak: computed.streak,
+            accuracy: computed.accuracy,
+            sessionsCount: computed.sessionsCount,
+            correctTotal: computed.correctTotal,
+          },
+          overrideName,
+        );
+        await refreshLeaderboard();
+      } catch {
+        // Non-fatal; leaderboard sync will retry on next session
+      }
+    },
+    [refreshLeaderboard],
+  );
+
+  // Initial leaderboard fetch
+  useEffect(() => {
+    void refreshLeaderboard();
+  }, [refreshLeaderboard]);
+
+  // Startup Firestore connectivity check + Firebase Auth listener
+  useEffect(() => {
+    void testConnection();
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      setUser(nextUser);
+      setAvatarFailed(false);
+      setAuthReady(true);
+      setAdminPanelUnlocked(false);
+      setSheetAddFeedback(null);
+
+      if (!nextUser) {
+        clearSheetsAccessToken();
+        setSheetsMeta(null);
+        setSheetsError('');
+        setStaleCloudIds([]);
+        setCloudHistory([]);
+        setTab((prev) => (prev === 'up' ? 'lib' : prev));
+        return;
+      }
+
+      if (nextUser.emailVerified) {
+        setCloudLoading(true);
+        try {
+          await upsertUserProfile(nextUser);
+          const sessions = await fetchCloudSessions(nextUser.uid);
+          if (userRef.current?.uid === nextUser.uid) {
+            setCloudHistory(sessions);
+            if (sessions.length > 0) {
+              void syncUserLeaderboard(sessions, nextUser);
+            }
+          }
+          if (isOwnerAdmin(nextUser)) {
+            const [cfg, existingCloud] = await Promise.all([
+              fetchAdminConfig(),
+              fetchCloudQuestions().catch(() => [] as Question[]),
+            ]);
+            if (userRef.current?.uid === nextUser.uid) {
+              setStaleCloudIds(existingCloud.map((q) => q.id));
+            }
+            if (cfg && cfg.sheetUrl) {
+              persistDB((prev) => ({
+                ...prev,
+                sync: {
+                  ...prev.sync,
+                  url: cfg.sheetUrl,
+                  mirror: cfg.mirror,
+                },
+              }));
+            }
+            if (cfg && cfg.editSheetUrl) {
+              setEditSheetUrl(cfg.editSheetUrl);
+              try {
+                localStorage.setItem(EDIT_SHEET_URL_KEY, cfg.editSheetUrl);
+              } catch {
+                // ignore
+              }
+            }
+          }
+        } catch (err) {
+          console.error('Auth sync error:', err);
+        } finally {
+          setCloudLoading(false);
+        }
+      }
+    });
+    return unsub;
+  }, [persistDB, syncUserLeaderboard]);
+
+  // Clear #admin URL hash if accessed by anyone who is not the verified owner
+  useEffect(() => {
+    if (authReady && !isAdmin && window.location.hash === '#admin') {
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + window.location.search,
+      );
+      setTab((prev) => (prev === 'up' ? 'lib' : prev));
+    }
+  }, [authReady, isAdmin]);
+
+  const openLoginModal = (mode: LoginMode = 'login') => {
+    setLoginMode(mode);
+    setAuthError('');
+    setAuthNotice('');
+    setLoginModalOpen(true);
+  };
+
+  const handleGoogleSignIn = async () => {
+    setAuthBusy(true);
+    setAuthError('');
+    setAuthNotice('');
+    try {
+      const signed = await signInWithGoogle();
+      setLoginModalOpen(false);
+      showToast(
+        `স্বাগতম, ${signed.displayName || signed.email || 'User'}!`,
+      );
+    } catch (err) {
+      const msg = formatAuthError(err);
+      if (!msg) return;
+      setAuthError(msg);
+      showToast(msg);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleEmailSignIn = async (email: string, password: string) => {
+    setAuthBusy(true);
+    setAuthError('');
+    setAuthNotice('');
+    try {
+      const signed = await signInWithEmail(email, password);
+      setLoginModalOpen(false);
+      showToast(
+        `স্বাগতম, ${sanitizePublicDisplayName(signed.displayName || signed.email, 'User')}!`,
+      );
+    } catch (err) {
+      const msg = formatAuthError(err);
+      setAuthError(msg);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleEmailSignUp = async (
+    email: string,
+    password: string,
+    displayName: string,
+  ) => {
+    setAuthBusy(true);
+    setAuthError('');
+    setAuthNotice('');
+    try {
+      await signUpWithEmail(email, password, displayName);
+      setLoginModalOpen(false);
+      setTab('profile');
+      showToast('একাউন্ট তৈরি হয়েছে! ইমেইলে পাঠানো ভেরিফিকেশন লিংক নিশ্চিত করুন।');
+    } catch (err) {
+      const msg = formatAuthError(err);
+      setAuthError(msg);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handlePasswordReset = async (email: string): Promise<boolean> => {
+    setAuthBusy(true);
+    setAuthError('');
+    setAuthNotice('');
+    try {
+      await sendPasswordReset(email);
+      setAuthNotice(
+        `${email}-এ রিসেট লিংক পাঠানো হয়েছে। নিজের ফোনে মেইলটি খুলে সর্বশেষ লিংকটিতে ক্লিক করুন—অথবা লিংকটি কপি করে নিচের "এখানে পেস্ট করে পাসওয়ার্ড সেট করুন" অপশন দিয়ে সরাসরি পাসওয়ার্ড বদলান।`,
+      );
+      return true;
+    } catch (err) {
+      const msg = formatAuthError(err);
+      setAuthError(msg);
+      return false;
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleApplyResetCode = async (
+    linkOrCode: string,
+    newPassword: string,
+  ): Promise<void> => {
+    setAuthBusy(true);
+    setAuthError('');
+    setAuthNotice('');
+    try {
+      const resolvedEmail = await applyPasswordResetFromInput(linkOrCode, newPassword);
+      setAuthNotice(
+        `${resolvedEmail}-এর পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে! এখন নতুন পাসওয়ার্ড দিয়ে লগইন করুন।`,
+      );
+      showToast('পাসওয়ার্ড পরিবর্তন হয়েছে! এখন লগইন করুন।');
+    } catch (err) {
+      const msg = formatAuthError(err);
+      setAuthError(msg);
+      throw new Error(msg);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSendResetDirect = async (email: string) => {
+    try {
+      await sendPasswordReset(email);
+      showToast('পাসওয়ার্ড রিসেট লিংক পাঠানো হয়েছে');
+    } catch (err) {
+      const msg = formatAuthError(err);
+      showToast(msg);
+      throw new Error(msg);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    try {
+      await resendVerificationEmail();
+      showToast('ভেরিফিকেশন লিংক আবার পাঠানো হয়েছে।');
+    } catch (err) {
+      showToast(formatAuthError(err));
+    }
+  };
+
+  const handleRefreshVerification = async () => {
+    try {
+      const refreshed = await refreshCurrentUser();
+      if (refreshed) {
+        setUser(refreshed);
+        setAuthVersion((v) => v + 1);
+        if (refreshed.emailVerified) {
+          await upsertUserProfile(refreshed);
+          const sessions = await fetchCloudSessions(refreshed.uid);
+          setCloudHistory(sessions);
+          if (sessions.length > 0) {
+            void syncUserLeaderboard(sessions, refreshed);
+          }
+          showToast('ইমেইল ভেরিফাই সম্পন্ন হয়েছে!');
+        } else {
+          showToast('এখনও ভেরিফাই হয়নি। ইমেইলের লিংকে ক্লিক করে আবার চেষ্টা করুন।');
+        }
+      }
+    } catch (err) {
+      showToast(formatAuthError(err));
+    }
+  };
+
+  const handleUpdateDisplayName = async (newName: string) => {
+    const active = userRef.current;
+    if (!active) return;
+    try {
+      const safeName = await updateUserDisplayName(active, newName);
+      const refreshed = await refreshCurrentUser();
+      if (refreshed) setUser(refreshed);
+      setAuthVersion((v) => v + 1);
+      await syncUserLeaderboard(cloudHistory, refreshed || active, safeName);
+      showToast('নাম আপডেট হয়েছে');
+    } catch (err) {
+      showToast(formatAuthError(err));
+    }
+  };
+
+  const handleUnlockAdminPanel = async (password: string) => {
+    try {
+      await verifyAdminPassword(password);
+      setAdminPanelUnlocked(true);
+      showToast('Admin প্যানেল আনলক হয়েছে');
+    } catch (err) {
+      throw new Error(formatAuthError(err));
+    }
+  };
+
+  const handleSetupAdminPassword = async (newPassword: string) => {
+    try {
+      await setAdminPasswordForGoogleUser(newPassword);
+      setAdminPanelUnlocked(true);
+      setAuthVersion((v) => v + 1);
+      showToast('Admin পাসওয়ার্ড সেট ও প্যানেল আনলক হয়েছে');
+    } catch (err) {
+      throw new Error(formatAuthError(err));
+    }
+  };
+
+  const handleResetAdminWithGoogle = async (newPassword: string) => {
+    try {
+      await changePasswordWithGoogleReauth(newPassword);
+      setAdminPanelUnlocked(true);
+      setAuthVersion((v) => v + 1);
+      showToast('নতুন Admin পাসওয়ার্ড সেট ও প্যানেল আনলক হয়েছে!');
+    } catch (err) {
+      const msg = formatAuthError(err);
+      if (msg) throw new Error(msg);
+      throw new Error('');
+    }
+  };
+
+  const handleProfilePasswordWithGoogle = async (newPassword: string) => {
+    try {
+      await changePasswordWithGoogleReauth(newPassword);
+      setAuthVersion((v) => v + 1);
+      showToast('পাসওয়ার্ড সফলভাবে আপডেট হয়েছে!');
+    } catch (err) {
+      const msg = formatAuthError(err);
+      if (msg) throw new Error(msg);
+      throw new Error('');
+    }
+  };
+
+  const handleProfilePasswordWithCurrent = async (
+    currentPassword: string,
+    newPassword: string,
+  ) => {
+    try {
+      await changePasswordWithCurrent(currentPassword, newPassword);
+      showToast('পাসওয়ার্ড সফলভাবে আপডেট হয়েছে!');
+    } catch (err) {
+      throw new Error(formatAuthError(err));
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await signOutUser();
+      clearSheetsAccessToken();
+      setAdminPanelUnlocked(false);
+      setSheetsMeta(null);
+      setSheetsError('');
+      setSheetAddFeedback(null);
+      setCloudHistory([]);
+      setTab('lib');
+      if (window.location.hash === '#admin') {
+        window.history.replaceState(
+          null,
+          '',
+          window.location.pathname + window.location.search,
+        );
+      }
+      showToast('লগআউট হয়েছে');
+    } catch {
+      showToast('লগআউট করা যায়নি');
+    }
+  };
+
+  // Warn before tab close during live session
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (sessionRef.current?.live) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, []);
+
+  // ---------- Google Sheet Sync (Single Source of Truth) ----------
+  const runSync = useCallback(
+    async (silent = false, forceBypassHold = false) => {
+      const current = dbRef.current;
+      const url = current.sync.url;
+      if (!url || syncingRef.current) return;
+
+      if (!forceBypassHold && current.sync.holdUntil > Date.now()) {
+        if (!silent) {
+          setConfirmState({
+            message:
+              'এইমাত্র web থেকে sheet-এ পাঠানো হয়েছে। Google-এর published CSV হালনাগাদ হতে কয়েক মিনিট লাগে। এখন sync করলে আপনার বদল ফিরে যেতে পারে। তবুও sync করবেন?',
+            confirmLabel: 'তবুও sync করুন',
+            onConfirm: () => {
+              void runSync(false, true);
+            },
+          });
+        }
+        return;
+      }
+
+      syncingRef.current = true;
+      setSyncing(true);
+      try {
+        const result = await fetchQuestionsFromSheet(url, current.questions);
+        persistDB((prev) => ({
+          ...prev,
+          questions: result.questions,
+          sync: {
+            ...prev.sync,
+            last: Date.now(),
+            msg: result.msg,
+          },
+        }));
+        if (!silent) {
+          showToast(`সিঙ্ক সম্পন্ন: মোট ${result.questions.length}টি প্রশ্ন`);
+        }
+      } catch (err) {
+        const reason =
+          err instanceof Error ? err.message : 'network সমস্যা';
+        persistDB((prev) => ({
+          ...prev,
+          sync: {
+            ...prev.sync,
+            msg: `er|Sync হয়নি: ${reason}। Google Sheet থেকে data না আসা পর্যন্ত প্রশ্ন দেখানো সম্ভব হচ্ছে না।`,
+          },
+        }));
+        if (!silent) {
+          showToast('Sync হয়নি');
+        }
+      } finally {
+        syncingRef.current = false;
+        setSyncing(false);
+      }
+    },
+    [persistDB, showToast],
+  );
+
+  // Initial Google Sheet sync + periodic refresh
+  useEffect(() => {
+    if (dbRef.current.sync.url) {
+      void runSync(true);
+    }
+
+    const maybeRefresh = () => {
+      if (
+        !document.hidden &&
+        dbRef.current.sync.url &&
+        Date.now() - dbRef.current.sync.last > 300000
+      ) {
+        void runSync(true);
+      }
+    };
+
+    document.addEventListener('visibilitychange', maybeRefresh);
+    const intervalId = window.setInterval(maybeRefresh, 60000);
+    return () => {
+      document.removeEventListener('visibilitychange', maybeRefresh);
+      window.clearInterval(intervalId);
+    };
+  }, [runSync]);
+
+  // ---------- Apps Script Queue Flush ----------
+  const flushQueue = useCallback(async (): Promise<boolean> => {
+    if (flushingRef.current) return flushingRef.current;
+
+    const promise = (async () => {
+      const { script, token } = dbRef.current.sync;
+      if (!script || !token) return true;
+      try {
+        while (dbRef.current.sync.queue.length > 0) {
+          const ops = dbRef.current.sync.queue.slice(0, 40);
+          await callAppsScript(script, token, ops);
+          persistDB((prev) => ({
+            ...prev,
+            sync: {
+              ...prev.sync,
+              queue: prev.sync.queue.slice(ops.length),
+              holdUntil: Date.now() + 6 * 60000,
+              pushErr: '',
+            },
+          }));
+        }
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'network সমস্যা';
+        persistDB((prev) => ({
+          ...prev,
+          sync: {
+            ...prev.sync,
+            pushErr: msg,
+          },
+        }));
+        return false;
+      } finally {
+        flushingRef.current = null;
+      }
+    })();
+
+    flushingRef.current = promise;
+    return promise;
+  }, [persistDB]);
+
+  const enqueueOp = useCallback(
+    (op: SyncOp) => {
+      if (op.t === 'del') return;
+      const { script, token } = dbRef.current.sync;
+      if (!script || !token) {
+        showToast(
+          'Apps Script সংযোগ নেই: পরিবর্তনটি শুধু এই browser-এ থাকবে।',
+        );
+        return;
+      }
+      persistDB((prev) => ({
+        ...prev,
+        sync: {
+          ...prev.sync,
+          queue: [...prev.sync.queue, op],
+        },
+      }));
+    },
+    [persistDB, showToast],
+  );
+
+  const pushNow = useCallback(async () => {
+    const { script, queue } = dbRef.current.sync;
+    if (!script || !queue.length) return;
+    const ok = await flushQueue();
+    showToast(ok ? 'Sheet-এও update হয়েছে' : 'Sheet-এ যায়নি, পরে আবার চেষ্টা হবে');
+  }, [flushQueue, showToast]);
+
+  // ---------- Exam Engine ----------
+  const finishSession = useCallback(
+    (auto = false) => {
+      const cur = sessionRef.current;
+      if (!cur || cur.done) return;
+
+      const unanswered = cur.pick.filter((x) => x < 0).length;
+      if (!auto && unanswered > 0) {
+        setConfirmState({
+          message: `${unanswered}টি প্রশ্নের উত্তর দেওয়া হয়নি। তবুও শেষ করবেন?`,
+          confirmLabel: 'শেষ করুন · Finish',
+          onConfirm: () => finishSession(true),
+        });
+        return;
+      }
+
+      const secs = Math.floor((Date.now() - cur.start) / 1000);
+      let c = 0;
+      let w = 0;
+      let s = 0;
+      const cm: Record<string, [number, number]> = {};
+
+      cur.qs.forEach((q, idx) => {
+        const p = cur.pick[idx];
+        cm[q.cat] = cm[q.cat] || [0, 0];
+        cm[q.cat][1]++;
+        if (p < 0) s++;
+        else if (p === q.ans) {
+          c++;
+          cm[q.cat][0]++;
+        } else w++;
+      });
+
+      const score = c - w * cur.neg;
+      const finished: ActiveSession = {
+        ...cur,
+        live: false,
+        done: true,
+        secs,
+        c,
+        w,
+        s,
+        cm,
+        score,
+        max: cur.qs.length,
+      };
+      setSession(finished);
+
+      const entry: HistoryEntry = {
+        d: Date.now(),
+        mode: cur.exam ? 'exam' : 'practice',
+        total: cur.qs.length,
+        c,
+        w,
+        s,
+        score,
+        neg: cur.neg,
+        secs,
+        cm,
+      };
+      const activeUser = userRef.current;
+      if (activeUser && activeUser.emailVerified) {
+        setCloudHistory((prev) => {
+          const nextList = [entry, ...prev].slice(0, 100);
+          void syncUserLeaderboard(nextList, activeUser);
+          return nextList;
+        });
+        void saveCloudSession(activeUser.uid, entry)
+          .then((savedId) => {
+            setCloudHistory((prev) =>
+              prev.map((item) =>
+                item.d === entry.d && !item.id ? { ...item, id: savedId } : item,
+              ),
+            );
+          })
+          .catch(() => {
+            showToast('ক্লাউডে সেভ করা যায়নি। ইন্টারনেট সংযোগ দেখুন।');
+          });
+      } else {
+        persistDB((prev) => ({
+          ...prev,
+          history: [entry, ...prev.history].slice(0, 100),
+        }));
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [persistDB, showToast, syncUserLeaderboard],
+  );
+
+  // Live exam countdown timer
+  useEffect(() => {
+    if (!session || !session.live || !session.exam) return;
+    const updateTick = () => {
+      const rem = Math.max(
+        0,
+        session.total - Math.floor((Date.now() - session.start) / 1000),
+      );
+      setTimeLeft(rem);
+      if (rem <= 0) {
+        showToast('সময় শেষ! ফলাফল তৈরি হচ্ছে।');
+        finishSession(true);
+      }
+    };
+    updateTick();
+    const id = window.setInterval(updateTick, 1000);
+    return () => window.clearInterval(id);
+  }, [session?.live, session?.exam, session?.start, session?.total, finishSession, showToast]);
+
+  const startSession = useCallback(
+    (customPool?: Question[], overrideSetup?: ExamSetup) => {
+      const cfg = overrideSetup || setup;
+      const selectedSet = new Set(cfg.cats);
+      let pool = customPool
+        ? customPool.slice()
+        : dbRef.current.questions.filter((q) => selectedSet.has(q.cat));
+      if (!pool.length) return;
+
+      if (cfg.shuf && !customPool) {
+        pool = shuffleArray(pool);
+      }
+      const n = parseInt(cfg.n, 10);
+      if (n > 0 && !customPool) {
+        pool = pool.slice(0, n);
+      }
+
+      const qs = pool.map((q) => {
+        if (!cfg.sopt) return q;
+        const perm = shuffleArray(q.opts.map((_, idx) => idx));
+        return {
+          ...q,
+          opts: perm.map((idx) => q.opts[idx]),
+          ans: perm.indexOf(q.ans),
+        };
+      });
+
+      const isExam = cfg.mode === 'exam';
+      const parsedMin = parseInt(cfg.min, 10);
+      const totalSecs = isExam ? (parsedMin > 0 ? parsedMin : qs.length) * 60 : 0;
+      const parsedNeg = parseFloat(cfg.neg);
+
+      setSession({
+        live: true,
+        done: false,
+        exam: isExam,
+        qs,
+        pick: qs.map(() => -1),
+        flagged: qs.map(() => false),
+        i: 0,
+        showExp: false,
+        neg: isExam && Number.isFinite(parsedNeg) && parsedNeg >= 0 ? parsedNeg : 0,
+        total: totalSecs,
+        start: Date.now(),
+        secs: 0,
+        c: 0,
+        w: 0,
+        s: 0,
+        score: 0,
+        max: qs.length,
+        cm: {},
+      });
+      setTimeLeft(totalSecs);
+      setTab('exam');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [setup],
+  );
+
+  const handleQuickStart = (mode: 'practice' | 'exam') => {
+    const allCats = Object.keys(countCategories(db.questions));
+    const quickCfg: ExamSetup = {
+      cats: allCats,
+      mode,
+      n: mode === 'exam' ? '25' : '',
+      min: mode === 'exam' ? '25' : '',
+      neg: '0.5',
+      shuf: true,
+      sopt: false,
+    };
+    setSetup(quickCfg);
+    startSession(undefined, quickCfg);
+  };
+
+  const handlePickOption = useCallback((optionIdx: number) => {
+    setSession((prev) => {
+      if (!prev || prev.done) return prev;
+      const nextPick = prev.pick.slice();
+      nextPick[prev.i] = optionIdx;
+      return { ...prev, pick: nextPick, showExp: false };
+    });
+  }, []);
+
+  const handleToggleFlag = useCallback(() => {
+    setSession((prev) => {
+      if (!prev || prev.done) return prev;
+      const nextFlagged = prev.flagged.slice();
+      nextFlagged[prev.i] = !nextFlagged[prev.i];
+      return { ...prev, flagged: nextFlagged };
+    });
+  }, []);
+
+  const handleNavigateQuestion = useCallback((index: number) => {
+    setSession((prev) => {
+      if (!prev || prev.done) return prev;
+      const clamped = Math.min(prev.qs.length - 1, Math.max(0, index));
+      return { ...prev, i: clamped, showExp: false };
+    });
+  }, []);
+
+  // Keyboard shortcuts during live exam/practice
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const cur = sessionRef.current;
+      if (!cur || !cur.live || tab !== 'exam') return;
+      if (e.ctrlKey || e.metaKey || e.altKey || confirmState) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      const q = cur.qs[cur.i];
+      if (!q) return;
+
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        handleNavigateQuestion(cur.i + 1);
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        handleNavigateQuestion(cur.i - 1);
+        return;
+      }
+      if (e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        handleToggleFlag();
+        return;
+      }
+
+      let optIdx = -1;
+      if (/^[a-fA-F]$/.test(e.key)) {
+        optIdx = e.key.toUpperCase().charCodeAt(0) - 65;
+      } else if (/^[1-6]$/.test(e.key)) {
+        optIdx = Number(e.key) - 1;
+      }
+
+      if (optIdx >= 0 && optIdx < q.opts.length) {
+        if (!cur.exam && cur.pick[cur.i] >= 0) return;
+        e.preventDefault();
+        handlePickOption(optIdx);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [tab, confirmState, handleNavigateQuestion, handlePickOption, handleToggleFlag]);
+
+  // ---------- Tab Switch with Unsaved Guard ----------
+  const goTab = (next: TabId) => {
+    const safeNext: TabId = next === 'up' && !isAdmin ? 'lib' : next;
+
+    if (session?.live && safeNext !== 'exam') {
+      setConfirmState({
+        message: 'চলমান পরীক্ষা থেকে বের হলে অগ্রগতি হারাবে। বের হবেন?',
+        confirmLabel: 'বের হবো',
+        destructive: true,
+        onConfirm: () => {
+          setSession(null);
+          setTab(safeNext);
+          if (safeNext === 'rank' || safeNext === 'profile') {
+            void refreshLeaderboard();
+          }
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+      });
+      return;
+    }
+    setTab(safeNext);
+    if (safeNext === 'rank' || safeNext === 'profile') {
+      void refreshLeaderboard();
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // ---------- Admin / Library Mutations ----------
+  const downloadCsvBackup = () => {
+    if (dbRef.current.questions.length) {
+      downloadFile(
+        `questions-${new Date().toISOString().slice(0, 10)}.csv`,
+        questionsToCsv(dbRef.current.questions),
+        'text/csv',
+      );
+    }
+  };
+
+  const handleBackup = () => {
+    downloadFile(
+      `mcq-backup-${new Date().toISOString().slice(0, 10)}.json`,
+      JSON.stringify({ questions: dbRef.current.questions, history: dbRef.current.history }),
+      'application/json',
+    );
+    showToast('Backup ফাইল ডাউনলোড হয়েছে');
+  };
+
+  const handleRestore = async (file: File) => {
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!Array.isArray(parsed.questions)) throw new Error('Invalid');
+      setConfirmState({
+        message: `Backup-এ ${parsed.questions.length}টি প্রশ্ন আছে। বর্তমান তথ্যের সাথে merge করবেন? (duplicate বাদ দেওয়া হবে)`,
+        confirmLabel: 'Merge করুন',
+        onConfirm: () => {
+          const seen = new Set(
+            dbRef.current.questions.map((q) => normText(q.cat + '|' + q.q)),
+          );
+          const added: Question[] = [];
+          parsed.questions.forEach((q: Question) => {
+            if (q && q.q && Array.isArray(q.opts)) {
+              const key = normText(q.cat + '|' + q.q);
+              if (!seen.has(key)) {
+                seen.add(key);
+                added.push({ ...q, id: uid() });
+              }
+            }
+          });
+          persistDB((prev) => ({
+            ...prev,
+            questions: [...prev.questions, ...added],
+            history: [
+              ...prev.history,
+              ...(Array.isArray(parsed.history) ? parsed.history : []),
+            ].slice(0, 100),
+          }));
+          showToast(`${added.length}টি প্রশ্ন যোগ হয়েছে`);
+        },
+      });
+    } catch {
+      showToast('Backup ফাইলটি সঠিক নয়।');
+    }
+  };
+
+  const handleSaveEdit = (id: string, updated: Question) => {
+    const old = dbRef.current.questions.find((x) => x.id === id);
+    if (!old) return;
+    persistDB((prev) => ({
+      ...prev,
+      questions: prev.questions.map((x) => (x.id === id ? updated : x)),
+    }));
+    if (dbRef.current.sync.script) {
+      enqueueOp({ t: 'update', key: { cat: old.cat, q: old.q }, row: rowOf(updated) });
+      void pushNow();
+    }
+    showToast('প্রশ্ন আপডেট হয়েছে');
+  };
+
+  const handleDeleteQuestion = (id: string) => {
+    const q = dbRef.current.questions.find((x) => x.id === id);
+    if (!q) return;
+    setConfirmState({
+      message:
+        q.src === 'sheet' && !dbRef.current.sync.script
+          ? 'এই প্রশ্নটি মুছবেন? (Sheet-এ লেখার setup নেই, পরের sync-এ ফিরে আসতে পারে।)'
+          : 'এই প্রশ্নটি মুছে ফেলবেন?',
+      confirmLabel: 'মুছুন',
+      destructive: true,
+      onConfirm: () => {
+        persistDB((prev) => ({
+          ...prev,
+          questions: prev.questions.filter((x) => x.id !== id),
+        }));
+        showToast('প্রশ্ন মুছে ফেলা হয়েছে');
+      },
+    });
+  };
+
+  const handleDeleteCategory = (catName: string) => {
+    const matching = dbRef.current.questions.filter((q) => q.cat === catName);
+    setConfirmState({
+      message: `"${catName}" বিষয়ের ${matching.length}টি প্রশ্ন মুছে ফেলবেন?`,
+      confirmLabel: 'মুছুন',
+      destructive: true,
+      onConfirm: () => {
+        persistDB((prev) => ({
+          ...prev,
+          questions: prev.questions.filter((q) => q.cat !== catName),
+        }));
+        setLibCat('');
+        showToast(`"${catName}" মুছে ফেলা হয়েছে`);
+      },
+    });
+  };
+
+  const handleAutoFixAll = () => {
+    let fixed = 0;
+    const ops: SyncOp[] = [];
+    const snapshot = dbRef.current.questions;
+    const next = snapshot.map((q) => {
+      if (q.cat !== 'Uncategorized') return q;
+      const guessed = autoCategorize(q, snapshot);
+      if (guessed === 'Uncategorized') return q;
+      fixed++;
+      const updated: Question = { ...q, cat: guessed, auto: true };
+      ops.push({ t: 'update', key: { cat: 'Uncategorized', q: q.q }, row: rowOf(updated) });
+      return updated;
+    });
+    if (fixed) {
+      persistDB((prev) => ({ ...prev, questions: next }));
+      if (ops.length && dbRef.current.sync.script) {
+        ops.forEach(enqueueOp);
+        void pushNow();
+      }
+      showToast(`${fixed}টি প্রশ্নের category ঠিক হয়েছে`);
+    } else {
+      showToast('বোঝা যায়নি, অনুগ্রহ করে নিজে দিন');
+    }
+  };
+
+  const handleEditSheetUrlChange = (nextUrl: string) => {
+    setEditSheetUrl(nextUrl);
+    setSheetsError('');
+    try {
+      localStorage.setItem(EDIT_SHEET_URL_KEY, nextUrl);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleConnectSheets = async (rawInput: string) => {
+    if (!isAdmin) return;
+    const spreadsheetId = extractSpreadsheetId(rawInput);
+    if (!spreadsheetId) {
+      setSheetsError(
+        rawInput.includes('/d/e/')
+          ? 'এটি শুধু পড়ার (published) লিংক। Google Sheet-এর সাধারণ /edit লিংক দিন।'
+          : 'সঠিক Google Sheet URL বা Spreadsheet ID দিন।',
+      );
+      return;
+    }
+
+    const normalizedUrl = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
+    setSheetsConnecting(true);
+    setSheetsError('');
+    try {
+      const accessToken = await connectGoogleSheetsAdmin();
+      const meta = await fetchSpreadsheetMetadata(spreadsheetId, accessToken);
+      setSheetsMeta(meta);
+      setEditSheetUrl(normalizedUrl);
+      try {
+        localStorage.setItem(EDIT_SHEET_URL_KEY, normalizedUrl);
+      } catch {
+        // ignore
+      }
+      if (userRef.current) {
+        void saveAdminConfig(
+          userRef.current.uid,
+          dbRef.current.sync.url,
+          dbRef.current.sync.mirror,
+          normalizedUrl,
+        ).catch(() => {
+          // Non-fatal: still connected for this session
+        });
+      }
+      showToast(`Google Sheet সংযুক্ত হয়েছে: ${meta.title} (${meta.sheetTitle})`);
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === 'auth/popup-closed-by-user') return;
+      const msg = err instanceof Error ? err.message : '';
+      if (msg === 'AUTH_EXPIRED') {
+        clearSheetsAccessToken();
+        setSheetsMeta(null);
+        setSheetsError('সেশনের মেয়াদ শেষ হয়েছে। আবার সংযুক্ত করুন।');
+      } else if (msg === 'PERMISSION_DENIED') {
+        setSheetsError(
+          'এই Google একাউন্টে এই Sheet-টি edit করার অনুমতি নেই। সঠিক মালিক একাউন্ট দিয়ে চেষ্টা করুন অথবা Sheet-টি edit access দিয়ে শেয়ার করুন।',
+        );
+      } else {
+        setSheetsError(msg || 'Google Sheet সংযুক্ত করা যায়নি। আবার চেষ্টা করুন।');
+      }
+    } finally {
+      setSheetsConnecting(false);
+    }
+  };
+
+  const handleDisconnectSheets = () => {
+    clearSheetsAccessToken();
+    setSheetsMeta(null);
+    setSheetsError('');
+    showToast('Google Sheet সংযোগ বিচ্ছিন্ন হয়েছে');
+  };
+
+  const handleClearCloudQuestions = () => {
+    if (!isAdmin || !staleCloudIds.length) return;
+    const idsToDelete = staleCloudIds.slice();
+    setConfirmState({
+      message: `ক্লাউডে থাকা সব ${idsToDelete.length}টি প্রশ্ন স্থায়ীভাবে মুছে ফেলবেন? Google Sheet-এর কোনো প্রশ্ন মুছবে না।`,
+      confirmLabel: 'হ্যাঁ, ক্লাউড থেকে মুছুন',
+      destructive: true,
+      onConfirm: () => {
+        setCleaningCloud(true);
+        void deleteCloudQuestionsBatch(idsToDelete)
+          .then(() => {
+            setStaleCloudIds([]);
+            persistDB((prev) => ({
+              ...prev,
+              questions: prev.questions.filter((q) => q.src !== 'cloud'),
+            }));
+            showToast('ক্লাউড থেকে সব প্রশ্ন মুছে ফেলা হয়েছে ✓');
+          })
+          .catch(() => {
+            showToast('ক্লাউড থেকে প্রশ্ন মুছতে সমস্যা হয়েছে।');
+          })
+          .finally(() => {
+            setCleaningCloud(false);
+          });
+      },
+    });
+  };
+
+  const promptAppendToGoogleSheet = (
+    questionsToAppend: Question[],
+    overrideMeta?: SheetMetadata,
+    overrideToken?: string,
+  ) => {
+    const token = overrideToken || getSheetsAccessToken();
+    const targetMeta = overrideMeta || sheetsMeta;
+    if (!targetMeta || !token || !questionsToAppend.length) return;
+    setConfirmState({
+      message: `"${targetMeta.title}" (${targetMeta.sheetTitle} ট্যাব)-এ লাইভ duplicate যাচাই করে ${questionsToAppend.length}টি প্রশ্ন যোগ করবেন?`,
+      confirmLabel: 'হ্যাঁ, যাচাই করে যোগ করুন',
+      onConfirm: () => {
+        setSheetsPushing(true);
+        setSheetsError('');
+        setSheetAddFeedback(null);
+        void appendQuestionsToGoogleSheet(
+          targetMeta.spreadsheetId,
+          token,
+          questionsToAppend,
+          targetMeta,
+        )
+          .then((res) => {
+            if (res.updatedRows === 0 && res.skippedDuplicates > 0) {
+              const dupMsg = `বাতিল (Duplicate): ${
+                res.skippedDuplicates === 1
+                  ? 'এই প্রশ্নটি আগে থেকেই আপনার Google Sheet-এ আছে! পুনরায় যোগ করা হয়নি।'
+                  : `সব ${res.skippedDuplicates}টি প্রশ্নই আগে থেকেই Google Sheet-এ আছে! কিছুই যোগ হয়নি।`
+              }`;
+              setSheetAddFeedback({ type: 'er', text: dupMsg });
+              showToast('বাতিল: প্রশ্নটি আগে থেকেই Google Sheet-এ আছে!');
+              return;
+            }
+            persistDB((prev) => ({
+              ...prev,
+              questions: [...res.addedQuestions, ...prev.questions],
+              sync: {
+                ...prev.sync,
+                holdUntil: Date.now() + 6 * 60000,
+              },
+            }));
+            const okText = `সফল: Google Sheet (${res.sheetTitle})-এ ${res.updatedRows}টি প্রশ্ন যোগ হয়েছে।${
+              res.skippedDuplicates > 0
+                ? ` (${res.skippedDuplicates}টি duplicate বাতিল করা হয়েছে।)`
+                : ''
+            }`;
+            setSheetAddFeedback({ type: 'ok', text: okText });
+            showToast(
+              `Google Sheet-এ ${res.updatedRows}টি প্রশ্ন যোগ হয়েছে${
+                res.skippedDuplicates > 0 ? ` (${res.skippedDuplicates}টি duplicate বাদ)` : ''
+              }`,
+            );
+          })
+          .catch((err) => {
+            const msg = err instanceof Error ? err.message : '';
+            if (msg === 'AUTH_EXPIRED') {
+              clearSheetsAccessToken();
+              setSheetsMeta(null);
+              const text =
+                'Google Sheet অনুমতির মেয়াদ শেষ হয়েছে — আবার "Google Sheet সংযুক্ত করুন" এ ক্লিক করুন।';
+              setSheetsError(text);
+              setSheetAddFeedback({ type: 'er', text });
+              showToast('আবার Google Sheet সংযুক্ত করুন');
+            } else if (msg === 'PERMISSION_DENIED') {
+              const text =
+                'এই Google Sheet-এ লেখার অনুমতি নেই। Sheet মালিক একাউন্ট দিয়ে আবার সংযুক্ত করুন।';
+              setSheetsError(text);
+              setSheetAddFeedback({ type: 'er', text });
+              showToast(text);
+            } else {
+              const text = msg || 'Google Sheet-এ প্রশ্ন যোগ করা যায়নি।';
+              setSheetsError(text);
+              setSheetAddFeedback({ type: 'er', text });
+              showToast(text);
+            }
+          })
+          .finally(() => {
+            setSheetsPushing(false);
+          });
+      },
+    });
+  };
+
+  const connectAndPromptAppend = async (
+    prepared: Question[],
+    rawUrl: string,
+  ) => {
+    const spreadsheetId = extractSpreadsheetId(rawUrl);
+    if (!spreadsheetId) return;
+    const normalizedUrl = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
+    setSheetsConnecting(true);
+    setSheetsError('');
+    setSheetAddFeedback(null);
+    try {
+      const accessToken = await connectGoogleSheetsAdmin();
+      const meta = await fetchSpreadsheetMetadata(spreadsheetId, accessToken);
+      setSheetsMeta(meta);
+      setEditSheetUrl(normalizedUrl);
+      try {
+        localStorage.setItem(EDIT_SHEET_URL_KEY, normalizedUrl);
+      } catch {
+        // ignore
+      }
+      if (userRef.current) {
+        void saveAdminConfig(
+          userRef.current.uid,
+          dbRef.current.sync.url,
+          dbRef.current.sync.mirror,
+          normalizedUrl,
+        ).catch(() => {
+          // Non-fatal
+        });
+      }
+      promptAppendToGoogleSheet(prepared, meta, accessToken);
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === 'auth/popup-closed-by-user') return;
+      const msg = err instanceof Error ? err.message : 'Google Sheet সংযুক্ত করা যায়নি।';
+      setSheetsError(msg);
+      setSheetAddFeedback({ type: 'er', text: msg });
+      showToast(msg);
+    } finally {
+      setSheetsConnecting(false);
+    }
+  };
+
+  const handleAddQuestions = (newQuestions: Question[]): boolean => {
+    if (!isAdmin || !newQuestions.length) return false;
+    setSheetAddFeedback(null);
+    const prepared: Question[] = newQuestions.map((q) => ({
+      ...q,
+      id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
+      src: 'sheet',
+    }));
+    // Direct Google Sheet append (always checks live duplicates & asks confirmation via ConfirmModal)
+    if (sheetsMeta && getSheetsAccessToken()) {
+      promptAppendToGoogleSheet(prepared);
+      return true;
+    }
+    // Auto-connect using saved editable Google Sheet URL directly inside the submit click gesture
+    if (extractSpreadsheetId(editSheetUrl)) {
+      void connectAndPromptAppend(prepared, editSheetUrl);
+      return true;
+    }
+    // Optional: Apps Script only if admin configured one
+    if (dbRef.current.sync.script) {
+      persistDB((prev) => ({
+        ...prev,
+        questions: [...prepared, ...prev.questions],
+      }));
+      prepared.forEach((q) => enqueueOp({ t: 'add', row: rowOf(q) }));
+      void pushNow();
+      return true;
+    }
+    showToast('আগে উপরে Google Sheet সংযুক্ত করুন।');
+    return false;
+  };
+
+  const handleWipeAll = () => {
+    setConfirmState({
+      message: 'সব প্রশ্ন ও ইতিহাস মুছে যাবে। আগে CSV ফাইল নামবে। Sheet-এ কিছু হবে না। নিশ্চিত?',
+      confirmLabel: 'সব মুছুন',
+      destructive: true,
+      onConfirm: () => {
+        downloadCsvBackup();
+        persistDB((prev) => ({
+          questions: [],
+          history: [],
+          sync: prev.sync,
+        }));
+        showToast('সব প্রশ্ন ও ইতিহাস মুছে গেছে');
+      },
+    });
+  };
+
+  const categoryCount = useMemo(
+    () => Object.keys(countCategories(db.questions)).length,
+    [db.questions],
+  );
+
+  const displayedHistory = user ? cloudHistory : db.history;
+  const userStats = useMemo(() => computeUserStats(displayedHistory), [displayedHistory]);
+  const userRank = useMemo(() => {
+    if (!user) return null;
+    const idx = leaderboard.findIndex((e) => e.uid === user.uid);
+    return idx >= 0 ? idx + 1 : null;
+  }, [leaderboard, user]);
+
+  const navItems: { id: TabId; label: string; bn: string; icon: typeof BookOpen }[] = [
+    { id: 'lib', label: 'Library', bn: 'প্রশ্নব্যাংক', icon: BookOpen },
+    { id: 'exam', label: 'Exam', bn: 'পরীক্ষা', icon: ClipboardCheck },
+    { id: 'hist', label: 'History', bn: 'ইতিহাস', icon: History },
+    { id: 'rank', label: 'Leaderboard', bn: 'র‍্যাংকিং', icon: Trophy },
+    { id: 'profile', label: 'Profile', bn: 'প্রোফাইল', icon: UserIcon },
+    // Strictly visible only when verified owner email (nafitheqa@gmail.com) is signed in
+    ...(isAdmin
+      ? [
+          {
+            id: 'up' as TabId,
+            label: 'Admin',
+            bn: 'প্যানেল',
+            icon: Shield,
+          },
+        ]
+      : []),
+  ];
+
+  const activeTab: TabId = tab === 'up' && !isAdmin ? 'lib' : tab;
+
+  return (
+    <div className="min-h-screen bg-canvas text-ink pb-24 lg:pb-10">
+      <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8 lg:py-8">
+        <div className="lg:grid lg:grid-cols-[264px_minmax(0,1fr)] lg:gap-8 lg:items-start">
+          {/* Sidebar (Desktop) / Compact Top Header (Mobile & Tablet) */}
+          <aside className="no-print lg:sticky lg:top-8 space-y-4 pt-4 lg:pt-0">
+            {/* Brand Card */}
+            <header className="hero-surface flex items-center justify-between lg:block rounded-2xl px-5 py-4 lg:p-6 text-white">
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brass text-[#11221c] font-bold text-sm shadow-[inset_0_1px_0_rgba(255,248,224,0.6),0_3px_10px_rgba(0,0,0,0.2)]">
+                  BCS
+                </div>
+                <div className="min-w-0">
+                  <h1 className="text-lg font-bold text-white leading-snug whitespace-nowrap">
+                    BCS প্রস্তুতি
+                  </h1>
+                  <p className="text-xs text-white/80 leading-normal mt-0.5 truncate">
+                    প্রিলিমিনারি অনুশীলন ও মডেল টেস্ট
+                  </p>
+                </div>
+              </div>
+
+              {/* Compact Summary Stats */}
+              <div className="hidden lg:grid grid-cols-3 gap-2 mt-6 pt-5 border-t border-white/15 text-center">
+                <div>
+                  <div className="text-lg font-bold text-[#f0d07a] tabular-nums leading-none">
+                    {db.questions.length}
+                  </div>
+                  <div className="text-[11.5px] text-white/75 mt-1.5">প্রশ্ন</div>
+                </div>
+                <div className="border-x border-white/10">
+                  <div className="text-lg font-bold text-[#f0d07a] tabular-nums leading-none">
+                    {categoryCount}
+                  </div>
+                  <div className="text-[11.5px] text-white/75 mt-1.5">বিষয়</div>
+                </div>
+                <div>
+                  <div className="text-lg font-bold text-[#f0d07a] tabular-nums leading-none">
+                    {displayedHistory.length}
+                  </div>
+                  <div className="text-[11.5px] text-white/75 mt-1.5">সেশন</div>
+                </div>
+              </div>
+            </header>
+
+            {/* Tablet Horizontal & Desktop Vertical Navigation */}
+            <nav
+              className="surface-card hidden md:flex lg:flex-col gap-1.5 rounded-2xl p-2 md:overflow-x-auto lg:overflow-visible no-scrollbar"
+              aria-label="Primary navigation"
+            >
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => goTab(item.id)}
+                    className={`group flex flex-1 lg:flex-none items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-all duration-150 whitespace-nowrap cursor-pointer ${
+                      active
+                        ? 'bg-emerald-deep text-white shadow-[0_4px_12px_-3px_rgba(6,78,59,0.4)]'
+                        : 'text-ink-muted hover:bg-surface-subtle hover:text-ink'
+                    }`}
+                  >
+                    <span
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                        active
+                          ? 'bg-white/12 text-[#f0d07a]'
+                          : 'bg-canvas text-ink-soft group-hover:bg-white group-hover:text-emerald-brand'
+                      }`}
+                    >
+                      <Icon className="h-[17px] w-[17px]" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-[14px] font-semibold leading-tight">
+                        {item.label}
+                      </span>
+                      <span
+                        className={`hidden lg:block text-[11.5px] leading-normal mt-0.5 ${
+                          active ? 'text-white/75' : 'text-ink-soft'
+                        }`}
+                      >
+                        {item.bn}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+
+              {/* Login / Logout aligned with primary navigation items */}
+              {user ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setConfirmState({
+                      message: `${user.email || 'এই একাউন্ট'} থেকে লগআউট করবেন?`,
+                      confirmLabel: 'লগআউট',
+                      onConfirm: () => void handleSignOut(),
+                    })
+                  }
+                  className="group flex flex-1 lg:flex-none items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-ink-muted transition-all duration-150 hover:bg-bad-bg hover:text-bad whitespace-nowrap cursor-pointer"
+                >
+                  {user.photoURL && !avatarFailed ? (
+                    <img
+                      src={user.photoURL}
+                      alt={user.displayName || 'User avatar'}
+                      referrerPolicy="no-referrer"
+                      onError={() => setAvatarFailed(true)}
+                      className="h-8 w-8 shrink-0 rounded-lg border border-line object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-canvas text-ink-soft group-hover:bg-white group-hover:text-bad transition-colors">
+                      <LogOut className="h-[17px] w-[17px]" />
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] font-semibold leading-tight">
+                      Logout
+                    </span>
+                    <span className="hidden lg:block truncate text-[11.5px] leading-normal mt-0.5 text-ink-soft group-hover:text-bad/80">
+                      {user.displayName || 'লগআউট'}
+                    </span>
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => openLoginModal('login')}
+                  className="group flex flex-1 lg:flex-none items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-ink-muted transition-all duration-150 hover:bg-surface-subtle hover:text-ink whitespace-nowrap cursor-pointer"
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-canvas text-ink-soft group-hover:bg-white group-hover:text-emerald-brand transition-colors">
+                    <LogIn className="h-[17px] w-[17px]" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-[14px] font-semibold leading-tight">
+                      Login
+                    </span>
+                    <span className="hidden lg:block text-[11.5px] leading-normal mt-0.5 text-ink-soft">
+                      লগইন
+                    </span>
+                  </span>
+                </button>
+              )}
+            </nav>
+
+            {/* Text Size Control */}
+            <div className="surface-card hidden lg:flex items-center justify-between gap-2 rounded-2xl px-4 py-3 text-xs text-ink-muted">
+              <span className="font-semibold text-ink">লেখার মাপ</span>
+              <div className="flex items-center gap-1 rounded-xl bg-canvas p-1 border border-line/80">
+                <button
+                  type="button"
+                  onClick={() => adjustZoom(-0.1)}
+                  aria-label="Decrease text size"
+                  className="h-7 w-7 rounded-lg bg-surface font-semibold text-ink border border-line/70 shadow-[0_1px_1px_rgba(0,0,0,0.03)] hover:border-emerald-brand hover:text-emerald-brand transition-colors cursor-pointer"
+                >
+                  A−
+                </button>
+                <span className="w-10 text-center font-semibold text-ink tabular-nums">
+                  {Math.round(zoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => adjustZoom(0.1)}
+                  aria-label="Increase text size"
+                  className="h-7 w-7 rounded-lg bg-surface font-semibold text-ink border border-line/70 shadow-[0_1px_1px_rgba(0,0,0,0.03)] hover:border-emerald-brand hover:text-emerald-brand transition-colors cursor-pointer"
+                >
+                  A+
+                </button>
+                {zoom !== DEFAULT_ZOOM && (
+                  <button
+                    type="button"
+                    onClick={() => adjustZoom(0, true)}
+                    className="px-1.5 text-[11px] font-semibold text-emerald-brand hover:underline cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+            </div>
+          </aside>
+
+          {/* Main Workspace */}
+          <main className="app-zoom-target mt-5 lg:mt-0 min-w-0">
+            {activeTab === 'lib' && (
+              <LibraryView
+                questions={db.questions}
+                sync={db.sync}
+                syncing={syncing}
+                isAdmin={isAdmin}
+                hasScript={Boolean(db.sync.script)}
+                sessionCount={displayedHistory.length}
+                libCat={libCat}
+                onLibCatChange={setLibCat}
+                libQ={libQ}
+                onLibQChange={setLibQ}
+                onSyncNow={() => void runSync(false)}
+                onQuickStart={handleQuickStart}
+                onOpenGuide={() => setGuideOpen(true)}
+                onSaveEdit={handleSaveEdit}
+                onDeleteQuestion={handleDeleteQuestion}
+                onDeleteCategory={handleDeleteCategory}
+                onAutoFixAll={handleAutoFixAll}
+                onBackup={handleBackup}
+                onRestore={(f) => void handleRestore(f)}
+                onWipe={handleWipeAll}
+                onConfirm={setConfirmState}
+                onToast={showToast}
+                onGoAdmin={() => goTab('up')}
+              />
+            )}
+
+            {activeTab === 'exam' && (
+              <ExamView
+                questions={db.questions}
+                setup={setup}
+                onSetupChange={setSetup}
+                session={session}
+                timeLeft={timeLeft}
+                onStartSession={(custom) => startSession(custom)}
+                onPickOption={handlePickOption}
+                onToggleFlag={handleToggleFlag}
+                onNavigate={handleNavigateQuestion}
+                onToggleExp={() =>
+                  setSession((prev) =>
+                    prev ? { ...prev, showExp: !prev.showExp } : prev,
+                  )
+                }
+                onFinishSession={() => finishSession(false)}
+                onQuitSession={() =>
+                  setConfirmState({
+                    message: 'এই সেশন বন্ধ করবেন?',
+                    confirmLabel: 'বন্ধ করুন',
+                    destructive: true,
+                    onConfirm: () => setSession(null),
+                  })
+                }
+                onResetToSetup={() => setSession(null)}
+                onRetryMissed={() => {
+                  if (!session) return;
+                  const missed = session.qs.filter(
+                    (q, idx) => session.pick[idx] !== q.ans,
+                  );
+                  if (!missed.length) return;
+                  const retryCfg: ExamSetup = {
+                    ...setup,
+                    mode: 'practice',
+                  };
+                  startSession(missed, retryCfg);
+                }}
+                onGoLibrary={() => goTab('lib')}
+              />
+            )}
+
+            {activeTab === 'hist' && (
+              <HistoryView
+                history={displayedHistory}
+                signedIn={Boolean(user)}
+                userEmail={user?.email}
+                cloudLoading={cloudLoading}
+                onClearHistory={() =>
+                  setConfirmState({
+                    message: 'সব সেশনের ইতিহাস মুছে ফেলবেন?',
+                    confirmLabel: 'মুছুন',
+                    destructive: true,
+                    onConfirm: () => {
+                      if (user) {
+                        void clearCloudSessions(user.uid)
+                          .then(() => {
+                            setCloudHistory([]);
+                            showToast('ক্লাউড ইতিহাস মুছে ফেলা হয়েছে');
+                          })
+                          .catch(() => {
+                            showToast('ইতিহাস মুছতে সমস্যা হয়েছে');
+                          });
+                      } else {
+                        persistDB((prev) => ({ ...prev, history: [] }));
+                        showToast('ইতিহাস মুছে ফেলা হয়েছে');
+                      }
+                    },
+                  })
+                }
+                onStartExam={() => goTab('exam')}
+              />
+            )}
+
+            {activeTab === 'rank' && (
+              <LeaderboardView
+                entries={leaderboard}
+                loading={leaderboardLoading}
+                currentUserId={user?.uid}
+                currentUserXp={userStats.xp}
+                isVerifiedUser={Boolean(user?.emailVerified)}
+                onRefresh={() => void refreshLeaderboard()}
+                onOpenLogin={() => openLoginModal('login')}
+              />
+            )}
+
+            {activeTab === 'profile' && (
+              <ProfileView
+                user={user}
+                stats={userStats}
+                userRank={userRank}
+                avatarFailed={avatarFailed}
+                onAvatarError={() => setAvatarFailed(true)}
+                onOpenLogin={() => openLoginModal('login')}
+                onSignOut={() => {
+                  if (!user) return;
+                  setConfirmState({
+                    message: `${user.email || 'এই একাউন্ট'} থেকে লগআউট করবেন?`,
+                    confirmLabel: 'লগআউট',
+                    onConfirm: () => void handleSignOut(),
+                  });
+                }}
+                onUpdateDisplayName={handleUpdateDisplayName}
+                onSendPasswordReset={handleSendResetDirect}
+                onChangePasswordWithGoogle={handleProfilePasswordWithGoogle}
+                onChangePasswordWithCurrent={handleProfilePasswordWithCurrent}
+                onResendVerification={handleResendVerification}
+                onRefreshVerification={handleRefreshVerification}
+                onGoLeaderboard={() => goTab('rank')}
+                onGoExam={() => goTab('exam')}
+              />
+            )}
+
+            {activeTab === 'up' && isAdmin && !adminPanelUnlocked && (
+              <AdminLockScreen
+                adminEmail={user?.email || ''}
+                hasPassword={hasPasswordProvider(user)}
+                hasGoogle={hasGoogleProvider(user)}
+                onUnlock={handleUnlockAdminPanel}
+                onSetupPassword={handleSetupAdminPassword}
+                onResetWithGoogle={handleResetAdminWithGoogle}
+                onSendReset={handleSendResetDirect}
+              />
+            )}
+
+            {activeTab === 'up' && isAdmin && adminPanelUnlocked && (
+              <AdminView
+                isAdmin={isAdmin}
+                adminEmail={user?.email}
+                questions={db.questions}
+                sync={db.sync}
+                syncing={syncing}
+                onLockPanel={() => {
+                  setAdminPanelUnlocked(false);
+                  showToast('Admin প্যানেল লক করা হয়েছে');
+                }}
+                onAdminLogout={() => void handleSignOut()}
+                onSyncNow={() => void runSync(false)}
+                onResetAndResync={() =>
+                  setConfirmState({
+                    message:
+                      'আগে CSV ফাইল নামবে, তারপর সব প্রশ্ন মুছে Sheet থেকে নতুন করে আনা হবে। Sheet-এ কিছু মুছবে না। এগোবেন?',
+                    confirmLabel: 'মুছে sync করুন',
+                    destructive: true,
+                    onConfirm: () => {
+                      downloadCsvBackup();
+                      persistDB((prev) => ({
+                        ...prev,
+                        questions: [],
+                        sync: { ...prev.sync, queue: [] },
+                      }));
+                      void runSync(false, true);
+                    },
+                  })
+                }
+                onClearAllQuestions={() =>
+                  setConfirmState({
+                    message: `আগে সব ${db.questions.length}টি প্রশ্নের CSV ফাইল নামবে, তারপর অ্যাপ থেকে মুছবে। Sheet-এ কিছু হবে না। এগোবেন?`,
+                    confirmLabel: 'সব মুছুন',
+                    destructive: true,
+                    onConfirm: () => {
+                      downloadCsvBackup();
+                      persistDB((prev) => ({ ...prev, questions: [] }));
+                      showToast('সব প্রশ্ন মুছে গেছে');
+                    },
+                  })
+                }
+                onBackup={handleBackup}
+                onAddQuestions={handleAddQuestions}
+                onSaveSyncConfig={(url, mirror) => {
+                  persistDB((prev) => ({
+                    ...prev,
+                    sync: { ...prev.sync, url, mirror },
+                  }));
+                  if (user && isAdmin) {
+                    void saveAdminConfig(user.uid, url, mirror).catch(() => {
+                      showToast('ক্লাউডে কনফিগ সেভ করা যায়নি');
+                    });
+                  }
+                  window.setTimeout(() => void runSync(false), 50);
+                }}
+                onUnlinkSync={() =>
+                  setConfirmState({
+                    message: 'Sync বন্ধ হবে। আগের প্রশ্নগুলো এই browser-এ থেকে যাবে।',
+                    confirmLabel: 'বন্ধ করুন',
+                    onConfirm: () =>
+                      persistDB((prev) => ({
+                        ...prev,
+                        sync: { ...prev.sync, url: '', last: 0, msg: '' },
+                      })),
+                  })
+                }
+                editSheetUrl={editSheetUrl}
+                onEditSheetUrlChange={handleEditSheetUrlChange}
+                sheetsMeta={sheetsMeta}
+                sheetsConnected={Boolean(sheetsMeta && getSheetsAccessToken())}
+                sheetsConnecting={sheetsConnecting}
+                sheetsError={sheetsError}
+                sheetsPushing={sheetsPushing}
+                sheetAddFeedback={sheetAddFeedback}
+                staleCloudCount={staleCloudIds.length}
+                cleaningCloud={cleaningCloud}
+                onConnectSheets={(url) => void handleConnectSheets(url)}
+                onDisconnectSheets={handleDisconnectSheets}
+                onClearCloudQuestions={handleClearCloudQuestions}
+                onConfirm={setConfirmState}
+                onToast={showToast}
+              />
+            )}
+
+            {/* Mobile Text Size Row */}
+            <div className="surface-card no-print mt-6 flex lg:hidden items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs text-ink-muted">
+              <span className="font-semibold text-ink">লেখার মাপ</span>
+              <button
+                type="button"
+                onClick={() => adjustZoom(-0.1)}
+                className="h-7 px-2.5 rounded-lg border border-line bg-surface font-semibold text-ink hover:border-emerald-brand transition-colors cursor-pointer"
+              >
+                A−
+              </button>
+              <span className="w-10 text-center font-semibold text-ink tabular-nums">
+                {Math.round(zoom * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => adjustZoom(0.1)}
+                className="h-7 px-2.5 rounded-lg border border-line bg-surface font-semibold text-ink hover:border-emerald-brand transition-colors cursor-pointer"
+              >
+                A+
+              </button>
+              {zoom !== DEFAULT_ZOOM && (
+                <button
+                  type="button"
+                  onClick={() => adjustZoom(0, true)}
+                  className="ml-1 font-semibold text-emerald-brand hover:underline cursor-pointer"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          </main>
+        </div>
+      </div>
+
+      {/* Mobile Fixed Bottom Navigation (compact, <10% viewport height) */}
+      <nav
+        className="no-print md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-line bg-surface/95 backdrop-blur-md shadow-[0_-6px_24px_rgba(17,34,28,0.08)]"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+        aria-label="Mobile navigation"
+      >
+        <div className="flex items-stretch">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => goTab(item.id)}
+                className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 py-2.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  active ? 'text-emerald-deep' : 'text-ink-soft hover:text-ink-muted'
+                }`}
+              >
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 h-[2.5px] w-8 rounded-b-full bg-emerald-brand"
+                  />
+                )}
+                <Icon
+                  className={`h-5 w-5 transition-transform duration-150 ${
+                    active ? 'text-emerald-brand scale-[1.06]' : 'text-ink-soft'
+                  }`}
+                />
+                <span className="truncate max-w-full px-0.5">{item.bn}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Modals & Notifications */}
+      <LoginModal
+        open={loginModalOpen}
+        busy={authBusy}
+        error={authError}
+        notice={authNotice}
+        initialMode={loginMode}
+        onClose={() => {
+          if (!authBusy) setLoginModalOpen(false);
+        }}
+        onClearFeedback={() => {
+          setAuthError('');
+          setAuthNotice('');
+        }}
+        onGoogleSignIn={() => void handleGoogleSignIn()}
+        onEmailSignIn={(email, password) => void handleEmailSignIn(email, password)}
+        onEmailSignUp={(email, password, displayName) =>
+          void handleEmailSignUp(email, password, displayName)
+        }
+        onPasswordReset={(email) => handlePasswordReset(email)}
+        onApplyResetCode={(linkOrCode, newPassword) =>
+          handleApplyResetCode(linkOrCode, newPassword)
+        }
+      />
+
+      <GuideBookModal
+        open={guideOpen}
+        initialCategory={libCat}
+        questions={db.questions}
+        onClose={() => setGuideOpen(false)}
+        onToast={showToast}
+      />
+
+      <ResetPasswordModal
+        oobCode={resetOobCode}
+        onClose={() => {
+          setResetOobCode(null);
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('mode');
+            url.searchParams.delete('oobCode');
+            url.searchParams.delete('apiKey');
+            url.searchParams.delete('lang');
+            window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+          } catch {
+            // ignore
+          }
+        }}
+        onSuccess={() => {
+          showToast('পাসওয়ার্ড পরিবর্তন হয়েছে! এখন নতুন পাসওয়ার্ড দিয়ে লগইন করুন।');
+        }}
+      />
+
+      <ConfirmModal
+        state={confirmState}
+        onClose={() => setConfirmState(null)}
+      />
+
+      <Toast message={toastMsg} />
+    </div>
+  );
+}

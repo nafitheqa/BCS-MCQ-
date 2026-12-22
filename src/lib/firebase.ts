@@ -1,0 +1,774 @@
+import { initializeApp } from 'firebase/app';
+import {
+  EmailAuthProvider,
+  GoogleAuthProvider,
+  confirmPasswordReset,
+  createUserWithEmailAndPassword,
+  getAuth,
+  linkWithCredential,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updatePassword,
+  updateProfile,
+  verifyPasswordResetCode,
+  type User,
+} from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getDocs,
+  getFirestore,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
+import { sanitizePublicDisplayName } from './gamification';
+import type { HistoryEntry, LeaderboardEntry, Question } from '../types';
+
+export const OWNER_ADMIN_EMAIL = 'nafitheqa@gmail.com';
+
+const app = initializeApp(firebaseConfig);
+// Pass explicit firestoreDatabaseId per provisioned Enterprise database
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const auth = getAuth(app);
+export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
+const sheetsProvider = new GoogleAuthProvider();
+sheetsProvider.addScope(SHEETS_SCOPE);
+sheetsProvider.setCustomParameters({
+  prompt: 'consent',
+  login_hint: OWNER_ADMIN_EMAIL,
+});
+
+// Strictly in-memory token cache (never stored in localStorage or sessionStorage)
+let cachedSheetsAccessToken: string | null = null;
+
+export function getSheetsAccessToken(): string | null {
+  return cachedSheetsAccessToken;
+}
+
+export function clearSheetsAccessToken(): void {
+  cachedSheetsAccessToken = null;
+}
+
+export function isOwnerAdmin(user: User | null): boolean {
+  if (!user) return false;
+  return (
+    user.emailVerified === true &&
+    (user.email || '').trim().toLowerCase() === OWNER_ADMIN_EMAIL
+  );
+}
+
+export async function signInWithGoogle(): Promise<User> {
+  const result = await signInWithPopup(auth, googleProvider);
+  return result.user;
+}
+
+export function formatAuthError(err: unknown): string {
+  const code = (err as { code?: string })?.code || '';
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+      return 'ইমেইল বা পাসওয়ার্ড সঠিক নয়। আবার যাচাই করুন।';
+    case 'auth/user-not-found':
+      return 'এই ইমেইলে কোনো একাউন্ট পাওয়া যায়নি।';
+    case 'auth/email-already-in-use':
+      return 'এই ইমেইল দিয়ে আগে থেকেই একাউন্ট খোলা আছে। লগইন করুন।';
+    case 'auth/weak-password':
+      return 'পাসওয়ার্ড অন্তত ৮ অক্ষরের (এবং শক্তিশালী) হতে হবে।';
+    case 'auth/invalid-email':
+      return 'সঠিক ইমেইল ঠিকানা দিন।';
+    case 'auth/too-many-requests':
+      return 'অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।';
+    case 'auth/operation-not-allowed':
+      return 'Firebase Console-এ Email/Password লগইন চালু নেই। Authentication → Sign-in method থেকে চালু করুন।';
+    case 'auth/requires-recent-login':
+      return 'নিরাপত্তার জন্য আবার লগইন করে চেষ্টা করুন।';
+    case 'auth/provider-already-linked':
+      return 'এই একাউন্টে আগেই পাসওয়ার্ড সেট করা আছে।';
+    case 'auth/expired-action-code':
+      return 'রিসেট লিংকের মেয়াদ শেষ হয়ে গেছে। নতুন লিংক নিন অথবা প্রোফাইল থেকে সরাসরি পাসওয়ার্ড পরিবর্তন করুন।';
+    case 'auth/invalid-action-code':
+      return 'এই রিসেট লিংকটি অবৈধ বা আগে থেকেই ব্যবহৃত/বাতিল হয়ে গেছে।';
+    case 'auth/user-disabled':
+      return 'এই একাউন্টটি সাময়িকভাবে বন্ধ আছে।';
+    case 'auth/popup-closed-by-user':
+      return '';
+    default:
+      return err instanceof Error && err.message
+        ? err.message
+        : 'প্রক্রিয়াটি সম্পন্ন করা যায়নি। আবার চেষ্টা করুন।';
+  }
+}
+
+export async function signUpWithEmail(
+  email: string,
+  password: string,
+  displayName: string,
+): Promise<User> {
+  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  const safeName = sanitizePublicDisplayName(displayName, 'শিক্ষার্থী');
+  await updateProfile(cred.user, { displayName: safeName });
+  await sendEmailVerification(cred.user).catch(() => {
+    // Non-fatal if rate-limited; user can resend from Profile tab
+  });
+  return cred.user;
+}
+
+export async function signInWithEmail(
+  email: string,
+  password: string,
+): Promise<User> {
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  return cred.user;
+}
+
+export async function sendPasswordReset(email: string): Promise<void> {
+  await sendPasswordResetEmail(auth, email.trim());
+}
+
+export async function resendVerificationEmail(): Promise<void> {
+  const current = auth.currentUser;
+  if (!current) throw new Error('আগে লগইন করুন।');
+  await sendEmailVerification(current);
+}
+
+export async function refreshCurrentUser(): Promise<User | null> {
+  const current = auth.currentUser;
+  if (!current) return null;
+  await current.reload();
+  return auth.currentUser;
+}
+
+export function hasPasswordProvider(user: User | null): boolean {
+  if (!user) return false;
+  return user.providerData.some((p) => p.providerId === 'password');
+}
+
+export function hasGoogleProvider(user: User | null): boolean {
+  if (!user) return false;
+  return user.providerData.some((p) => p.providerId === 'google.com');
+}
+
+/**
+ * Verifies the owner-admin's separate password directly against Firebase Auth servers.
+ * Zero hardcoded or locally-stored passwords/hashes.
+ */
+export async function verifyAdminPassword(password: string): Promise<void> {
+  const current = auth.currentUser;
+  if (!current || !isOwnerAdmin(current) || !current.email) {
+    throw new Error('শুধুমাত্র যাচাইকৃত Admin একাউন্ট থেকে আনলক করা যাবে।');
+  }
+  const credential = EmailAuthProvider.credential(current.email, password);
+  await reauthenticateWithCredential(current, credential);
+}
+
+/**
+ * Allows a Google-only verified owner-admin to set a separate password once
+ * using Firebase Auth's linkWithCredential (stored securely by Firebase servers).
+ */
+export async function setAdminPasswordForGoogleUser(
+  newPassword: string,
+): Promise<void> {
+  const current = auth.currentUser;
+  if (!current || !isOwnerAdmin(current) || !current.email) {
+    throw new Error('শুধুমাত্র যাচাইকৃত Admin একাউন্টে পাসওয়ার্ড সেট করা যাবে।');
+  }
+  if (newPassword.length < 8) {
+    throw new Error('পাসওয়ার্ড অন্তত ৮ অক্ষরের হতে হবে।');
+  }
+  const credential = EmailAuthProvider.credential(current.email, newPassword);
+  await linkWithCredential(current, credential);
+}
+
+/**
+ * Lets any signed-in Google-linked user (including the Admin) immediately set or reset
+ * their password after a fresh Google popup reauthentication — bypassing email links entirely.
+ */
+export async function changePasswordWithGoogleReauth(
+  newPassword: string,
+): Promise<void> {
+  const current = auth.currentUser;
+  if (!current || !current.email) {
+    throw new Error('আগে একাউন্টে লগইন করুন।');
+  }
+  if (newPassword.length < 8) {
+    throw new Error('নতুন পাসওয়ার্ড অন্তত ৮ অক্ষরের হতে হবে।');
+  }
+  const verifyProvider = new GoogleAuthProvider();
+  verifyProvider.setCustomParameters({
+    prompt: 'select_account',
+    login_hint: current.email,
+  });
+  await reauthenticateWithPopup(current, verifyProvider);
+  if (hasPasswordProvider(current)) {
+    await updatePassword(current, newPassword);
+  } else {
+    const cred = EmailAuthProvider.credential(current.email, newPassword);
+    await linkWithCredential(current, cred);
+  }
+}
+
+/**
+ * Lets an Email/Password user change their password in-app after verifying their current password.
+ */
+export async function changePasswordWithCurrent(
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  const current = auth.currentUser;
+  if (!current || !current.email) {
+    throw new Error('আগে একাউন্টে লগইন করুন।');
+  }
+  if (newPassword.length < 8) {
+    throw new Error('নতুন পাসওয়ার্ড অন্তত ৮ অক্ষরের হতে হবে।');
+  }
+  const cred = EmailAuthProvider.credential(current.email, currentPassword);
+  await reauthenticateWithCredential(current, cred);
+  await updatePassword(current, newPassword);
+}
+
+export async function verifyResetCode(oobCode: string): Promise<string> {
+  return verifyPasswordResetCode(auth, oobCode);
+}
+
+export async function confirmResetPassword(
+  oobCode: string,
+  newPassword: string,
+): Promise<void> {
+  await confirmPasswordReset(auth, oobCode, newPassword);
+}
+
+export function extractOobCode(rawInput: string): string {
+  const trimmed = (rawInput || '').trim();
+  if (!trimmed) return '';
+  try {
+    const url = new URL(trimmed);
+    const code = url.searchParams.get('oobCode');
+    if (code) return code.trim();
+  } catch {
+    // Not a full URL; check query pattern or bare code
+  }
+  const match = trimmed.match(/[?&]oobCode=([^&\s]+)/);
+  if (match?.[1]) {
+    try {
+      return decodeURIComponent(match[1]).trim();
+    } catch {
+      return match[1].trim();
+    }
+  }
+  return trimmed;
+}
+
+export async function applyPasswordResetFromInput(
+  rawLinkOrCode: string,
+  newPassword: string,
+): Promise<string> {
+  const code = extractOobCode(rawLinkOrCode);
+  if (!code || code.length < 12) {
+    throw new Error('ইমেইলে পাওয়া সঠিক রিসেট লিংক বা কোড পেস্ট করুন।');
+  }
+  if (newPassword.length < 8) {
+    throw new Error('নতুন পাসওয়ার্ড অন্তত ৮ অক্ষরের হতে হবে।');
+  }
+  const email = await verifyPasswordResetCode(auth, code);
+  await confirmPasswordReset(auth, code, newPassword);
+  return email;
+}
+
+export async function updateUserDisplayName(
+  user: User,
+  newName: string,
+): Promise<string> {
+  const safeName = sanitizePublicDisplayName(newName, 'শিক্ষার্থী');
+  await updateProfile(user, { displayName: safeName });
+  await upsertUserProfile(user, safeName);
+  return safeName;
+}
+
+/**
+ * Requests Google Sheets permission exclusively for the verified owner admin
+ * so new questions can be appended directly to their Google Sheet without Apps Script.
+ */
+export async function connectGoogleSheetsAdmin(): Promise<string> {
+  const current = auth.currentUser;
+  if (!current || !isOwnerAdmin(current)) {
+    throw new Error('শুধুমাত্র Admin একাউন্ট থেকে Google Sheet সংযুক্ত করা যাবে।');
+  }
+  const result = await reauthenticateWithPopup(current, sheetsProvider).catch(
+    () => signInWithPopup(auth, sheetsProvider),
+  );
+  const credential = GoogleAuthProvider.credentialFromResult(result);
+  if (!credential?.accessToken) {
+    throw new Error('Google Sheets অনুমতি পাওয়া যায়নি। আবার চেষ্টা করুন।');
+  }
+  cachedSheetsAccessToken = credential.accessToken;
+  return credential.accessToken;
+}
+
+export async function signOutUser(): Promise<void> {
+  cachedSheetsAccessToken = null;
+  await signOut(auth);
+}
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null,
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error:', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+export async function testConnection(): Promise<void> {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+
+export async function upsertUserProfile(
+  user: User,
+  overrideName?: string,
+): Promise<void> {
+  if (!user.emailVerified || !user.email) return;
+  const path = `users/${user.uid}`;
+  const ref = doc(db, 'users', user.uid);
+  const safeName = (
+    overrideName ||
+    user.displayName ||
+    user.email.split('@')[0] ||
+    'Learner'
+  ).slice(0, 120);
+  const safeEmail = user.email.slice(0, 254);
+
+  try {
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      await setDoc(
+        ref,
+        {
+          uid: user.uid,
+          displayName: safeName,
+          email: safeEmail,
+          createdAt: existing.data().createdAt,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+    } else {
+      await setDoc(ref, {
+        uid: user.uid,
+        displayName: safeName,
+        email: safeEmail,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+function sanitizeCategoryMap(
+  cm: Record<string, [number, number]>,
+): Record<string, [number, number]> {
+  const clean: Record<string, [number, number]> = {};
+  Object.entries(cm || {})
+    .slice(0, 60)
+    .forEach(([k, v]) => {
+      const key = String(k).slice(0, 120);
+      if (Array.isArray(v) && v.length === 2) {
+        clean[key] = [
+          Math.max(0, Math.min(2000, Number(v[0]) || 0)),
+          Math.max(0, Math.min(2000, Number(v[1]) || 0)),
+        ];
+      }
+    });
+  return clean;
+}
+
+export async function saveCloudSession(
+  userId: string,
+  entry: HistoryEntry,
+): Promise<string> {
+  const sessionId = `s_${entry.d}_${Math.random().toString(36).slice(2, 8)}`;
+  const path = `users/${userId}/sessions/${sessionId}`;
+  const ref = doc(db, 'users', userId, 'sessions', sessionId);
+
+  const safeTotal = Math.max(1, Math.min(2000, Math.round(entry.total)));
+  const safeC = Math.max(0, Math.min(safeTotal, Math.round(entry.c)));
+  const safeW = Math.max(0, Math.min(safeTotal - safeC, Math.round(entry.w)));
+  const safeS = Math.max(0, safeTotal - safeC - safeW);
+
+  const payload = {
+    ownerId: userId,
+    mode: entry.mode === 'exam' ? 'exam' : 'practice',
+    total: safeTotal,
+    c: safeC,
+    w: safeW,
+    s: safeS,
+    score: Math.max(-2000, Math.min(2000, Number(entry.score) || 0)),
+    neg: Math.max(0, Math.min(10, Number(entry.neg) || 0)),
+    secs: Math.max(0, Math.min(86400, Math.round(entry.secs) || 0)),
+    d: Number(entry.d) > 0 ? Number(entry.d) : Date.now(),
+    cm: sanitizeCategoryMap(entry.cm),
+    createdAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(ref, payload);
+    return sessionId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchCloudSessions(userId: string): Promise<HistoryEntry[]> {
+  const colPath = `users/${userId}/sessions`;
+  try {
+    const q = query(
+      collection(db, 'users', userId, 'sessions'),
+      where('ownerId', '==', userId),
+      limit(100),
+    );
+    const snap = await getDocs(q);
+    const items: HistoryEntry[] = snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        d: Number(data.d) || Date.now(),
+        mode: data.mode === 'exam' ? 'exam' : 'practice',
+        total: Number(data.total) || 0,
+        c: Number(data.c) || 0,
+        w: Number(data.w) || 0,
+        s: Number(data.s) || 0,
+        score: Number(data.score) || 0,
+        neg: Number(data.neg) || 0,
+        secs: Number(data.secs) || 0,
+        cm: (data.cm && typeof data.cm === 'object' ? data.cm : {}) as Record<
+          string,
+          [number, number]
+        >,
+      };
+    });
+    return items.sort((a, b) => b.d - a.d).slice(0, 100);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, colPath);
+  }
+}
+
+export async function clearCloudSessions(userId: string): Promise<void> {
+  const colPath = `users/${userId}/sessions`;
+  try {
+    const q = query(
+      collection(db, 'users', userId, 'sessions'),
+      where('ownerId', '==', userId),
+      limit(100),
+    );
+    const snap = await getDocs(q);
+    if (snap.empty) return;
+    const batch = writeBatch(db);
+    snap.docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, colPath);
+  }
+}
+
+export async function fetchAdminConfig(): Promise<{
+  sheetUrl: string;
+  mirror: boolean;
+  editSheetUrl: string;
+} | null> {
+  const path = 'appConfig/main';
+  try {
+    const snap = await getDoc(doc(db, 'appConfig', 'main'));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+      sheetUrl: typeof data.sheetUrl === 'string' ? data.sheetUrl : '',
+      mirror: Boolean(data.mirror),
+      editSheetUrl: typeof data.editSheetUrl === 'string' ? data.editSheetUrl : '',
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function saveAdminConfig(
+  adminUid: string,
+  sheetUrl: string,
+  mirror: boolean,
+  editSheetUrl?: string,
+): Promise<void> {
+  const path = 'appConfig/main';
+  const safeUrl = sheetUrl.trim().slice(0, 1000);
+  if (safeUrl && !safeUrl.startsWith('https://')) return;
+  const payload: Record<string, unknown> = {
+    sheetUrl: safeUrl,
+    mirror: Boolean(mirror),
+    updatedBy: adminUid,
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof editSheetUrl === 'string') {
+    const safeEdit = editSheetUrl.trim().slice(0, 1000);
+    if (
+      safeEdit === '' ||
+      safeEdit.startsWith('https://docs.google.com/spreadsheets/')
+    ) {
+      payload.editSheetUrl = safeEdit;
+    }
+  }
+  try {
+    await setDoc(doc(db, 'appConfig', 'main'), payload, { merge: true });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+// ---------- Direct Cloud Question Bank (No Apps Script Needed) ----------
+function makeSafeQuestionId(rawId?: string): string {
+  const cleaned = (rawId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  if (cleaned.length >= 1 && cleaned.length <= 128) return cleaned;
+  return `q_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function sanitizeQuestionPayload(q: Question) {
+  const opts = (Array.isArray(q.opts) ? q.opts : [])
+    .map((o) => String(o ?? '').trim())
+    .filter(Boolean)
+    .slice(0, 6);
+  const ans = Math.max(0, Math.min(Math.max(0, opts.length - 1), Math.floor(Number(q.ans) || 0)));
+  return {
+    cat: String(q.cat || 'Uncategorized').trim().slice(0, 120) || 'Uncategorized',
+    q: String(q.q || '').trim().slice(0, 2000),
+    opts,
+    ans,
+    exp: String(q.exp || '').trim().slice(0, 4000),
+  };
+}
+
+export async function fetchCloudQuestions(): Promise<Question[]> {
+  const colPath = 'questions';
+  try {
+    const q = query(collection(db, 'questions'), limit(2000));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        const opts = Array.isArray(data.opts) ? data.opts.map((x) => String(x)) : [];
+        if (!data.q || opts.length < 2) return null;
+        return {
+          id: d.id,
+          cat: String(data.cat || 'Uncategorized'),
+          q: String(data.q),
+          opts,
+          ans: Math.max(0, Math.min(opts.length - 1, Number(data.ans) || 0)),
+          exp: typeof data.exp === 'string' ? data.exp : '',
+          src: 'cloud' as const,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, colPath);
+  }
+}
+
+export async function saveCloudQuestionsBatch(questions: Question[]): Promise<Question[]> {
+  const colPath = 'questions';
+  const saved: Question[] = [];
+  const chunkSize = 400;
+  try {
+    for (let i = 0; i < questions.length; i += chunkSize) {
+      const slice = questions.slice(i, i + chunkSize);
+      const batch = writeBatch(db);
+      slice.forEach((rawQ) => {
+        const id = makeSafeQuestionId(rawQ.id);
+        const payload = sanitizeQuestionPayload(rawQ);
+        if (!payload.q || payload.opts.length < 2) return;
+        const ref = doc(db, 'questions', id);
+        batch.set(ref, {
+          ...payload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        saved.push({
+          ...rawQ,
+          ...payload,
+          id,
+          src: 'cloud',
+        });
+      });
+      await batch.commit();
+    }
+    return saved;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, colPath);
+  }
+}
+
+export async function updateCloudQuestion(q: Question): Promise<void> {
+  const id = makeSafeQuestionId(q.id);
+  const path = `questions/${id}`;
+  const payload = sanitizeQuestionPayload(q);
+  if (!payload.q || payload.opts.length < 2) return;
+  try {
+    await updateDoc(doc(db, 'questions', id), {
+      ...payload,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCloudQuestion(id: string): Promise<void> {
+  const safeId = makeSafeQuestionId(id);
+  const path = `questions/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'questions', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteCloudQuestionsBatch(ids: string[]): Promise<void> {
+  const colPath = 'questions';
+  const chunkSize = 400;
+  try {
+    for (let i = 0; i < ids.length; i += chunkSize) {
+      const slice = ids.slice(i, i + chunkSize);
+      const batch = writeBatch(db);
+      slice.forEach((id) => batch.delete(doc(db, 'questions', makeSafeQuestionId(id))));
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, colPath);
+  }
+}
+
+// ---------- Public Non-PII Leaderboard (/leaderboard/{userId}) ----------
+export async function upsertLeaderboardEntry(
+  user: User,
+  stats: {
+    xp: number;
+    streak: number;
+    accuracy: number;
+    sessionsCount: number;
+    correctTotal: number;
+  },
+  overrideName?: string,
+): Promise<void> {
+  if (!user.emailVerified) return;
+  const path = `leaderboard/${user.uid}`;
+  const publicName = sanitizePublicDisplayName(
+    overrideName || user.displayName || user.email?.split('@')[0],
+    'শিক্ষার্থী',
+  );
+  const payload = {
+    uid: user.uid,
+    displayName: publicName,
+    xp: Math.max(0, Math.min(1000000, Math.round(stats.xp || 0))),
+    streak: Math.max(0, Math.min(10000, Math.round(stats.streak || 0))),
+    accuracy: Math.max(0, Math.min(100, Math.round(stats.accuracy || 0))),
+    sessionsCount: Math.max(0, Math.min(100000, Math.round(stats.sessionsCount || 0))),
+    correctTotal: Math.max(0, Math.min(1000000, Math.round(stats.correctTotal || 0))),
+    updatedAt: serverTimestamp(),
+  };
+  try {
+    await setDoc(doc(db, 'leaderboard', user.uid), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchLeaderboard(max = 50): Promise<LeaderboardEntry[]> {
+  const colPath = 'leaderboard';
+  try {
+    const q = query(
+      collection(db, 'leaderboard'),
+      orderBy('xp', 'desc'),
+      limit(Math.max(1, Math.min(100, max))),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      const ts = data.updatedAt as { toMillis?: () => number } | undefined;
+      return {
+        uid: String(data.uid || d.id),
+        displayName: sanitizePublicDisplayName(String(data.displayName || ''), 'শিক্ষার্থী'),
+        xp: Math.max(0, Number(data.xp) || 0),
+        streak: Math.max(0, Number(data.streak) || 0),
+        accuracy: Math.max(0, Math.min(100, Number(data.accuracy) || 0)),
+        sessionsCount: Math.max(0, Number(data.sessionsCount) || 0),
+        correctTotal: Math.max(0, Number(data.correctTotal) || 0),
+        updatedAtMs: typeof ts?.toMillis === 'function' ? ts.toMillis() : undefined,
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, colPath);
+  }
+}

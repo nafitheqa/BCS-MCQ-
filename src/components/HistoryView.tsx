@@ -1,0 +1,203 @@
+import React, { useMemo } from 'react';
+import { Cloud, Clock, History, Trash2 } from 'lucide-react';
+import { formatDuration } from '../lib/parser';
+import type { HistoryEntry } from '../types';
+
+interface HistoryViewProps {
+  history: HistoryEntry[];
+  signedIn: boolean;
+  userEmail?: string | null;
+  cloudLoading?: boolean;
+  onClearHistory: () => void;
+  onStartExam: () => void;
+}
+
+export const HistoryView: React.FC<HistoryViewProps> = ({
+  history,
+  signedIn,
+  userEmail,
+  cloudLoading,
+  onClearHistory,
+  onStartExam,
+}) => {
+  const stats = useMemo(() => {
+    if (!history.length) return null;
+    const totalQuestions = history.reduce((acc, h) => acc + h.total, 0);
+    const totalCorrect = history.reduce((acc, h) => acc + h.c, 0);
+    const avgPct = totalQuestions
+      ? Math.round((totalCorrect / totalQuestions) * 100)
+      : 0;
+    const bestPct = Math.max(
+      ...history.map((h) => (h.total ? Math.round((h.c / h.total) * 100) : 0)),
+    );
+    return {
+      sessions: history.length,
+      totalQuestions,
+      avgPct,
+      bestPct,
+    };
+  }, [history]);
+
+  const syncNotice = signedIn ? (
+    <div className="flex items-center justify-between gap-3 rounded-2xl border border-ok-line bg-ok-bg px-4 py-3 text-[13px] text-ok">
+      <span className="inline-flex items-center gap-2 font-medium min-w-0">
+        <Cloud className="h-4 w-4 shrink-0" />
+        <span className="truncate">{userEmail}</span>
+      </span>
+    </div>
+  ) : null;
+
+  if (cloudLoading) {
+    return (
+      <div className="surface-card animate-soft-enter rounded-2xl p-10 text-center">
+        <p className="text-sm font-medium text-ink-muted">
+          আপনার পরীক্ষার ইতিহাস লোড হচ্ছে…
+        </p>
+      </div>
+    );
+  }
+
+  if (!history.length) {
+    return (
+      <div className="animate-soft-enter space-y-4">
+        {syncNotice}
+        <div className="surface-card rounded-2xl p-10 text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-tint text-emerald-brand">
+            <History className="h-6 w-6" />
+          </div>
+          <h2 className="text-xl font-bold text-ink">ইতিহাস এখনো খালি</h2>
+          <p className="mx-auto mt-2 max-w-md text-sm text-ink-muted">
+            পরীক্ষা বা অনুশীলন শেষ করলে আপনার প্রতিটি সেশনের স্কোর, সময় ও বিষয়ভিত্তিক ফলাফল এখানে সংরক্ষিত থাকবে।
+          </p>
+          <button
+            type="button"
+            onClick={onStartExam}
+            className="btn-primary mt-6 h-11 px-6 text-sm"
+          >
+            নতুন পরীক্ষা শুরু করুন
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="animate-soft-enter space-y-5">
+      {syncNotice}
+
+      {/* Performance Summary Strip */}
+      {stats && (
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+            <div className="text-xs font-medium text-ink-muted">মোট সেশন</div>
+            <div className="mt-1 text-3xl font-bold text-ink tabular-nums">
+              {stats.sessions}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+            <div className="text-xs font-medium text-ink-muted">গড় নির্ভুলতা</div>
+            <div className="mt-1 text-3xl font-bold text-emerald-deep tabular-nums">
+              {stats.avgPct}%
+            </div>
+          </div>
+          <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+            <div className="text-xs font-medium text-ink-muted">সর্বোচ্চ নির্ভুলতা</div>
+            <div className="mt-1 text-3xl font-bold text-brass tabular-nums">
+              {stats.bestPct}%
+            </div>
+          </div>
+          <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+            <div className="text-xs font-medium text-ink-muted">মোট প্রশ্ন চর্চা</div>
+            <div className="mt-1 text-3xl font-bold text-ink tabular-nums">
+              {stats.totalQuestions}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* History List */}
+      <section className="surface-card rounded-2xl overflow-hidden">
+        <div className="flex items-center justify-between gap-3 border-b border-line px-6 py-4">
+          <div>
+            <h2 className="text-lg font-bold text-ink">আগের ফলাফল</h2>
+            <p className="text-xs text-ink-muted">
+              সর্বশেষ {history.length}টি সেশন ({signedIn ? 'ক্লাউডে সংরক্ষিত' : 'এই browser-এ সংরক্ষিত'})
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClearHistory}
+            className="btn-danger h-9 px-3.5 text-xs"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            ইতিহাস মুছুন
+          </button>
+        </div>
+
+        <div className="divide-y divide-line">
+          {history.map((h, idx) => {
+            const pct = h.total ? Math.round((h.c / h.total) * 100) : 0;
+            return (
+              <div
+                key={h.id || `${h.d}-${idx}`}
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-6 py-4 hover:bg-canvas/50 transition-colors"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+                    <span className="font-bold text-ink tabular-nums">
+                      {Number(h.score.toFixed(2))} / {h.total}
+                    </span>
+                    <span aria-hidden="true" className="text-line-strong">
+                      ·
+                    </span>
+                    <span className="font-semibold text-emerald-brand tabular-nums">
+                      {pct}%
+                    </span>
+                    <span aria-hidden="true" className="text-line-strong">
+                      ·
+                    </span>
+                    <span className="text-xs font-medium text-brass">
+                      {h.mode === 'exam' ? 'Model Test' : 'Practice'}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted tabular-nums">
+                    <span>{new Date(h.d).toLocaleString('bn-BD')}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="h-3 w-3" />
+                      {formatDuration(h.secs)}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-ok font-medium">সঠিক {h.c}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-bad font-medium">ভুল {h.w}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-warn font-medium">বাদ {h.s}</span>
+                  </div>
+
+                  {h.cm && Object.keys(h.cm).length > 0 && (
+                    <p className="text-xs text-ink-soft leading-relaxed">
+                      {Object.entries(h.cm)
+                        .map(([cat, [a, b]]) => `${cat} ${a}/${b}`)
+                        .join(' · ')}
+                    </p>
+                  )}
+                </div>
+
+                <div className="w-full sm:w-28 shrink-0">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
+                    <div
+                      className="h-full rounded-full bg-emerald-brand origin-left"
+                      style={{ transform: `scaleX(${pct / 100})` }}
+                    />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+};

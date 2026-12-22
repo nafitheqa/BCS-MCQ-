@@ -1,0 +1,6 @@
+{
+  "name": "BCS প্রস্তুতি",
+  "description": "প্রিলিমিনারি অনুশীলন ও মডেল টেস্ট — প্রশ্ন, উত্তর ও সমাধান এক জায়গায়।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

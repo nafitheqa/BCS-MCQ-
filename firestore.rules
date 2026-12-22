@@ -1,0 +1,188 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Reusable Security Primitives ----------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    // Owner-only Admin gate: strictly bound to verified owner email.
+    // Nobody else can sign up for, claim, or spoof admin access.
+    function isAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'nafitheqa@gmail.com';
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$') && data.uid == userId
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.email == request.auth.token.email
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExamSession(data, userId) {
+      return data.keys().hasAll(['ownerId', 'mode', 'total', 'c', 'w', 's', 'score', 'neg', 'secs', 'd', 'cm', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'mode', 'total', 'c', 'w', 's', 'score', 'neg', 'secs', 'd', 'cm', 'createdAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$') && data.ownerId == userId
+        && data.mode is string && (data.mode == 'exam' || data.mode == 'practice')
+        && data.total is number && data.total >= 1 && data.total <= 2000
+        && data.c is number && data.c >= 0 && data.c <= 2000
+        && data.w is number && data.w >= 0 && data.w <= 2000
+        && data.s is number && data.s >= 0 && data.s <= 2000
+        && data.c + data.w + data.s == data.total
+        && data.score is number && data.score >= -2000 && data.score <= 2000
+        && data.neg is number && data.neg >= 0 && data.neg <= 10
+        && data.secs is number && data.secs >= 0 && data.secs <= 86400
+        && data.d is number && data.d > 0
+        && data.cm is map && data.cm.size() <= 60
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminAppConfig(data) {
+      return data.keys().hasAll(['sheetUrl', 'mirror', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['sheetUrl', 'mirror', 'editSheetUrl', 'updatedBy', 'updatedAt'])
+        && data.sheetUrl is string && data.sheetUrl.size() <= 1000
+        && (data.sheetUrl == '' || data.sheetUrl.matches('^https://.*'))
+        && (!('editSheetUrl' in data) || (data.editSheetUrl is string && data.editSheetUrl.size() <= 1000 && (data.editSheetUrl == '' || data.editSheetUrl.matches('^https://docs\\.google\\.com/spreadsheets/.*'))))
+        && data.mirror is bool
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedBy.matches('^[a-zA-Z0-9_\\-]+$') && data.updatedBy == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudQuestion(data) {
+      return data.keys().hasAll(['cat', 'q', 'opts', 'ans', 'exp', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['cat', 'q', 'opts', 'ans', 'exp', 'createdAt', 'updatedAt'])
+        && data.cat is string && data.cat.size() >= 1 && data.cat.size() <= 120
+        && data.q is string && data.q.size() >= 1 && data.q.size() <= 2000
+        && data.opts is list && data.opts.size() >= 2 && data.opts.size() <= 6
+        && data.ans is number && data.ans >= 0 && data.ans < data.opts.size()
+        && data.exp is string && data.exp.size() <= 4000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'xp', 'streak', 'accuracy', 'sessionsCount', 'correctTotal', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'xp', 'streak', 'accuracy', 'sessionsCount', 'correctTotal', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && !data.displayName.matches('.*@.*')
+        && data.xp is number && data.xp >= 0 && data.xp <= 10000000
+        && data.streak is number && data.streak >= 0 && data.streak <= 3650
+        && data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 100
+        && data.sessionsCount is number && data.sessionsCount >= 0 && data.sessionsCount <= 100000
+        && data.correctTotal is number && data.correctTotal >= 0 && data.correctTotal <= 1000000
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- /users/{userId} (Strict PII Isolation) ----------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+
+      // ---------- /users/{userId}/sessions/{sessionId} (Strictly Private Per-User History) ----------
+      match /sessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && isValidExamSession(incoming(), userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+      }
+    }
+
+    // ---------- /appConfig/{configId} (Strictly Owner-Only Admin Configuration) ----------
+    match /appConfig/{configId} {
+      allow get: if isValidId(configId) && isAdmin();
+      allow list: if false;
+      allow create: if isValidId(configId)
+        && isAdmin()
+        && isValidAdminAppConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId)
+        && isAdmin()
+        && isValidAdminAppConfig(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['sheetUrl', 'mirror', 'editSheetUrl', 'updatedBy', 'updatedAt'])
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+
+    // ---------- /questions/{questionId} (Public Read, Strictly Owner-Only Admin Write) ----------
+    match /questions/{questionId} {
+      allow get, list: if true;
+      allow create: if isValidId(questionId)
+        && isAdmin()
+        && isValidCloudQuestion(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(questionId)
+        && isAdmin()
+        && isValidCloudQuestion(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(questionId) && isAdmin();
+    }
+
+    // ---------- /leaderboard/{userId} (Public Non-PII Stats, Strictly Owner Write) ----------
+    match /leaderboard/{userId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+  }
+}

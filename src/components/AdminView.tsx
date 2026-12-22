@@ -1,0 +1,960 @@
+import React, { useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  FileSpreadsheet,
+  Loader2,
+  Lock,
+  LogOut,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Unlink,
+  Upload,
+} from 'lucide-react';
+import { GoogleIcon } from './GoogleIcon';
+import {
+  SAMPLE_CSV,
+  SAMPLE_JSON,
+  SAMPLE_TXT,
+} from '../lib/constants';
+import {
+  countCategories,
+  downloadFile,
+  formatRelativeTime,
+  hasCategoryField,
+  normText,
+  normalizeQuestionRow,
+  parseAny,
+  splitOpts,
+} from '../lib/parser';
+import { autoCategorize } from '../lib/categorizer';
+import { parseSyncMessage } from '../lib/sync';
+import {
+  extractSpreadsheetId,
+  normalizeForDupCheck,
+  type SheetMetadata,
+} from '../lib/sheetsApi';
+import type { ConfirmModalState, Question, SyncState } from '../types';
+
+interface AdminViewProps {
+  isAdmin: boolean;
+  adminEmail?: string | null;
+  questions: Question[];
+  sync: SyncState;
+  syncing: boolean;
+  onLockPanel: () => void;
+  onAdminLogout: () => void;
+  onSyncNow: () => void;
+  onResetAndResync: () => void;
+  onClearAllQuestions: () => void;
+  onBackup: () => void;
+  onAddQuestions: (newQuestions: Question[]) => boolean;
+  onSaveSyncConfig: (url: string, mirror: boolean) => void;
+  onUnlinkSync: () => void;
+  editSheetUrl: string;
+  onEditSheetUrlChange: (url: string) => void;
+  sheetsMeta: SheetMetadata | null;
+  sheetsConnected: boolean;
+  sheetsConnecting: boolean;
+  sheetsError: string;
+  sheetsPushing: boolean;
+  sheetAddFeedback?: { type: 'ok' | 'er' | 'wr'; text: string } | null;
+  staleCloudCount: number;
+  cleaningCloud: boolean;
+  onConnectSheets: (url: string) => void;
+  onDisconnectSheets: () => void;
+  onClearCloudQuestions: () => void;
+  onConfirm: (state: ConfirmModalState) => void;
+  onToast: (msg: string) => void;
+}
+
+export const AdminView: React.FC<AdminViewProps> = ({
+  isAdmin,
+  adminEmail,
+  questions,
+  sync,
+  syncing,
+  onLockPanel,
+  onAdminLogout,
+  onSyncNow,
+  onResetAndResync,
+  onClearAllQuestions,
+  onBackup,
+  onAddQuestions,
+  onSaveSyncConfig,
+  onUnlinkSync,
+  editSheetUrl,
+  onEditSheetUrlChange,
+  sheetsMeta,
+  sheetsConnected,
+  sheetsConnecting,
+  sheetsError,
+  sheetsPushing,
+  sheetAddFeedback,
+  staleCloudCount,
+  cleaningCloud,
+  onConnectSheets,
+  onDisconnectSheets,
+  onClearCloudQuestions,
+  onConfirm,
+  onToast,
+}) => {
+
+  // Add single question state
+  const [cat, setCat] = useState('');
+  const [catManual, setCatManual] = useState(false);
+  const [catHint, setCatHint] = useState('(ফাঁকা রাখলে প্রশ্ন দেখে নিজে থেকে ঠিক হবে)');
+  const [que, setQue] = useState('');
+  const [opts, setOpts] = useState('');
+  const [ans, setAns] = useState('');
+  const [exp, setExp] = useState('');
+  const [addMsg, setAddMsg] = useState<{ type: 'ok' | 'er' | 'wr'; text: string } | null>(null);
+
+  // Bulk import state
+  const [importFiles, setImportFiles] = useState<File[]>([]);
+  const [importText, setImportText] = useState('');
+  const [importCat, setImportCat] = useState('');
+  const [importResult, setImportResult] = useState<{
+    ok?: string;
+    wr?: string;
+    er?: string;
+  } | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+
+  // CSV Sync local inputs
+  const [sheetUrl, setSheetUrl] = useState(sync.url);
+  const [mirror, setMirror] = useState(sync.mirror);
+
+  React.useEffect(() => {
+    setSheetUrl(sync.url);
+    setMirror(sync.mirror);
+  }, [sync.url, sync.mirror]);
+
+  // Collapsible sections
+  const [openSyncBox, setOpenSyncBox] = useState(!sync.url);
+  const [openImportBox, setOpenImportBox] = useState(false);
+
+  const catCounts = useMemo(() => countCategories(questions), [questions]);
+  const catNames = useMemo(
+    () => Object.keys(catCounts).sort((a, b) => a.localeCompare(b, 'bn')),
+    [catCounts],
+  );
+  const [syncStatus, syncMessage] = parseSyncMessage(sync.msg);
+  const trimmedEditUrl = editSheetUrl.trim();
+  const isPublishedLink = trimmedEditUrl.includes('/d/e/');
+  const hasValidSheetId = Boolean(extractSpreadsheetId(trimmedEditUrl));
+
+  // Strictly render nothing for non-admins (server-verified owner email only)
+  if (!isAdmin) {
+    return null;
+  }
+
+  // ---------- 2. ADMIN HANDLERS ----------
+  const runAutoPreview = (nextQue: string, nextOpts: string) => {
+    if (catManual) return;
+    if (nextQue.trim().length < 5) return;
+    const guessed = autoCategorize(
+      { q: nextQue.trim(), opts: splitOpts(nextOpts) },
+      questions,
+    );
+    if (guessed === 'Uncategorized') {
+      setCat('');
+      setCatHint('(বোঝা যায়নি, নিজে লিখুন)');
+    } else {
+      setCat(guessed);
+      setCatHint('(auto, চাইলে বদলাতে পারেন)');
+    }
+  };
+
+  const handleAddSingle = (e: React.FormEvent) => {
+    e.preventDefault();
+    let finalCat = cat.trim();
+    let isAuto = false;
+
+    const splitOptions = splitOpts(opts)
+      .map((o) => o.trim())
+      .filter(Boolean);
+
+    if (!que.trim()) {
+      setAddMsg({ type: 'er', text: 'প্রশ্ন (Que) ঘরটি ফাঁকা রাখা যাবে না।' });
+      return;
+    }
+
+    if (splitOptions.length < 2) {
+      setAddMsg({ type: 'er', text: 'কমপক্ষে ২টি বৈধ অপশন লিখুন (প্রতি লাইনে একটি)।' });
+      return;
+    }
+
+    const optNormSet = new Set(splitOptions.map((o) => normalizeForDupCheck(o)));
+    if (optNormSet.size < splitOptions.length) {
+      setAddMsg({ type: 'er', text: 'একই অপশন একাধিকবার লেখা হয়েছে। আলাদা অপশন দিন।' });
+      return;
+    }
+
+    if (!ans.trim()) {
+      setAddMsg({ type: 'er', text: 'সঠিক উত্তর (Ans: A/B/C/D বা অপশনের লেখা) দিন।' });
+      return;
+    }
+
+    const base = {
+      question: que.trim(),
+      options: splitOptions,
+      answer: ans.trim(),
+      explanation: exp.trim(),
+    };
+
+    if (!finalCat) {
+      const test = normalizeQuestionRow({ ...base, category: 'x' }, '');
+      if (typeof test === 'string') {
+        setAddMsg({ type: 'er', text: test });
+        return;
+      }
+      finalCat = autoCategorize(test, questions);
+      isAuto = true;
+      if (finalCat === 'Uncategorized') {
+        setAddMsg({
+          type: 'er',
+          text: 'Category নিজে থেকে বোঝা যায়নি। একটি category লিখুন।',
+        });
+        return;
+      }
+    }
+
+    const qObj = normalizeQuestionRow({ ...base, category: finalCat }, '');
+    if (typeof qObj === 'string') {
+      setAddMsg({ type: 'er', text: qObj });
+      return;
+    }
+    if (isAuto) qObj.auto = true;
+
+    const candQNorm = normalizeForDupCheck(qObj.q);
+    const candPairNorm = `${normalizeForDupCheck(qObj.cat)}|${candQNorm}`;
+    const duplicate = questions.some((x) => {
+      const xQNorm = normalizeForDupCheck(x.q);
+      return (
+        xQNorm === candQNorm ||
+        `${normalizeForDupCheck(x.cat)}|${xQNorm}` === candPairNorm ||
+        normText(x.cat + '|' + x.q) === normText(qObj.cat + '|' + qObj.q)
+      );
+    });
+    if (duplicate) {
+      setAddMsg({
+        type: 'er',
+        text: 'বাতিল (Duplicate): এই প্রশ্নটি আগে থেকেই আপনার Google Sheet-এ আছে! পুনরায় যোগ করা হবে না।',
+      });
+      return;
+    }
+
+    const submitted = onAddQuestions([qObj]);
+    if (!submitted) {
+      setAddMsg({
+        type: 'wr',
+        text: 'আগে উপরে সঠিক Google Sheet Edit লিংক দিয়ে সংযুক্ত করুন।',
+      });
+      return;
+    }
+    setCat('');
+    setCatManual(false);
+    setCatHint('(ফাঁকা রাখলে প্রশ্ন দেখে নিজে থেকে ঠিক হবে)');
+    setQue('');
+    setOpts('');
+    setAns('');
+    setExp('');
+    setAddMsg({
+      type: 'ok',
+      text: sheetsConnected
+        ? `"${qObj.cat}"${isAuto ? ' (auto)' : ''} প্রশ্নটি লাইভ Google Sheet-এ duplicate যাচাই করে যোগ করার জন্য প্রস্তুত হয়েছে — নিশ্চিতকরণ পপ-আপ দেখুন।`
+        : `"${qObj.cat}"${isAuto ? ' (auto)' : ''} প্রশ্নটি Google Sheet-এর সাথে সংযুক্ত হয়ে যাচাইয়ের পর যোগ হবে।`,
+    });
+  };
+
+  const handleBulkImport = async () => {
+    const sources: { name: string; text: string }[] = [];
+    for (const file of importFiles) {
+      sources.push({ name: file.name, text: await file.text() });
+    }
+    if (importText.trim()) {
+      sources.push({ name: 'paste', text: importText.trim() });
+    }
+    if (!sources.length) {
+      setImportResult({ er: 'ফাইল বাছাই করুন অথবা নিচে paste করুন।' });
+      return;
+    }
+
+    const seenPairs = new Set(
+      questions.map((q) => `${normalizeForDupCheck(q.cat)}|${normalizeForDupCheck(q.q)}`),
+    );
+    const seenQs = new Set(questions.map((q) => normalizeForDupCheck(q.q)));
+    const added: Question[] = [];
+    let dup = 0;
+    let autoN = 0;
+    const errs: string[] = [];
+
+    for (const src of sources) {
+      let rows: Record<string, unknown>[];
+      try {
+        rows = parseAny(src.text, src.name);
+      } catch (err) {
+        errs.push(
+          `${src.name}: ${err instanceof Error ? err.message : 'পড়া যায়নি'}`,
+        );
+        continue;
+      }
+
+      rows.forEach((row, idx) => {
+        const parsed = normalizeQuestionRow(row, importCat.trim());
+        if (typeof parsed === 'string') {
+          errs.push(`${src.name} #${idx + 1}: ${parsed}`);
+          return;
+        }
+        if (!importCat.trim() && !hasCategoryField(row)) {
+          parsed.cat = autoCategorize(parsed, [...questions, ...added]);
+          parsed.auto = true;
+          autoN++;
+        }
+        const qNorm = normalizeForDupCheck(parsed.q);
+        const pairKey = `${normalizeForDupCheck(parsed.cat)}|${qNorm}`;
+        if (seenPairs.has(pairKey) || seenQs.has(qNorm)) {
+          dup++;
+          return;
+        }
+        seenPairs.add(pairKey);
+        seenQs.add(qNorm);
+        added.push(parsed);
+      });
+    }
+
+    let submitted = false;
+    if (added.length) {
+      submitted = onAddQuestions(added);
+      if (submitted) {
+        setImportText('');
+        setImportFiles([]);
+      }
+    }
+
+    setImportResult({
+      ok:
+        added.length && submitted
+          ? `${added.length}টি প্রশ্ন Google Sheet-এ যোগ করার জন্য প্রস্তুত হয়েছে — নিশ্চিতকরণ পপ-আপ দেখুন।${dup ? ` ${dup}টি আগেই ছিল, বাদ দেওয়া হয়েছে।` : ''}${autoN ? ` ${autoN}টির category auto ঠিক হয়েছে।` : ''}`
+          : undefined,
+      wr:
+        added.length && !submitted
+          ? 'আগে উপরে “Google Sheet সংযুক্ত করুন” ক্লিক করে আপনার Google Sheet সংযুক্ত করুন।'
+          : !added.length && dup
+            ? `${dup}টি প্রশ্নই আগে থেকে আছে, নতুন কিছু যোগ হয়নি।`
+            : undefined,
+      er: errs.length
+        ? `${errs.length}টি সমস্যা: ${errs.slice(0, 6).join(' · ')}${errs.length > 6 ? ' …' : ''}`
+        : !added.length && !dup
+          ? 'কোনো বৈধ প্রশ্ন পাওয়া যায়নি।'
+          : undefined,
+    });
+  };
+
+  return (
+    <div className="animate-soft-enter space-y-5 max-w-4xl">
+      {/* Admin Header & Quick Actions */}
+      <section className="surface-card rounded-2xl p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-xl font-bold text-ink">Admin প্যানেল</h2>
+            <p className="text-xs text-ink-muted tabular-nums mt-0.5">
+              {questions.length}টি প্রশ্ন · {catNames.length}টি বিষয়
+              {adminEmail ? ` · ${adminEmail}` : ''}
+              {sync.last ? ` · শেষ sync: ${formatRelativeTime(sync.last)}` : ''}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onLockPanel}
+              className="btn-secondary h-9 px-3.5 text-xs"
+            >
+              <Lock className="h-3.5 w-3.5" />
+              প্যানেল লক করুন
+            </button>
+            <button
+              type="button"
+              onClick={onAdminLogout}
+              className="btn-danger h-9 px-3.5 text-xs"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Logout
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <button
+            type="button"
+            disabled={syncing}
+            onClick={onSyncNow}
+            className="btn-primary h-10 px-3 text-xs"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+            Sheet থেকে sync
+          </button>
+          <button
+            type="button"
+            onClick={onResetAndResync}
+            className="btn-secondary h-10 px-3 text-xs"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            মুছে নতুন sync
+          </button>
+          <button
+            type="button"
+            onClick={onBackup}
+            className="btn-secondary h-10 px-3 text-xs"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Backup নামান
+          </button>
+          <button
+            type="button"
+            onClick={onClearAllQuestions}
+            className="btn-danger h-10 px-3 text-xs"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            সব প্রশ্ন মুছুন
+          </button>
+        </div>
+
+        {syncMessage && (
+          <p
+            className={`rounded-xl border px-3.5 py-2.5 text-xs ${
+              syncStatus === 'er'
+                ? 'border-bad-line bg-bad-bg text-bad'
+                : 'border-ok-line bg-ok-bg text-ok'
+            }`}
+          >
+            {syncMessage}
+          </p>
+        )}
+      </section>
+
+      {/* Direct Google Sheet Connection (No Apps Script Needed) */}
+      <section className="surface-card rounded-2xl p-6 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-tint text-emerald-deep">
+              <FileSpreadsheet className="h-5 w-5" />
+            </span>
+            <div>
+              <h3 className="text-lg font-bold text-ink leading-snug">
+                সরাসরি Google Sheet-এ সেভ
+              </h3>
+              <p className="mt-0.5 text-xs text-ink-muted leading-relaxed">
+                কোনো Apps Script বা Secret Token লাগবে না। আপনার editable Google Sheet লিংকটি একবার দিয়ে সংযুক্ত করলে নতুন প্রশ্ন যোগ করার পর সরাসরি Sheet-এও আপডেট হবে।
+              </p>
+            </div>
+          </div>
+          {sheetsConnected && sheetsMeta && (
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-ok-line bg-ok-bg px-2.5 py-1 text-xs font-semibold text-ok">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              সংযুক্ত
+            </span>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          <label
+            htmlFor="admin-edit-sheet-url"
+            className="block text-xs font-semibold text-ink-muted"
+          >
+            Google Sheet-এর সাধারণ (Edit) লিংক বা Spreadsheet ID
+          </label>
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <input
+              id="admin-edit-sheet-url"
+              type="text"
+              value={editSheetUrl}
+              onChange={(e) => onEditSheetUrlChange(e.target.value)}
+              placeholder="https://docs.google.com/spreadsheets/d/.../edit"
+              className="flex-1 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-emerald-brand focus:outline-none"
+            />
+            <button
+              type="button"
+              disabled={sheetsConnecting || !trimmedEditUrl || isPublishedLink || !hasValidSheetId}
+              onClick={() => onConnectSheets(trimmedEditUrl)}
+              className="btn-google h-11 px-4 text-xs sm:text-[13px] shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {sheetsConnecting ? (
+                <Loader2 className="h-4 w-4 animate-spin text-emerald-brand" />
+              ) : (
+                <GoogleIcon className="h-4 w-4" />
+              )}
+              {sheetsConnected ? 'পুনরায় সংযুক্ত করুন' : 'Google Sheet সংযুক্ত করুন'}
+            </button>
+          </div>
+
+          {isPublishedLink && (
+            <p className="rounded-xl border border-warn-line bg-warn-bg px-3.5 py-2 text-xs text-warn leading-relaxed">
+              এটি শুধু পড়ার (published /d/e/) লিংক — এতে লেখা যায় না। Google Sheet-টি সরাসরি খুলে ব্রাউজারের address bar থেকে <span className="font-mono">/spreadsheets/d/.../edit</span> লিংকটি কপি করে দিন।
+            </p>
+          )}
+          {!isPublishedLink && trimmedEditUrl && !hasValidSheetId && (
+            <p className="text-xs text-bad">
+              সঠিক Google Sheet URL বা Spreadsheet ID দিন।
+            </p>
+          )}
+          {sheetsError && (
+            <p className="rounded-xl border border-bad-line bg-bad-bg px-3.5 py-2.5 text-xs text-bad leading-relaxed">
+              {sheetsError}
+            </p>
+          )}
+        </div>
+
+        {sheetsConnected && sheetsMeta && (
+          <div className="rounded-xl border border-ok-line bg-ok-bg/60 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs text-ink space-y-0.5 min-w-0">
+                <p className="font-bold text-emerald-deep truncate">
+                  {sheetsMeta.title}
+                </p>
+                <p className="text-ink-muted">
+                  ট্যাব: <span className="font-semibold text-ink">{sheetsMeta.sheetTitle}</span>
+                  {sheetsMeta.headers.length > 0 && (
+                    <> · কলাম: {sheetsMeta.headers.filter(Boolean).slice(0, 6).join(', ')}</>
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onDisconnectSheets}
+                className="btn-secondary h-8 px-3 text-xs shrink-0"
+              >
+                <Unlink className="h-3.5 w-3.5" />
+                বিচ্ছিন্ন করুন
+              </button>
+            </div>
+            {sheetsPushing && (
+              <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-deep">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Google Sheet-এ পাঠানো হচ্ছে...
+              </p>
+            )}
+          </div>
+        )}
+
+        {staleCloudCount > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-bad-line bg-bad-bg px-4 py-3">
+            <p className="text-xs text-bad leading-relaxed">
+              ক্লাউডে আগে সেভ করা <span className="font-bold tabular-nums">{staleCloudCount}</span>টি পুরনো প্রশ্ন পাওয়া গেছে। অ্যাপে এখন শুধু Google Sheet-এর প্রশ্ন দেখানো হচ্ছে।
+            </p>
+            <button
+              type="button"
+              disabled={cleaningCloud}
+              onClick={onClearCloudQuestions}
+              className="btn-danger h-9 px-3.5 text-xs shrink-0 disabled:opacity-60"
+            >
+              {cleaningCloud ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5" />
+              )}
+              ক্লাউড থেকে সব মুছুন
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* Add Single Question */}
+      <form
+        onSubmit={handleAddSingle}
+        className="surface-card rounded-2xl p-6 space-y-4"
+      >
+        <div>
+          <h3 className="text-lg font-bold text-ink">একটি প্রশ্ন যোগ করুন</h3>
+          <p className="mt-0.5 text-xs text-ink-muted leading-relaxed">
+            {sheetsConnected && sheetsMeta
+              ? `নতুন প্রশ্ন ক্লাউডে সেভ না হয়ে সরাসরি "${sheetsMeta.title}" Google Sheet-এ যোগ হবে (নিশ্চিতকরণের পর)।`
+              : 'অ্যাপে শুধুমাত্র আপনার Google Sheet-এর প্রশ্নই থাকবে। প্রশ্ন যোগ করতে আগে উপরে Google Sheet সংযুক্ত করুন।'}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label
+              htmlFor="add-cat"
+              className="block text-xs font-semibold text-ink-muted mb-1.5"
+            >
+              Category <span className="font-normal text-ink-soft">{catHint}</span>
+            </label>
+            <input
+              id="add-cat"
+              type="text"
+              list="admin-cat-list"
+              value={cat}
+              placeholder="ফাঁকা রাখুন, auto বসবে"
+              onChange={(e) => {
+                setCat(e.target.value);
+                setCatManual(Boolean(e.target.value.trim()));
+              }}
+              className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-emerald-brand focus:outline-none"
+            />
+            <datalist id="admin-cat-list">
+              {catNames.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
+          </div>
+
+          <div>
+            <label
+              htmlFor="add-ans"
+              className="block text-xs font-semibold text-ink-muted mb-1.5"
+            >
+              Ans (যেমন: A অথবা সঠিক অপশনের লেখা)
+            </label>
+            <input
+              id="add-ans"
+              type="text"
+              value={ans}
+              onChange={(e) => setAns(e.target.value)}
+              placeholder="A / B / C / D"
+              className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-emerald-brand focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label
+            htmlFor="add-q"
+            className="block text-xs font-semibold text-ink-muted mb-1.5"
+          >
+            প্রশ্ন (Que)
+          </label>
+          <textarea
+            id="add-q"
+            rows={2}
+            value={que}
+            placeholder="প্রশ্ন লিখুন"
+            onChange={(e) => {
+              setQue(e.target.value);
+              runAutoPreview(e.target.value, opts);
+            }}
+            className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-emerald-brand focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="add-opts"
+            className="block text-xs font-semibold text-ink-muted mb-1.5"
+          >
+            অপশনসমূহ (প্রতি লাইনে একটি। A) B) লেখা লাগবে না)
+          </label>
+          <textarea
+            id="add-opts"
+            rows={4}
+            value={opts}
+            placeholder={'বনলতা সেন\nধূসর পাণ্ডুলিপি\nঝরা পালক\nমহাপৃথিবী'}
+            onChange={(e) => {
+              setOpts(e.target.value);
+              runAutoPreview(que, e.target.value);
+            }}
+            className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-emerald-brand focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="add-exp"
+            className="block text-xs font-semibold text-ink-muted mb-1.5"
+          >
+            ব্যাখ্যা / সমাধান (ঐচ্ছিক)
+          </label>
+          <textarea
+            id="add-exp"
+            rows={2}
+            value={exp}
+            placeholder="কেন এটি সঠিক উত্তর"
+            onChange={(e) => setExp(e.target.value)}
+            className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-emerald-brand focus:outline-none"
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={sheetsConnecting || sheetsPushing}
+          className="btn-primary h-11 px-5 text-sm"
+        >
+          {sheetsConnecting || sheetsPushing ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Plus className="h-4 w-4" />
+          )}
+          একটি প্রশ্ন যোগ করুন
+        </button>
+
+        {addMsg && (
+          <p
+            className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium leading-relaxed ${
+              addMsg.type === 'ok'
+                ? 'border-ok-line bg-ok-bg text-ok'
+                : addMsg.type === 'wr'
+                  ? 'border-warn-line bg-warn-bg text-warn'
+                  : 'border-bad-line bg-bad-bg text-bad'
+            }`}
+          >
+            {addMsg.text}
+          </p>
+        )}
+
+        {sheetAddFeedback && (
+          <p
+            className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold leading-relaxed ${
+              sheetAddFeedback.type === 'ok'
+                ? 'border-ok-line bg-ok-bg text-ok'
+                : sheetAddFeedback.type === 'wr'
+                  ? 'border-warn-line bg-warn-bg text-warn'
+                  : 'border-bad-line bg-bad-bg text-bad'
+            }`}
+          >
+            {sheetAddFeedback.text}
+          </p>
+        )}
+      </form>
+
+      {/* Collapsible: CSV Read Sync */}
+      <section className="surface-card rounded-2xl overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setOpenSyncBox((v) => !v)}
+          className="flex w-full items-center justify-between px-6 py-4 text-left font-bold text-ink hover:bg-canvas/50 transition-colors cursor-pointer"
+        >
+          <span className="text-[15px]">
+            Google Sheet CSV Sync সেটিংস (ঐচ্ছিক)
+          </span>
+          {openSyncBox ? (
+            <ChevronUp className="h-4 w-4 text-ink-muted" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-ink-muted" />
+          )}
+        </button>
+
+        {openSyncBox && (
+          <div className="border-t border-line p-6 space-y-8">
+            {/* Sheet CSV Config */}
+            <div className="space-y-3.5">
+              <h4 className="text-base font-bold text-ink">
+                Google Sheet থেকে auto sync
+              </h4>
+              <p className="text-xs text-ink-muted leading-relaxed">
+                Sheet-এ প্রশ্ন লিখুন, অ্যাপ খুললেই নতুন ও পরিবর্তিত প্রশ্ন স্বয়ংক্রিয়ভাবে লোড হবে।
+              </p>
+              <div>
+                <label className="block text-xs font-semibold text-ink-muted mb-1.5">
+                  Sheet-এর CSV link
+                </label>
+                <input
+                  type="text"
+                  value={sheetUrl}
+                  onChange={(e) => setSheetUrl(e.target.value)}
+                  placeholder="https://docs.google.com/spreadsheets/d/e/…/pub?output=csv"
+                  className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-emerald-brand focus:outline-none"
+                />
+              </div>
+              <label className="inline-flex items-center gap-2.5 text-xs font-medium text-ink cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={mirror}
+                  onChange={(e) => setMirror(e.target.checked)}
+                  className="h-4 w-4 accent-emerald-brand"
+                />
+                Sheet-এ প্রশ্ন বদলালে বা মুছলে অ্যাপেও আপডেট হোক
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!sheetUrl.trim()) {
+                      onToast('Link দিন');
+                      return;
+                    }
+                    onSaveSyncConfig(sheetUrl.trim(), mirror);
+                  }}
+                  className="rounded-xl bg-emerald-deep px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-hover transition-colors"
+                >
+                  Save করে sync
+                </button>
+                {sync.url && (
+                  <button
+                    type="button"
+                    onClick={onUnlinkSync}
+                    className="rounded-xl border border-bad-line px-4 py-2 text-xs font-semibold text-bad hover:bg-bad-bg transition-colors"
+                  >
+                    সংযোগ বিচ্ছিন্ন
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Collapsible: Bulk Import */}
+      <section className="rounded-2xl border border-line bg-surface shadow-sm overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setOpenImportBox((v) => !v)}
+          className="flex w-full items-center justify-between px-6 py-4 text-left font-bold text-ink hover:bg-canvas/50 transition-colors"
+        >
+          <span className="text-[15.5px]">
+            ফাইল থেকে একসাথে অনেক প্রশ্ন আপলোড (CSV / JSON / TXT)
+          </span>
+          {openImportBox ? (
+            <ChevronUp className="h-4 w-4 text-ink-muted" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-ink-muted" />
+          )}
+        </button>
+
+        {openImportBox && (
+          <div className="border-t border-line p-6 space-y-5">
+            {/* Drag and Drop File Zone */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                const dropped = [...e.dataTransfer.files];
+                if (dropped.length) setImportFiles(dropped);
+              }}
+              className={`rounded-xl border-2 border-dashed p-6 text-center transition-colors ${
+                dragOver
+                  ? 'border-emerald-brand bg-emerald-tint/40'
+                  : 'border-line-strong bg-canvas/50'
+              }`}
+            >
+              <Upload className="mx-auto h-6 w-6 text-ink-soft mb-2" />
+              <p className="text-sm font-medium text-ink">
+                ফাইল এখানে টেনে আনুন অথবা বাছাই করুন
+              </p>
+              <p className="text-xs text-ink-muted mt-0.5">.csv, .json, .txt সমর্থিত</p>
+              <label className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-line bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-surface-subtle">
+                ফাইল বাছুন
+                <input
+                  type="file"
+                  accept=".csv,.json,.txt,text/*"
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    if (e.target.files) {
+                      setImportFiles([...e.target.files]);
+                    }
+                  }}
+                />
+              </label>
+              {importFiles.length > 0 && (
+                <p className="mt-2 text-xs font-semibold text-emerald-brand">
+                  নির্বাচিত: {importFiles.map((f) => f.name).join(', ')}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-ink-muted mb-1.5">
+                অথবা এখানে paste করুন
+              </label>
+              <textarea
+                rows={6}
+                value={importText}
+                onChange={(e) => setImportText(e.target.value)}
+                placeholder="CSV / JSON / TXT format যেকোনোটি paste করতে পারেন"
+                className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-emerald-brand focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-ink-muted mb-1.5">
+                Category (ঐচ্ছিক — দিলে সব প্রশ্ন এই বিষয়ে যাবে)
+              </label>
+              <input
+                type="text"
+                list="admin-cat-list"
+                value={importCat}
+                onChange={(e) => setImportCat(e.target.value)}
+                placeholder="যেমন: বাংলা, English, Math, GK"
+                className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-emerald-brand focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleBulkImport}
+                className="rounded-xl bg-emerald-deep px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-hover transition-colors"
+              >
+                Import করুন
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadFile('sample.csv', '\uFEFF' + SAMPLE_CSV, 'text/csv')
+                }
+                className="rounded-xl border border-line px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-subtle"
+              >
+                নমুনা CSV
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadFile('sample.json', SAMPLE_JSON, 'application/json')
+                }
+                className="rounded-xl border border-line px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-subtle"
+              >
+                নমুনা JSON
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadFile('sample.txt', SAMPLE_TXT)}
+                className="rounded-xl border border-line px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-subtle"
+              >
+                নমুনা TXT
+              </button>
+            </div>
+
+            {importResult && (
+              <div className="space-y-2">
+                {importResult.ok && (
+                  <p className="rounded-xl border border-ok-line bg-ok-bg px-3.5 py-2 text-xs font-medium text-ok">
+                    {importResult.ok}
+                  </p>
+                )}
+                {importResult.wr && (
+                  <p className="rounded-xl border border-warn-line bg-warn-bg px-3.5 py-2 text-xs font-medium text-warn">
+                    {importResult.wr}
+                  </p>
+                )}
+                {importResult.er && (
+                  <p className="rounded-xl border border-bad-line bg-bad-bg px-3.5 py-2 text-xs font-medium text-bad">
+                    {importResult.er}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="rounded-xl border border-line bg-canvas/70 p-4 text-xs leading-relaxed text-ink-muted">
+              <p className="font-semibold text-ink mb-1.5">
+                Header format: Category | Que | Options | Ans | Definition
+              </p>
+              <p>
+                Options এক ঘরে | দিয়ে আলাদা করুন (অথবা প্রতি লাইনে একটি)। Ans-এ A/B/C/D বা 1/2/3/4 দিন।
+              </p>
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+};

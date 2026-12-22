@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f2742">
+<title>BCS প্রস্তুতি · প্রশ্ন, উত্তর ও সমাধান</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f5f9;--card:#fff;--ink:#14263b;--mute:#6a7686;--line:#e1e6ee;--blue:#006a4e;--blue-bg:#e0f2ec;--gold:#c8942c;--gold-bg:#fbf3df;--ok:#177a4f;--ok-bg:#e0f3e8;--bad:#c0392b;--bad-bg:#fbe5e1;--warn:#8a5d00;--warn-bg:#fbf0d3;--navy:#0a2e22;--sh:0 1px 2px rgba(20,38,59,.05),0 10px 26px rgba(20,38,59,.07);--grad:linear-gradient(135deg,#006a4e,#0a8a68);--serif:'Inter','Noto Sans Bengali','Hind Siliguri',system-ui,sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;color-scheme:light}
+body{font-synthesis:none;font-variant-numeric:normal;font-feature-settings:normal}
+body{background:var(--bg);color:var(--ink);font-family:'Inter','Noto Sans Bengali','Hind Siliguri',system-ui,-apple-system,'Segoe UI',sans-serif;font-size:16px;line-height:1.6;padding-bottom:24px}
+.wrap{max-width:780px;margin:0 auto;padding:14px}
+header.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:16px 14px 14px;margin-bottom:14px;border-radius:20px;color:#fff;background:radial-gradient(420px 200px at 100% 0,rgba(200,148,44,.18),transparent),linear-gradient(135deg,#0a2e22,#0f4a37);box-shadow:var(--sh)}
+.logo{width:48px;height:48px;border-radius:14px;background:var(--gold);color:var(--navy);display:grid;place-items:center;font-family:var(--serif);font-weight:700;font-size:20px}
+header.top h1{font-family:var(--serif);font-size:20px;margin:0;font-weight:700;line-height:1.2}
+header.top .ht span{display:block;font-size:12.5px;line-height:1.4;opacity:.8;margin-top:2px}
+.ht{flex:1;min-width:0}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}
+.chips div{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:8px 4px;text-align:center;line-height:1.25}
+.chips b{display:block;color:var(--gold);font-family:var(--serif);font-size:22px;line-height:1.1}
+.chips small{display:block;font-size:11.5px;opacity:.85;margin-top:2px}
+.fzbar{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:20px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:14px;font-size:13px;color:var(--mute)}
+.fzbar button{min-width:36px;height:32px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+.fzbar button:hover{border-color:var(--blue);color:var(--blue)}
+.fzbar b{min-width:44px;text-align:center;color:var(--ink)}
+#app{zoom:var(--z,1)}
+nav.tabs{position:sticky;top:8px;z-index:5;display:flex;gap:4px;padding:5px;margin:0 0 16px;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);overflow-x:auto}
+nav.tabs button{flex:1 0 auto;border:0;background:transparent;color:var(--mute);border-radius:12px;padding:7px 14px;font:inherit;line-height:1.25;cursor:pointer;transition:.2s}
+nav.tabs button{display:flex;align-items:center;justify-content:center;gap:9px}
+nav.tabs button .ic{display:grid;place-items:center;flex:0 0 auto}
+nav.tabs button .ic svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav.tabs button .tx{text-align:left;min-width:0}
+nav.tabs button b{display:block;font-size:14.5px;font-weight:600}
+nav.tabs button small{font-size:11.5px;opacity:.8}
+nav.tabs button.on{background:var(--navy);color:#fff;box-shadow:inset 0 -3px 0 var(--gold)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:14px;box-shadow:var(--sh)}
+h2{font-family:var(--serif);font-size:19px;margin:0 0 12px;font-weight:700}
+h3{font-size:14px;margin:16px 0 6px;color:var(--blue);text-transform:uppercase;letter-spacing:.4px}
+.bn{display:block;font-family:'Noto Sans Bengali','Hind Siliguri',sans-serif;font-size:13px;font-weight:500;color:var(--mute);margin-top:1px}
+.mute{color:var(--mute);font-size:13.5px}
+label{display:block;font-size:14px;font-weight:600;margin:12px 0 5px}
+input[type=text],input[type=number],select,textarea{width:100%;font:inherit;color:var(--ink);background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;transition:.15s}
+textarea{min-height:170px;resize:vertical;font-size:14.5px}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--blue);box-shadow:0 0 0 4px var(--blue-bg)}
+button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.btn{font:inherit;font-weight:600;border:1.5px solid transparent;background:var(--grad);color:#fff;border-radius:12px;padding:10px 18px;cursor:pointer;box-shadow:0 4px 12px rgba(14,107,99,.28);transition:transform .12s}
+.btn:hover{transform:translateY(-1px)}
+.btn.big{width:100%;padding:14px;font-size:17px;background:var(--navy);box-shadow:inset 0 -3px 0 var(--gold),0 6px 16px rgba(15,39,66,.3)}
+.btn.sec{background:#fff;color:var(--blue);border-color:var(--line);box-shadow:none}
+.btn.sec:hover{border-color:var(--blue);background:var(--blue-bg)}
+.btn.bad{background:#fff;color:var(--bad);border-color:var(--bad);box-shadow:none}
+.btn:disabled{opacity:.45;cursor:default;transform:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row.sp{justify-content:space-between}
+.grow{flex:1}
+.pill{display:inline-block;font-size:12.5px;padding:2px 11px;border-radius:99px;background:var(--gold-bg);color:var(--warn);font-weight:600;border:1px solid #ecd9a8}
+.chk{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.chk:last-child{border:0}
+.chk input{width:19px;height:19px;accent-color:var(--blue)}
+.chk .n{margin-left:auto;color:var(--mute);font-size:13.5px;background:var(--bg);padding:0 9px;border-radius:99px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mode{font:inherit;text-align:left;color:var(--ink);background:#fff;border:2px solid var(--line);border-radius:14px;padding:12px;cursor:pointer;transition:.15s}
+.mode b{display:block;font-family:var(--serif);font-size:17px}
+.mode span{font-size:12.5px;color:var(--mute);line-height:1.4;display:block;margin-top:3px}
+.mode.on{border-color:var(--blue);background:var(--blue-bg)}
+.msg{padding:11px 14px;border-radius:12px;margin-top:10px;font-size:14px}
+.msg.ok{background:var(--ok-bg);color:var(--ok)}
+.msg.er{background:var(--bad-bg);color:var(--bad)}
+.msg.wr{background:var(--warn-bg);color:var(--warn)}
+.opt{display:flex;gap:12px;align-items:center;width:100%;text-align:left;font:inherit;color:var(--ink);background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:11px 14px;margin-bottom:10px;cursor:pointer;transition:.15s}
+.opt:hover:not(:disabled){border-color:var(--gold);background:var(--gold-bg)}
+.opt .b{flex:0 0 34px;height:34px;border-radius:50%;border:2px solid var(--gold);display:grid;place-items:center;font-family:var(--serif);font-size:15px;font-weight:700;color:var(--navy);background:transparent}
+.opt.sel{border-color:var(--blue);background:var(--blue-bg)}
+.opt.sel .b{background:var(--blue);border-color:var(--blue);color:#fff}
+.opt.ok{border-color:var(--ok);background:var(--ok-bg)}
+.opt.ok .b{background:var(--ok);border-color:var(--ok);color:#fff}
+.opt.bad{border-color:var(--bad);background:var(--bad-bg)}
+.opt.bad .b{background:var(--bad);border-color:var(--bad);color:#fff}
+.opt:disabled{cursor:default}
+.qtext{font-family:var(--serif);font-size:19px;font-weight:600;margin:10px 0 18px;white-space:pre-wrap;line-height:1.55}
+.exp{background:var(--gold-bg);border-left:4px solid var(--gold);border-radius:10px;padding:11px 14px;margin-top:8px;white-space:pre-wrap;font-size:15px}
+.bar{height:7px;background:var(--line);border-radius:99px;overflow:hidden;margin:8px 0 14px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--gold));border-radius:99px}
+.pal{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.pal button{width:36px;height:36px;border-radius:50%;border:1.5px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.pal button.a{background:var(--blue);border-color:var(--blue);color:#fff}
+.pal button.c{outline:2px solid var(--gold);outline-offset:2px}
+.timer{font-weight:700;font-variant-numeric:tabular-nums;color:var(--navy);background:var(--gold-bg);padding:3px 12px;border-radius:99px;border:1px solid #ecd9a8}
+.timer.low{color:var(--bad);background:var(--bad-bg);border-color:var(--bad)}
+.score{font-family:var(--serif);font-size:54px;font-weight:700;line-height:1.1;color:var(--blue)}
+.stats{display:flex;gap:10px;margin:12px 0}
+.stats div{flex:1;text-align:center;padding:12px 4px;border-radius:14px;font-size:12.5px;font-weight:500}
+.stats b{display:block;font-family:var(--serif);font-size:26px}
+.stats .g{background:var(--ok-bg);color:var(--ok)}.stats .r{background:var(--bad-bg);color:var(--bad)}.stats .y{background:var(--warn-bg);color:var(--warn)}
+.qi{border-top:1px solid var(--line);padding:12px 0}
+.qi:first-child{border:0}
+.qi .t{font-weight:600;white-space:pre-wrap;margin:4px 0}
+.qi .o{font-size:14.5px;color:var(--mute)}
+.qi .o.k{color:var(--ok);font-weight:600}
+.iconbtn{background:none;border:0;color:var(--bad);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:3px 7px;border-radius:8px}
+.iconbtn:hover{background:var(--bad-bg)}
+details summary{cursor:pointer;color:var(--blue);font-weight:600;font-size:14px;margin-top:6px}
+pre.fmt{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13px;overflow-x:auto;white-space:pre}
+footer{text-align:center;color:var(--mute);font-size:12.5px;margin-top:24px}
+.mdl{position:fixed;inset:0;z-index:50;background:rgba(15,39,66,.5);display:grid;place-items:center;padding:20px}
+.mbox{background:var(--card);border-radius:18px;padding:20px;max-width:380px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.mbox p{margin:0 0 16px;font-size:16px;font-weight:600;line-height:1.5}
+#gb{display:none;position:fixed;inset:0;z-index:40;background:#e6ebf2;overflow:auto;color:#14263b}
+.gbbar{position:sticky;top:0;z-index:2;background:var(--navy);color:#fff;padding:10px 12px;display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center;font-size:13.5px}
+.gbbar select{width:auto;max-width:100%;padding:6px 10px;border-radius:10px}
+.gbbar label{display:flex;align-items:center;gap:6px;margin:0;font-weight:500;font-size:13px}
+.gbbar .btn{padding:8px 14px}
+.gbpage{background:#fff;max-width:820px;margin:14px auto;padding:30px;box-shadow:var(--sh);border-radius:6px;line-height:1.55}
+.gcov{text-align:center;padding:90px 10px;break-after:page;border:3px double #c8942c}
+.gcov h1{font-size:34px;margin:0 0 6px}.gcov p{margin:4px 0;color:#4a5a70}
+.gcov .gm{display:inline-block;margin-top:22px;padding:6px 18px;border-radius:99px;background:#0f2742;color:#fff}
+.gbs{break-before:page}.gbs:first-of-type{break-before:auto}
+.gbs h2{font-size:22px;margin:0 0 14px;padding-bottom:6px;border-bottom:3px solid #c8942c}
+.gbs h2 small{font-size:13px;color:#6a7686;font-weight:500}
+.gbs h3{margin:14px 0 4px;text-transform:none;letter-spacing:0}
+.gq{break-inside:avoid;margin:0 0 14px}
+.gqt{font-weight:700;margin-bottom:3px}
+.gqo{padding-left:18px;font-size:15px}
+.gqo.k{font-weight:700;color:#177a4f}
+.gqe{margin:4px 0 0 18px;padding:5px 10px;background:#fbf3df;border-left:3px solid #c8942c;font-size:13.5px}
+.gk span{display:inline-block;min-width:64px;margin:2px 6px 2px 0;padding:2px 8px;border:1px solid #d9dfe8;border-radius:8px;font-size:14px}
+@media print,(min-width:700px){.gql{column-count:2;column-gap:9mm;column-rule:1px solid #d9dfe8}.gqt{font-size:16.5px}.gqo{font-size:15.5px;padding-left:14px}.gqe{margin-left:14px;font-size:14px}.gq{margin-bottom:16px}.gbpage{max-width:1000px}}
+@page{size:A4;margin:15mm}
+@media print{html,body{background:#fff!important}body>*:not(#gb){display:none!important}#gb{position:static!important;display:block!important;overflow:visible;background:#fff}.gbbar{display:none!important}.gbpage{box-shadow:none;margin:0;padding:0;max-width:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 18px;border-radius:99px;font-size:14px;display:none;z-index:20;box-shadow:var(--sh)}
+@media(prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
+@media(max-width:480px){.wrap{padding:10px}.qtext{font-size:18px}.score{font-size:46px}.modes{grid-template-columns:1fr}}
+
+/* ===== Responsive layout: phone / tablet / desktop ===== */
+.wrap{display:flex;flex-direction:column}
+.side{display:contents}
+.side header.top{order:1}.side nav.tabs{order:2}#app{order:3}.side .fzbar{order:4}footer{order:5}
+.kb{display:none}
+.opt{min-height:52px}
+input[type=text],input[type=number],select,textarea{font-size:16px}
+.row>.grow{flex:1 1 200px}
+button,.btn,.opt,.mode,.pal button{touch-action:manipulation}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
+/* Phone: bottom tab bar, thumb-friendly */
+@media(max-width:699px){
+  body{padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+  .wrap{padding:calc(10px + env(safe-area-inset-top,0px)) 10px 10px}
+  header.top{padding:12px;border-radius:16px;gap:10px}
+  .logo{width:40px;height:40px;border-radius:12px;font-size:17px}
+  header.top h1{font-size:18px}
+  nav.tabs{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:30;margin:0;border-radius:18px 18px 0 0;border:0;border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));gap:2px;overflow:visible;box-shadow:0 -6px 20px rgba(20,38,59,.12)}
+  nav.tabs button{flex:1 1 0;flex-direction:column;gap:2px;padding:7px 2px 6px;min-width:0}
+  nav.tabs button .tx{text-align:center}
+  nav.tabs button b{font-size:12.5px}
+  nav.tabs button small{display:none}
+  nav.tabs button.on{box-shadow:none;background:var(--blue-bg);color:var(--navy)}
+  nav.tabs button.on .ic{color:var(--blue)}
+  .card{padding:15px;border-radius:16px}
+  #toast{bottom:calc(86px + env(safe-area-inset-bottom,0px))}
+  textarea{font-size:16px}
+  .btn{padding:11px 16px}
+  .pal button{width:42px;height:42px}
+  .acts{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:3;background:var(--card);padding:10px 0 4px;margin-top:10px!important;border-top:1px solid var(--line)}
+  .acts .btn{flex:1;padding:13px 10px}
+  .mdl{align-items:end;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px))}
+  .mbox{max-width:none;border-radius:20px}
+  .gbbar{padding:10px}
+}
+
+/* Tablet: roomier single column, top tab bar */
+@media(min-width:700px) and (max-width:1023px){
+  .wrap{max-width:860px;padding:20px}
+  header.top{padding:18px 20px;flex-wrap:nowrap}
+  header.top .ht{flex:1}
+  .chips{width:auto;min-width:320px}
+  .card{padding:22px}
+  nav.tabs{top:10px}
+  nav.tabs button{padding:9px 16px}
+  .modes{gap:14px}
+}
+
+/* Desktop: sidebar + wide content */
+@media(min-width:1024px){
+  body{padding-bottom:40px}
+  .wrap{display:grid;grid-template-columns:288px minmax(0,1fr);column-gap:28px;max-width:1260px;padding:28px 28px 8px;align-items:start}
+  .side{display:flex;flex-direction:column;gap:14px;position:sticky;top:24px;grid-column:1;grid-row:1}
+  #app{grid-column:2;grid-row:1;min-width:0}
+  footer{grid-column:1/-1;margin-top:10px}
+  .side header.top{margin:0;padding:18px;border-radius:20px}
+  .side .ht{flex:1 1 140px}
+  header.top h1{font-size:19px}
+  .chips{gap:6px}
+  .chips b{font-size:20px}
+  .chips small{font-size:10.5px}
+  .side nav.tabs{position:static;flex-direction:column;gap:4px;margin:0;padding:8px;overflow:visible}
+  .side nav.tabs button{justify-content:flex-start;padding:11px 14px;border-radius:12px}
+  .side nav.tabs button:not(.on):hover{background:var(--bg);color:var(--ink)}
+  .side nav.tabs button .tx small{display:block}
+  .side .fzbar{margin:0}
+  .card{padding:24px}
+  h2{font-size:21px}
+  .qtext{font-size:22px;margin:14px 0 22px}
+  .opt{padding:13px 16px}
+  .opt .b{flex:0 0 38px;height:38px}
+  .mode{padding:16px}
+  /* library: two question columns */
+  .qlist{display:grid;grid-template-columns:1fr 1fr;column-gap:36px}
+  .qlist>p{grid-column:1/-1}
+  .qlist .qi{border-top:1px solid var(--line)}
+  .qlist .qi:nth-child(-n+2){border-top:0}
+  .qlist .qi:has(#ec){grid-column:1/-1}
+  /* exam setup: categories in a grid */
+  div#cl2{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));column-gap:28px}
+  .chk:last-child{border-bottom:1px solid var(--line)}
+  /* running exam: question + sticky palette */
+  #app.run.exam{display:grid;grid-template-columns:minmax(0,1fr) 300px;column-gap:24px;align-items:start}
+  #app.run.exam>:nth-child(2){position:sticky;top:24px}
+  #app.run.exam .pal{gap:8px}
+  #app.run.exam .pal button{width:40px;height:40px}
+  #app.run:not(.exam){max-width:820px}
+  .kb{display:block;margin-top:6px;font-size:12.5px;color:var(--mute)}
+  .kb kbd{font:inherit;font-size:11.5px;font-weight:600;padding:1px 7px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:var(--bg);color:var(--ink)}
+  .stats b{font-size:30px}
+}
+@media(min-width:1024px) and (hover:none){.kb{display:none}}
+@media(min-width:1500px){.wrap{max-width:1360px}}
+body:not(.isadm) .adm{display:none!important}
+input[type=password]{width:100%;font:inherit;color:var(--ink);background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px}
+.qa{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:16px}
+.qa .btn{padding:13px 10px}
+details.adbox{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:4px 18px;margin-bottom:14px;box-shadow:var(--sh)}
+details.adbox>summary{font-weight:700;font-size:15.5px;padding:14px 0;margin:0;color:var(--navy)}
+details.adbox .card{box-shadow:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:16px 0;margin:0}
+.fr{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 .18em;line-height:1.2;font-size:.92em}.fr>span{padding:0 .25em}.fr>span:first-child{border-bottom:1.5px solid currentColor}
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="addons.css">
+</head>
+<body>
+<div class="wrap">
+  <aside class="side">
+  <header class="top"><div class="logo" style="font-size:15px">BCS</div><div class="ht"><h1>BCS প্রস্তুতি</h1><span>প্রিলিমিনারি অনুশীলন ও মডেল টেস্ট<br>প্রশ্ন, উত্তর ও সমাধান এক জায়গায়</span></div><div class="chips" id="hs"></div></header>
+  <nav class="tabs" id="tabs"></nav>
+  <div class="fzbar"><span>Text size · লেখার মাপ</span><button onclick="fz(-.1)" aria-label="Smaller">A−</button><b id="zv">100%</b><button onclick="fz(.1)" aria-label="Bigger">A+</button><button onclick="fz(0,1)">Reset</button><button class="btn" id="inst" hidden onclick="instApp()" style="margin-left:6px">📲 অ্যাপ ইনস্টল</button></div>
+  </aside>
+  <main id="app"></main>
+  <footer>Built by QA Nafi · Questions sync from the shared Google Sheet · নতুন প্রশ্ন ও আপডেট সবার কাছে স্বয়ংক্রিয়ভাবে আসবে</footer>
+</div>
+<div id="toast"></div>
+
+<script>
+const KEY='qa_mcq_v1', L='ABCDEF';
+const PUBLIC_SHEET='https://docs.google.com/spreadsheets/d/e/2PACX-1vT6tix4fIfAIoTL-0al1d0bU2v0nwnEMdaAs1hrBKF9OJJqSkIYicoiKRNjGDIwTqRR-8VRoSbh5xjk/pubhtml'; /* Shared public question bank; converted to CSV by normUrl() */
+let db=load(), tab='lib', S=null, timerId=null, libCat='', libQ='', lastMsg=null, setupSel=null, lastCat='', editId=null;
+// The published Google Sheet is the only question bank; discard any legacy browser-only questions.
+db.questions=[];
+
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.questions))return{questions:d.questions,history:d.history||[],sync:Object.assign({url:'',mirror:true,last:0,msg:'',script:'',token:'',queue:[],pushErr:'',holdUntil:0},d.sync||{})}}catch(e){}return{questions:[],history:[],sync:{url:'',mirror:true,last:0,msg:'',script:'',token:'',queue:[],pushErr:'',holdUntil:0}}}
+function chips(){const e=$('#hs');if(e)e.innerHTML=`<div><b>${db.questions.length}</b><small>Questions<br>প্রশ্ন</small></div><div><b>${Object.keys(cats()).length}</b><small>Categories<br>বিষয়</small></div><div><b>${db.history.length}</b><small>Sessions<br>সেশন</small></div>`}
+let Z=1;try{Z=Math.min(1.4,Math.max(.8,parseFloat(localStorage.getItem('qa_mcq_z'))||1))}catch(e){}
+function fz(d,r){Z=r?1:Math.min(1.4,Math.max(.8,Math.round((Z+d)*10)/10));document.documentElement.style.setProperty('--z',Z);const v=$('#zv');if(v)v.textContent=Math.round(Z*100)+'%';try{localStorage.setItem('qa_mcq_z',Z)}catch(e){}}
+document.documentElement.style.setProperty('--z',Z);
+function save(){chips();try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('Save করা যায়নি (storage ভর্তি বা বন্ধ)')}}
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* ভগ্নাংশ: 1/x, (x+1)/(x-1) ইত্যাদি সুন্দর করে উপর-নিচ করে দেখায় (Sheet-এর লেখা বদলায় না) */
+const mx=(s,q)=>{if(q&&/english|ইংরেজি/i.test(q.cat||''))return esc(s);
+ const D='[0-9\\u09E6-\\u09EF]',A=`(?:${D}+(?:\\.${D}+)?[a-zA-Z]?[²³]?|[a-zA-Z][²³]?)`,T=`(?:\\(([^()\\/]{1,30})\\)|(${A}))`;
+ const re=new RegExp(`(?<![\\/\\w\\u0980-\\u09FF²³])${T}\\/${T}(?![\\/\\w\\u0980-\\u09FF²³])`,'g');
+ return esc(s).replace(re,(m,g1,a1,g2,a2)=>`<span class="fr"><span>${g1||a1}</span><span>${g2||a2}</span></span>`)};
+function C(msg,yes,label){const o=document.createElement('div');o.className='mdl';o.innerHTML=`<div class="mbox"><p>${esc(msg)}</p><div class="row sp"><button class="btn sec" data-n>Cancel · বাতিল</button><button class="btn" data-y>${esc(label||'OK · ঠিক আছে')}</button></div></div>`;document.body.appendChild(o);o.querySelector('[data-n]').onclick=()=>o.remove();o.querySelector('[data-y]').onclick=()=>{o.remove();yes()};o.onclick=e=>{if(e.target===o)o.remove()}}
+function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2200)}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const cats=()=>{const m={};db.questions.forEach(q=>m[q.cat]=(m[q.cat]||0)+1);return m};
+const norm=s=>String(s).replace(/\s+/g,' ').trim().replace(/(^|\|)['\u2018\u2019"\u201c\u201d]+/g,'$1').toLowerCase();
+function dedupe(){const seen=new Map(),out=[];let n=0;db.questions.forEach(q=>{const k=norm(q.cat+'|'+q.q),p=seen.get(k);if(!p){seen.set(k,q);out.push(q)}else{n++;if(!p.exp&&q.exp)p.exp=q.exp}});if(n){db.questions=out;save()}return n}
+
+
+/* ---------- Admin gate (এই browser-এর interface lock; server-grade security নয়) ---------- */
+let isAdm=false;try{isAdm=Date.now()-(+sessionStorage.getItem('qa_adm_in')||0)<1800000}catch(e){}
+if(PUBLIC_SHEET)db.sync.url=PUBLIC_SHEET; // Published central Sheet is authoritative for every visitor
+async function sha(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('bcs|'+t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+const hex=u=>[...u].map(x=>x.toString(16).padStart(2,'0')).join('');
+async function kdf(p,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(p),'PBKDF2',false,['deriveBits']);return hex(new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:150000,hash:'SHA-256'},k,256)))}
+function admIn(){isAdm=true;try{sessionStorage.setItem('qa_adm_in',Date.now())}catch(e){}render()}
+function admOut(){isAdm=false;try{sessionStorage.removeItem('qa_adm_in')}catch(e){}tab='lib';render()}
+async function admSet(){const u=$('#au').value.trim(),p=$('#ap').value;if(u.length<3||p.length<8){toast('Username ৩+ ও password ৮+ অক্ষর দিন');return}try{const sl=crypto.getRandomValues(new Uint8Array(16));localStorage.setItem('qa_adm',JSON.stringify({u,s:hex(sl),h:await kdf(u+'|'+p,sl)}));admIn()}catch(e){toast('Password save হয়নি (https-এ খুলুন)')}}
+async function admLogin(){try{
+  let f=JSON.parse(localStorage.getItem('qa_adm_f')||'{"n":0,"t":0}');if(Date.now()<f.t){toast('অনেকবার ভুল হয়েছে। '+Math.ceil((f.t-Date.now())/60000)+' মিনিট পরে চেষ্টা করুন');return}
+  const a=JSON.parse(localStorage.getItem('qa_adm')),u=$('#au').value.trim(),p=$('#ap').value;let ok=false;
+  if(a.s){ok=a.u===u&&a.h===await kdf(u+'|'+p,new Uint8Array(a.s.match(/../g).map(x=>parseInt(x,16))))}
+  else if(a.u===u&&a.h===await sha(u+'|'+p)){ok=true;const sl=crypto.getRandomValues(new Uint8Array(16));localStorage.setItem('qa_adm',JSON.stringify({u,s:hex(sl),h:await kdf(u+'|'+p,sl)}))}
+  if(ok){localStorage.removeItem('qa_adm_f');admIn()}else{f.n++;f.t=f.n>=3?Date.now()+Math.min(2**(f.n-3),60)*60000:0;localStorage.setItem('qa_adm_f',JSON.stringify(f));toast('Username বা password ভুল')}
+}catch(e){toast('Login করা যায়নি')}}
+function admPass(){C('Username/password নতুন করে সেট করবেন?',()=>{try{localStorage.removeItem('qa_adm')}catch(e){}admOut();go('up')},'হ্যাঁ')}
+function vAdm(){
+  if(isAdm){vUp();return}
+  let a=null;try{a=localStorage.getItem('qa_adm')}catch(e){}
+  $('#app').innerHTML=`<div class="card"><h2>${a?'Admin Login':'Admin সেটআপ'}<span class="bn">${a?'শুধু অ্যাডমিন প্রশ্ন বদলাতে পারবেন':'প্রথমবার: নিজের username ও password ঠিক করুন'}</span></h2><label>Username</label><input type="text" id="au" autocomplete="username"><label>Password</label><input type="password" id="ap" autocomplete="current-password" onkeydown="if(event.key==='Enter')${a?'admLogin()':'admSet()'}"><div class="row" style="margin-top:12px"><button class="btn" onclick="${a?'admLogin()':'admSet()'}">${a?'Login':'Save করে ঢুকুন'}</button></div></div>`}
+
+
+/* ---------- Admin: tidy layout + quick actions ---------- */
+const _vUp=vUp;
+vUp=function(){_vUp();if(!isAdm)return;
+  const app=$('#app'),G={s:[],i:[]};
+  [...app.children].forEach(c=>{const h=(c.querySelector('h2')||{}).textContent||'';if(/^(Google Sheet|Web থেকে)/.test(h))G.s.push(c);else if(/^(Import from|ফাইলের headline)/.test(h))G.i.push(c)});
+  const box=(t,a,open)=>{if(!a.length)return;const d=document.createElement('details');d.className='adbox';d.open=!!open;d.innerHTML='<summary>'+t+'</summary>';a.forEach(x=>d.appendChild(x));app.appendChild(d)};
+  box('Sheet সংযোগ ও Apps Script (একবারের সেটআপ)',G.s,!db.sync.url);
+  box('ফাইল থেকে একসাথে অনেক প্রশ্ন আপলোড (CSV / JSON / TXT)',G.i,false);
+  const m=smsg()[1];
+  app.insertAdjacentHTML('afterbegin',`<div class="card"><div class="row sp"><h2 style="margin:0">Admin প্যানেল<span class="bn">${db.questions.length}টি প্রশ্ন · ${Object.keys(cats()).length}টি বিষয়</span></h2><span class="row"><button class="btn sec" onclick="admPass()">Password</button><button class="btn bad" onclick="admOut()">Logout</button></span></div>
+  <div class="qa"><button class="btn" onclick="quickSync()">Sheet থেকে sync</button><button class="btn sec" onclick="admReset()">সব মুছে নতুন করে sync</button><button class="btn bad" onclick="admClear()">সব প্রশ্ন মুছুন</button><button class="btn sec" onclick="backup()">Backup নামান</button></div>${m?`<p class="mute" style="margin:12px 0 0">${esc(m)}</p>`:''}</div>`)};
+function quickSync(){if(!db.sync.url){toast('আগে নিচে Sheet link দিন');const d=$('.adbox');if(d)d.open=true;return}syncNow()}
+function csvOf(l){const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';return'\ufeffCategory,Que,Options,Ans,Definition\n'+l.map(x=>[x.cat,x.q,x.opts.join(' | '),L[x.ans],x.exp||''].map(q).join(',')).join('\n')}
+function dlCsv(){if(db.questions.length)dl('questions-'+new Date().toISOString().slice(0,10)+'.csv',csvOf(db.questions),'text/csv')}
+function admClear(){C('আগে সব '+db.questions.length+'টি প্রশ্নের CSV ফাইল নামবে, তারপর tool থেকে মুছবে। Sheet-এ কিছু হবে না। এগোবেন?',()=>{dlCsv();db.questions=[];save();toast('সব প্রশ্ন মুছে গেছে');vAdm()},'সব মুছুন')}
+function admReset(){if(!db.sync.url){quickSync();return}C('আগে CSV ফাইল নামবে, তারপর tool-এর সব প্রশ্ন মুছে Sheet থেকে নতুন করে আনা হবে। Sheet-এ কিছু মুছবে না। এগোবেন?',()=>{dlCsv();db.questions=[];db.sync.queue=[];save();syncNow()},'মুছে sync করুন')}
+
+/* ---------- navigation ---------- */
+function go(t){if(S&&S.live&&t!=='exam'){C('চলমান পরীক্ষা থেকে বের হলে progress হারাবে। বের হবেন?',()=>{stopTimer();S=null;tab=t;render()},'বের হবো');return}tab=t;render()}
+const ICO={lib:'<svg viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19.5A2 2 0 0 0 6 21h13"/><path d="M9 8h6"/></svg>',up:'<svg viewBox="0 0 24 24"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M5 16v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3"/></svg>',exam:'<svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 13l2 2 4-4"/></svg>',hist:'<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l3 2"/></svg>'};
+function render(){
+  if(isAdm){try{if(Date.now()-(+sessionStorage.getItem('qa_adm_in')||0)>1800000){isAdm=false;if(tab==='up')tab='lib'}else sessionStorage.setItem('qa_adm_in',Date.now())}catch(e){}}
+  if(tab==='up'&&!isAdm&&location.hash!=='#admin')tab='lib';
+  const tabs=[['lib','Library','প্রশ্নব্যাংক'],['exam','Exam','পরীক্ষা'],['hist','History','ইতিহাস'],...(isAdm||location.hash==='#admin'?[['up','Admin',isAdm?'প্যানেল':'লগইন']]:[])];chips();
+  $('#tabs').innerHTML=tabs.map(([k,n,bn])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')" aria-label="${n}"><span class="ic">${ICO[k]}</span><span class="tx"><b>${n}</b><small>${bn}</small></span></button>`).join('');
+  $('#app').className='';
+  document.body.classList.toggle('isadm',isAdm);
+  ({lib:vLib,up:vAdm,exam:vExam,hist:vHist})[tab]();
+  window.scrollTo(0,0);
+}
+
+/* ---------- library ---------- */
+function vLib(){
+  const c=cats(), names=Object.keys(c).sort((a,b)=>a.localeCompare(b,'bn'));
+  if(!db.questions.length){$('#app').innerHTML=`<div class="card"><h2>No questions yet<span class="bn">এখনো কোনো প্রশ্ন নেই</span></h2><p class="mute">"আপলোড" ট্যাবে গিয়ে প্রশ্ন ও উত্তর যোগ করুন। সব category অনুযায়ী এখানে সাজানো থাকবে।</p><button class="btn" onclick="go('up')">Add questions · প্রশ্ন আপলোড করুন</button></div>`;return}
+  if(libCat&&!c[libCat])libCat='';
+  let list=db.questions.filter(q=>(!libCat||q.cat===libCat)&&(!libQ||norm(q.q+' '+q.opts.join(' ')).includes(norm(libQ))));
+  const shown=list.slice(0,100);
+  $('#app').innerHTML=`<div class="card"><h2>এখনই শুরু করুন<span class="bn">এক ট্যাপে অনুশীলন বা মডেল টেস্ট</span></h2><div class="modes"><button class="mode" onclick="quick('practice')"><b>অনুশীলন</b><span>প্রতিটি উত্তরের পরেই সঠিক উত্তর ও সমাধান</span></button><button class="mode" onclick="quick('exam')"><b>মডেল টেস্ট</b><span>২৫টি প্রশ্ন, ২৫ মিনিট, ভুলে ০.৫ নম্বর কাটা</span></button></div></div>${syncLine()}${uncatBanner()}
+  <div class="card"><div class="row"><select id="lc" class="grow" onchange="libCat=this.value;vLib()"><option value="">সব category (${db.questions.length})</option>${names.map(n=>`<option ${n===libCat?'selected':''} value="${esc(n)}">${esc(n)} (${c[n]})</option>`).join('')}</select>
+  ${libCat?`<button class="btn bad adm" onclick="delCat()">Category মুছুন</button>`:''}</div>
+  <input type="text" id="ls" placeholder="প্রশ্ন খুঁজুন…" value="${esc(libQ)}" style="margin-top:8px" oninput="libQ=this.value;clearTimeout(window._lt);window._lt=setTimeout(()=>{vLib();const e=$('#ls');e.focus();e.setSelectionRange(e.value.length,e.value.length)},250)"></div>
+  <div class="card qlist">${shown.map(qItem).join('')||'<p class="mute">কিছু পাওয়া যায়নি।</p>'}
+  ${list.length>shown.length?`<p class="mute">প্রথম ${shown.length}টি দেখানো হচ্ছে (মোট ${list.length}টি)। Category বা search দিয়ে ছোট করুন।</p>`:''}</div>
+  <div class="card"><h2>Guide Book (PDF)<span class="bn">গাইড বই হিসেবে PDF</span></h2><p class="mute">প্রশ্ন ও উত্তর গুছিয়ে বইয়ের মতো সাজানো হবে। Preview দেখে "Save as PDF" চাপুন, তারপর ফোন/ব্রাউজারের print পেজে PDF হিসেবে সেভ করুন।</p><button class="btn" onclick="openGuide()">Create Guide · গাইড বানান</button></div>
+  <div class="card adm"><h2>Backup</h2><p class="mute">Browser data মুছলে প্রশ্ন হারিয়ে যায়। Backup file নিয়ে রাখুন, দরকারে Restore করুন।</p>
+  <div class="row"><button class="btn sec" onclick="backup()">Download backup · Backup নামান</button><label class="btn sec" style="margin:0">Restore<input type="file" accept=".json" hidden onchange="restore(this)"></label><button class="btn bad" onclick="wipe()">সব মুছুন</button></div></div>`;
+}
+function quick(m){const ex=m==='exam';setupSel={cats:new Set(Object.keys(cats())),mode:m,n:ex?'25':'',min:ex?'25':'',neg:'0.5',shuf:true,sopt:false};tab='exam';startExam()}
+function qItem(q){
+  if(q.id===editId)return editForm(q);
+  return`<div class="qi"><div class="row sp"><span><span class="pill">${esc(q.cat)}</span>${q.auto?'<span class="mute"> auto</span>':''}</span><span class="adm"><button class="iconbtn" style="color:var(--blue)" onclick="editQ('${q.id}')">সম্পাদনা</button><button class="iconbtn" onclick="delQ('${q.id}')">মুছুন</button></span></div>
+  <div class="t">${mx(q.q,q)}</div>${q.opts.map((o,i)=>`<div class="o ${i===q.ans?'k':''}">${L[i]}. ${mx(o,q)}${i===q.ans?' ✓':''}</div>`).join('')}
+  ${q.exp?`<details><summary>${/গণিত|math/i.test(q.cat)?'সমাধান দেখুন':'ব্যাখ্যা'}</summary><div class="exp">${mx(q.exp,q)}</div></details>`:''}</div>`}
+function editForm(q){
+  return`<div class="qi"><span class="pill">সম্পাদনা</span>
+  <label>Category</label><input type="text" id="ec" list="cl2" value="${esc(q.cat)}"><datalist id="cl2">${Object.keys(cats()).map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+  <label>Que</label><textarea id="eq" style="min-height:76px">${mx(q.q,q)}</textarea>
+  <label>Options <span class="mute">(প্রতি লাইনে একটি)</span></label><textarea id="eo" style="min-height:110px">${esc(q.opts.join('\n'))}</textarea>
+  <label>Ans</label><select id="ea">${[...'ABCDEF'].map((x,i)=>`<option ${i===q.ans?'selected':''}>${x}</option>`).join('')}</select>
+  <label>Definition</label><textarea id="ed" style="min-height:76px">${mx(q.exp||'',q)}</textarea>
+  ${(q.src==='sheet'&&!db.sync.script)?'<div class="msg wr">এই প্রশ্ন Sheet থেকে এসেছে, কিন্তু Sheet-এ লেখার setup নেই। বদলটা শুধু web-এ থাকবে, পরের sync-এ ফিরে যেতে পারে।</div>':''}
+  <div class="row" style="margin-top:10px"><button class="btn" onclick="saveEdit('${q.id}')">Save</button><button class="btn sec" onclick="editId=null;vLib()">বাতিল</button></div><div id="em2"></div></div>`}
+function editQ(id){editId=id;vLib()}
+function saveEdit(id){
+  const q=db.questions.find(x=>x.id===id);if(!q)return;const m=$('#em2');
+  const cat=$('#ec').value.trim();
+  if(!cat){m.innerHTML='<div class="msg er">Category দিন।</div>';return}
+  const n=fix({category:cat,question:$('#eq').value.trim(),options:$('#eo').value,answer:$('#ea').value,explanation:$('#ed').value.trim()},'');
+  if(typeof n==='string'){m.innerHTML=`<div class="msg er">${esc(n)}</div>`;return}
+  if(db.questions.some(x=>x.id!==id&&norm(x.cat+'|'+x.q)===norm(n.cat+'|'+n.q))){m.innerHTML='<div class="msg wr">এই category-তে একই প্রশ্ন আগেই আছে।</div>';return}
+  if(q.src==='sheet'&&!db.sync.script&&!confirm('Sheet-এ লেখার setup নেই, তাই পরের sync-এ এই বদল ফিরে যেতে পারে। তবুও save করবেন?'))return;
+  const key={cat:q.cat,q:q.q};
+  Object.assign(q,{cat:n.cat,q:n.q,opts:n.opts,ans:n.ans,exp:n.exp});delete q.auto;
+  editId=null;enq({t:'update',key,row:rowOf(q)});save();vLib();pushNow();
+}
+function delQ(id){const q=db.questions.find(x=>x.id===id);if(!q)return;
+  const run=()=>{db.questions=db.questions.filter(x=>x.id!==id);enq({t:'del',key:{cat:q.cat,q:q.q}});save();vLib();pushNow()};
+  C('এই প্রশ্নটি মুছবেন?',()=>{if(q.src==='sheet'&&!db.sync.script)C('Sheet-এ লেখার setup নেই, পরের sync-এ প্রশ্নটা ফিরে আসবে। তবুও মুছবেন?',run);else run()},'মুছুন')}
+function delCat(){const l=db.questions.filter(q=>q.cat===libCat);
+  const run=()=>{l.forEach(q=>enq({t:'del',key:{cat:q.cat,q:q.q}}));db.questions=db.questions.filter(q=>q.cat!==libCat);libCat='';save();vLib();pushNow()};
+  C(`"${libCat}" category-র ${l.length}টি প্রশ্ন মুছবেন?`,()=>{if(l.some(q=>q.src==='sheet')&&!db.sync.script)C('Sheet-এ লেখার setup নেই, পরের sync-এ Sheet-এর প্রশ্নগুলো ফিরে আসবে। তবুও মুছবেন?',run);else run()},'মুছুন')}
+function wipe(){C('সব প্রশ্ন ও ইতিহাস মুছে যাবে। আগে CSV ফাইল নামবে। Sheet-এ কিছু হবে না। নিশ্চিত?',()=>C('আবার নিশ্চিত করুন।',()=>{dlCsv();db={questions:[],history:[],sync:db.sync};save();vLib()},'সব মুছুন'))}
+function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:type||'text/plain'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function backup(){dl('mcq-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({questions:db.questions,history:db.history}),'application/json')}
+function restore(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.questions))throw 0;if(!confirm(`Backup-এ ${d.questions.length}টি প্রশ্ন আছে। বর্তমান data-র সাথে মিলিয়ে নেবেন? (OK = merge, duplicate বাদ)`))return;const seen=new Set(db.questions.map(q=>norm(q.cat+'|'+q.q)));let a=0;d.questions.forEach(q=>{if(q&&q.q&&Array.isArray(q.opts)&&!seen.has(norm(q.cat+'|'+q.q))){db.questions.push({...q,id:uid()});a++}});(d.history||[]).forEach(h=>db.history.push(h));save();toast(a+'টি প্রশ্ন যোগ হয়েছে');vLib()}catch(e){toast('Backup file ঠিক নেই')}};r.readAsText(f)}
+
+
+/* ---------- Auto category ---------- */
+const KINDS={
+ math:{names:['math','গণিত','অংক','অঙ্ক'],def:'Math',kw:['sum of','average','percent','interest','profit','loss','speed','km/h','area','volume','triangle','angle','log','factor','equation','ratio','simple interest','tk.','how many','what is the value','square','perimeter','remainder','divisible','কত','গড়','শতকরা','লাভ','ক্ষতি','ক্ষেত্রফল','সুদ','অনুপাত','ঘনফল','বর্গ','ত্রিভুজ','সমীকরণ','ভাগশেষ','সরল']},
+ computer:{names:['computer','ict','কম্পিউটার','আইসিটি','তথ্য'],def:'Computer & IT',kw:['excel','windows','ctrl','alt+','sql','html','css','port','malware','router','ram','rom','cpu','software','hardware','network','database','internet','ransomware','spyware','saas','paas','iaas','pixel','binary','byte','bit','keyboard','shortcut','computer','কম্পিউটার','ইন্টারনেট','সফটওয়্যার','হার্ডওয়্যার','ডেটাবেস','নেটওয়ার্ক']},
+ english:{names:['english','ইংরেজি','ইংলিশ'],def:'English',kw:['synonym','antonym','choose the','fill in','spelled','spelling','idiom','one word','meaning of','replace','underlined','passage','tense','preposition','article','correct form','sentence','grammar','__']},
+ bangla:{names:['bangla','bengali','বাংলা'],def:'Bangla',kw:['সমাস','সন্ধি','প্রত্যয়','উপসর্গ','বাগধারা','এক কথায়','সমার্থক','বিপরীতার্থক','বিপরীত','কাব্য','উপন্যাস','রচনা','কবি','লেখক','নাটক','বানান','ব্যাকরণ','কারক','বিভক্তি','শব্দ','বাক্য','ধ্বনি','অলংকার','ছন্দ','সাধু','চলিত','ক্রিয়া','বিশেষ্য','বিশেষণ']},
+ gk:{names:['gk','general knowledge','সাধারণ জ্ঞান','জিকে','সাধারণজ্ঞান','affairs'],def:'General Knowledge',kw:['bangladesh','unesco','capital','which year','who wrote','who discovered','which country','nobel','river','united nations','world','history','বাংলাদেশ','বিশ্ব','সালে','রাজধানী','নদী','পুরস্কার','কোন দেশ','জাতিসংঘ','ইতিহাস','মুক্তিযুদ্ধ','সংবিধান','বিজ্ঞান']}
+};
+const KORDER=['computer','math','english','bangla','gk'];
+function toks(t){return String(t).toLowerCase().match(/[a-z]+|[\u0980-\u09ff]+|\d+/g)||[]}
+function feat(q){const o=q.opts||[],text=q.q+' '+o.join(' ');const t=toks(text);
+  const bn=(text.match(/[\u0980-\u09ff]/g)||[]).length,la=(text.match(/[a-z]/gi)||[]).length;
+  t.push(bn>la?'#bn':'#en');if((text.match(/\d+/g)||[]).length>=2)t.push('#num');if(/_{2,}/.test(text))t.push('#blank');
+  if(o.length&&o.every(x=>x.trim().split(/\s+/).length<=2))t.push('#short');return t}
+function ruleKind(q){
+  const T=(q.q+' '+(q.opts||[]).join(' ')).toLowerCase();const sc={};
+  const W=new Set(T.match(/[a-z]+/g)||[]);const hit=w=>/^[a-z]+$/.test(w)?(W.has(w)||W.has(w+'s')):T.includes(w);
+  for(const k of KORDER)sc[k]=KINDS[k].kw.reduce((a,w)=>a+(hit(w)?2:0),0);
+  const nums=(q.q.match(/\d+(\.\d+)?/g)||[]).length;if(nums>=2)sc.math+=2;else if(nums===1)sc.math+=0.5;
+  const bn=(T.match(/[\u0980-\u09ff]/g)||[]).length,la=(T.match(/[a-z]/g)||[]).length;
+  if(la>bn*2&&(q.opts||[]).every(x=>x.trim().split(/\s+/).length<=2))sc.english+=0.5;
+  let best=null,bv=1.9;for(const k of KORDER){if(sc[k]>bv){bv=sc[k];best=k}}return best}
+function kindToCat(k){
+  const names=Object.keys(cats()).filter(c=>c!=='Uncategorized');const cs=cats();
+  const hit=names.filter(c=>{const l=c.toLowerCase();return KINDS[k].names.some(n=>n.length<=3?l===n:l.includes(n))}).sort((a,b)=>cs[b]-cs[a]);
+  return hit[0]||KINDS[k].def}
+let _mc=null;
+function model(){
+  if(_mc&&Date.now()-_mc.t<3000)return _mc.m;
+  const L0=db.questions.filter(q=>q.cat&&q.cat!=='Uncategorized');let m=null;
+  if(L0.length>=8&&new Set(L0.map(q=>q.cat)).size>=2){
+    const cc={},tc={},wc={},V=new Set();
+    L0.forEach(q=>{cc[q.cat]=(cc[q.cat]||0)+1;wc[q.cat]=wc[q.cat]||{};tc[q.cat]=tc[q.cat]||0;feat(q).forEach(w=>{wc[q.cat][w]=(wc[q.cat][w]||0)+1;tc[q.cat]++;V.add(w)})});
+    m={cc,tc,wc,V:V.size,N:L0.length}}
+  _mc={t:Date.now(),m};return m}
+function predict(m,q){const t=feat(q),sc={};let mx=-Infinity;
+  for(const c in m.cc){let x=Math.log(m.cc[c]/m.N);const w=m.wc[c];for(const k of t)x+=Math.log(((w[k]||0)+0.5)/(m.tc[c]+0.5*m.V));sc[c]=x;if(x>mx)mx=x}
+  let z=0,best=null,bp=0;for(const c in sc){const p=Math.exp(sc[c]-mx);z+=p;if(p>bp){bp=p;best=c}}
+  return{cat:best,conf:bp/z}}
+function autoCat(q){
+  const m=model(),nb=m?predict(m,q):null,rk=ruleKind(q),rc=rk?kindToCat(rk):null;
+  if(nb&&nb.conf>=0.6)return nb.cat;
+  if(rc)return rc;
+  if(nb&&nb.conf>=0.4)return nb.cat;
+  return'Uncategorized'}
+function hasCat(r){return['category','cat','ক্যাটাগরি','বিষয়'].some(k=>r[k]!=null&&String(r[k]).trim()!=='')}
+function autoFill(){clearTimeout(window._af);window._af=setTimeout(()=>{
+  const c=$('#fc');if(!c||c.dataset.m==='1')return;
+  const qt=$('#fq').value.trim();if(qt.length<5)return;
+  const cat=autoCat({q:qt,opts:splitOpts($('#fo').value||'')});
+  if(cat==='Uncategorized'){c.value='';$('#fh').textContent='(বোঝা যায়নি, নিজে দিন)';return}
+  c.value=cat;$('#fh').textContent='(auto, বদলাতে পারেন)'},350)}
+function uncatBanner(){const n=db.questions.filter(q=>q.cat==='Uncategorized').length;
+  return n?`<div class="card adm"><div class="row sp"><span>Category ছাড়া ${n}টি প্রশ্ন আছে</span><button class="btn" onclick="autoFixAll()">Auto ঠিক করুন</button></div></div>`:''}
+function autoFixAll(){let n=0;db.questions.filter(q=>q.cat==='Uncategorized').forEach(q=>{const c=autoCat(q);if(c==='Uncategorized')return;enq({t:'update',key:{cat:'Uncategorized',q:q.q},row:rowOf({...q,cat:c})});q.cat=c;q.auto=true;n++});
+  save();toast(n?n+'টির category ঠিক হয়েছে':'বোঝা যায়নি, নিজে দিন');vLib();pushNow()}
+
+/* ---------- upload / parsing ---------- */
+const SAMPLE_CSV='Category,Que,Options,Ans,Definition\n"বাংলা সাহিত্য","জীবনানন্দ দাশের প্রথম কাব্যগ্রন্থ কোনটি?","বনলতা সেন | ধূসর পাণ্ডুলিপি | ঝরা পালক | মহাপৃথিবী","C","১৯২৭ সালে প্রকাশিত হয়।"\n"General Math","If 2x = 10, what is x?","2 | 5 | 10 | 20","B","Divide both sides by 2."\n';
+const SAMPLE_JSON=JSON.stringify([{category:'বাংলা সাহিত্য',que:'জীবনানন্দ দাশের প্রথম কাব্যগ্রন্থ কোনটি?',options:['বনলতা সেন','ধূসর পাণ্ডুলিপি','ঝরা পালক','মহাপৃথিবী'],ans:'C',definition:'১৯২৭ সালে প্রকাশিত হয়।'}],null,2);
+const SAMPLE_TXT='Category: General English\n\nQue: Choose the synonym of \'obsequious\'.\nOptions:\nA) defiant\nB) obscure\nC) servile\nD) stubborn\nAns: C\nDefinition: Obsequious means fawning, servile.\n\nQue: এই প্রশ্নে ব্যাখ্যা নেই\nA) হ্যাঁ\nB) না\nAns: A\n';
+function splitOpts(s){s=String(s).trim();let a;
+  if(/\r?\n/.test(s))a=s.split(/\r?\n/);
+  else if(s.includes('|'))a=s.split('|');
+  else{const m=s.split(/\s+(?=\(?[A-Fa-f][.)]\s)/);a=m.length>1?m:[s]}
+  return a.map(x=>x.trim().replace(/^\(?[A-Fa-f][.)\]:]\s*/,'')).filter(Boolean)}
+function vUp(){
+  $('#app').innerHTML=`${syncCard()}${scriptCard()}
+  <div class="card"><h2>Add a question<span class="bn">একটি প্রশ্ন যোগ করুন</span></h2>
+  <label>Category <span class="mute" id="fh">(ফাঁকা রাখলে প্রশ্ন দেখে নিজে থেকে ঠিক হবে)</span></label><input type="text" id="fc" list="cl" value="" data-m="0" placeholder="ফাঁকা রাখুন, auto বসবে" oninput="this.dataset.m=this.value.trim()?'1':'0'"><datalist id="cl">${Object.keys(cats()).map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+  <label>Que</label><textarea id="fq" style="min-height:76px" placeholder="প্রশ্ন লিখুন" oninput="autoFill()"></textarea>
+  <label>Options <span class="mute">(প্রতি লাইনে একটি। A) B) লেখা লাগবে না)</span></label><textarea id="fo" style="min-height:110px" oninput="autoFill()" placeholder="বনলতা সেন&#10;ধূসর পাণ্ডুলিপি&#10;ঝরা পালক&#10;মহাপৃথিবী"></textarea>
+  <label>Ans</label><input type="text" id="fa" autocomplete="off" placeholder="যেমন: A  অথবা  বনলতা সেন (সঠিক option-টা লিখুন)">
+  <label>Definition <span class="mute">(ব্যাখ্যা, ঐচ্ছিক)</span></label><textarea id="fd" style="min-height:76px" placeholder="কেন এটা সঠিক উত্তর"></textarea>
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="addOne()">Add · যোগ করুন</button></div><div id="fm"></div></div>
+  <div class="card"><h2>Import from file<span class="bn">ফাইল থেকে আপলোড</span></h2>
+  <label>ফাইল বাছুন (.csv, .json, .txt)</label><input type="file" id="uf" accept=".csv,.json,.txt,text/*" multiple>
+  <label>অথবা এখানে paste করুন</label><textarea id="ut" placeholder="CSV / JSON / text format যেকোনোটা paste করতে পারেন"></textarea>
+  <label>Category (ঐচ্ছিক — দিলে সব প্রশ্ন এই category-তে যাবে; না দিলে ফাইলের category ব্যবহার হবে)</label>
+  <input type="text" id="uc" list="cl" placeholder="যেমন: বাংলা, English, Math, GK">
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="doImport()">Import করুন</button></div>
+  <div id="um">${lastMsg||''}</div></div>
+  <div class="card"><h2>ফাইলের headline ও নমুনা</h2>
+  <p class="mute">ফাইল বা Sheet-এর প্রথম সারিতে এই headline দিন:</p>
+  <pre class="fmt">Category | Que | Options | Ans | Definition</pre>
+  <p class="mute"><b>Category</b> — বিষয় (বাংলা, English…)<br><b>Que</b> — প্রশ্ন<br><b>Options</b> — এক ঘরে সব option, মাঝে <b>|</b> দিয়ে আলাদা (বা প্রতি লাইনে একটি)। চাইলে A, B, C, D আলাদা column-ও দিতে পারেন<br><b>Ans</b> — A/B/C/D (বা 1/2/3/4)<br><b>Definition</b> — ব্যাখ্যা, ফাঁকা রাখা যায়<br>একই category-র একই প্রশ্ন দ্বিতীয়বার যোগ হয় না।</p>
+  <div class="row"><button class="btn sec" onclick="dl('sample.csv','\\ufeff'+SAMPLE_CSV,'text/csv')">নমুনা CSV</button><button class="btn sec" onclick="dl('sample.json',SAMPLE_JSON,'application/json')">নমুনা JSON</button><button class="btn sec" onclick="dl('sample.txt',SAMPLE_TXT)">নমুনা TXT</button></div>
+  <details><summary>Text format কেমন (সবচেয়ে সহজ)</summary><pre class="fmt">${esc(SAMPLE_TXT)}</pre><p class="mute">"Category:" লাইন যেখানে দেবেন, তার নিচের প্রশ্নগুলো ওই category-তে যাবে। CSV খুললে Excel-এ UTF-8 হিসেবে save করুন যাতে বাংলা ঠিক থাকে।</p></details></div>`;
+}
+function addOne(){
+  let cat=$('#fc').value.trim();const m=$('#fm'),er=t=>`<div class="msg er">${esc(t)}</div>`;
+  const base={question:$('#fq').value.trim(),options:$('#fo').value,answer:$('#fa').value,explanation:$('#fd').value.trim()};
+  let auto=false;
+  if(!cat){const t=fix({...base,category:'x'},'');if(typeof t==='string'){m.innerHTML=er(t);return}
+    cat=autoCat(t);auto=true;if(cat==='Uncategorized'){m.innerHTML=er('Category নিজে থেকে বোঝা যায়নি। একটি category লিখুন।');return}}
+  const q=fix({...base,category:cat},'');
+  if(typeof q==='string'){m.innerHTML=er(q);return}
+  if(auto)q.auto=true;
+  if(db.questions.some(x=>norm(x.cat+'|'+x.q)===norm(q.cat+'|'+q.q))){m.innerHTML='<div class="msg wr">এই প্রশ্ন এই category-তে আগেই আছে।</div>';return}
+  db.questions.push(q);enq({t:'add',row:rowOf(q)});save();pushNow();
+  ['fq','fo','fd','fc'].forEach(i=>$('#'+i).value='');$('#fa').value='';$('#fc').dataset.m='0';$('#fh').textContent='(ফাঁকা রাখলে প্রশ্ন দেখে নিজে থেকে ঠিক হবে)';
+  m.innerHTML=`<div class="msg ok">যোগ হয়েছে: "${esc(q.cat)}"${auto?' (auto)':''}। এখন এতে ${db.questions.filter(x=>x.cat===q.cat).length}টি প্রশ্ন।</div>`;
+  $('#fq').focus();
+}
+async function doImport(){
+  const cat=$('#uc').value.trim();let texts=[];
+  const files=[...$('#uf').files];
+  for(const f of files)texts.push({n:f.name,t:await f.text()});
+  const pasted=$('#ut').value.trim();if(pasted)texts.push({n:'paste',t:pasted});
+  if(!texts.length){setMsg('<div class="msg er">ফাইল বাছুন বা কিছু paste করুন।</div>');return}
+  const seen=new Set(db.questions.map(q=>norm(q.cat+'|'+q.q)));let add=0,dup=0,autoN=0,errs=[];
+  texts.forEach(({n,t})=>{
+    t=t.replace(/^\uFEFF/,'');let rows;
+    try{rows=parseAny(t,n)}catch(e){errs.push(`${n}: ${e.message||'পড়া যায়নি'}`);return}
+    rows.forEach((r,i)=>{
+      const q=fix(r,cat);if(typeof q==='string'){errs.push(`${n} #${i+1}: ${q}`);return}
+      if(!cat&&!hasCat(r)){q.cat=autoCat(q);q.auto=true;autoN++}
+      const k=norm(q.cat+'|'+q.q);if(seen.has(k)){dup++;return}seen.add(k);db.questions.push(q);enq({t:'add',row:rowOf(q)});add++;
+    });
+  });
+  save();pushNow();
+  let h='';if(add)h+=`<div class="msg ok">${add}টি প্রশ্ন যোগ হয়েছে।${dup?` ${dup}টি আগেই ছিল, বাদ দেওয়া হয়েছে।`:''}${autoN?` ${autoN}টির category নিজে থেকে ঠিক হয়েছে।`:''}</div>`;
+  else if(dup)h+=`<div class="msg wr">${dup}টি প্রশ্নই আগে থেকে আছে, নতুন কিছু যোগ হয়নি।</div>`;
+  if(errs.length)h+=`<div class="msg er">${errs.length}টি সমস্যা:<br>${errs.slice(0,8).map(esc).join('<br>')}${errs.length>8?'<br>…':''}</div>`;
+  if(!add&&!dup&&!errs.length)h='<div class="msg er">কোনো প্রশ্ন পাওয়া যায়নি।</div>';
+  lastMsg=h;vUp();
+  if(add){$('#ut').value=''}
+}
+function setMsg(h){lastMsg=h;$('#um').innerHTML=h}
+function parseAny(t,name){
+  const s=t.trim();
+  if(/\.json$/i.test(name)||/^[\[{]/.test(s)){const d=JSON.parse(s);return Array.isArray(d)?d:(d.questions||[d])}
+  const first=s.split(/\r?\n/)[0].toLowerCase();
+  if(/\.csv$/i.test(name)||(first.includes(',')&&/question|প্রশ্ন/.test(first)))return parseCSV(s);
+  return parseTXT(s);
+}
+function parseCSV(s){
+  const rows=[];let row=[],cur='',q=false;
+  for(let i=0;i<s.length;i++){const c=s[i];
+    if(q){if(c=='"'){if(s[i+1]=='"'){cur+='"';i++}else q=false}else cur+=c}
+    else if(c=='"')q=true;else if(c==','){row.push(cur);cur=''}
+    else if(c=='\n'||c=='\r'){if(c=='\r'&&s[i+1]=='\n')i++;row.push(cur);cur='';if(row.some(x=>x.trim()))rows.push(row);row=[]}
+    else cur+=c}
+  row.push(cur);if(row.some(x=>x.trim()))rows.push(row);
+  if(rows.length<2)throw new Error('CSV-তে header ও অন্তত একটি প্রশ্ন লাগবে');
+  const H=rows[0].map(h=>h.toLowerCase().replace(/[^a-z0-9\u0980-\u09ff]/g,''));
+  return rows.slice(1).map(r=>{const o={};H.forEach((h,i)=>o[h]=(r[i]||'').trim());return o});
+}
+function parseTXT(s){
+  const out=[];let cat='',cur=null,last=null;
+  const push=()=>{if(cur&&(cur.question||cur.options.length))out.push(cur);cur=null;last=null};
+  s.split(/\r?\n/).forEach(raw=>{
+    const l=raw.trim();if(!l)return;let m;
+    if(m=l.match(/^(?:category|cat|ক্যাটাগরি|বিষয়)\s*[:：]\s*(.+)$/i)){push();cat=m[1].trim();return}
+    if(/^options?\s*[:：]\s*$/i.test(l))return;
+    if(m=l.match(/^(?:ans(?:wer)?|উত্তর)\s*[:：\-]\s*(.*)$/i)){if(cur){cur.answer=m[1].trim();last='answer'}return}
+    if(m=l.match(/^(?:exp(?:lanation)?|def(?:inition)?|ব্যাখ্যা)\s*[:：\-]\s*(.*)$/i)){if(cur){cur.explanation=m[1];last='explanation'}return}
+    if(m=l.match(/^(?:q(?:ue(?:stion)?)?\s*\d*|প্রশ্ন\s*\d*|\d+)\s*[.:)\-]\s*(.*)$/i)){push();cur={category:cat,question:m[1],options:[]};last='question';return}
+    if(cur&&(m=l.match(/^\(?([A-Fa-f])\s*[.)\]:]\s*(.*)$/))){cur.options.push(m[2]);last='opt';return}
+    if(cur){if(last==='opt')cur.options[cur.options.length-1]+=' '+l;else if(last)cur[last]+=(cur[last]?'\n':'')+l}
+  });
+  push();return out;
+}
+function fix(r,forceCat){
+  const g=(...ks)=>{for(const k of ks){if(r[k]!=null&&String(r[k]).trim()!=='')return String(r[k]).trim()}return''};
+  const q=g('question','q','que','প্রশ্ন');if(!q)return'প্রশ্ন খালি';
+  let opts=[];
+  if(Array.isArray(r.options))opts=r.options.map(x=>String(x).trim());
+  else if(Array.isArray(r.opts))opts=r.opts.map(x=>String(x).trim());
+  else if(typeof r.options==='string'&&r.options.trim())opts=splitOpts(r.options);
+  else{for(let i=0;i<6;i++){const l=L[i].toLowerCase();const v=g(l,'option'+l,'opt'+l,'option'+(i+1),'opt'+(i+1));opts.push(v)}}
+  while(opts.length&&!opts[opts.length-1])opts.pop();
+  if(opts.length<2)return'কমপক্ষে ২টি option লাগবে: '+q.slice(0,30);
+  if(opts.some(o=>!o))return'মাঝে খালি option আছে: '+q.slice(0,30);
+  const a=g('answer','ans','correct','উত্তর');if(!a)return'উত্তর নেই: '+q.slice(0,30);
+  let idx=-1;const al=a.trim();
+  if(/^[A-Fa-f]$/.test(al))idx=L.indexOf(al.toUpperCase());
+  else if(/^[1-6]$/.test(al))idx=+al-1;
+  else{const j=opts.findIndex(o=>norm(o)===norm(al));if(j>=0)idx=j}
+  if(idx<0||idx>=opts.length)return`উত্তর "${a.slice(0,20)}" বোঝা যায়নি: ${q.slice(0,30)}`;
+  return{id:uid(),cat:forceCat||g('category','cat','ক্যাটাগরি','বিষয়')||'Uncategorized',q,opts,ans:idx,exp:g('explanation','exp','definition','def','ব্যাখ্যা','bekkha')};
+}
+
+
+/* ---------- Google Sheet sync ---------- */
+let syncing=false;
+function normUrl(u){u=u.trim();let m;
+  if(u.includes('/d/e/')||/\/pub(html)?(\?|$)/.test(u)){u=u.replace('/pubhtml','/pub');if(!/output=csv/.test(u))u+=(u.includes('?')?'&':'?')+'output=csv';return u}
+  if(m=u.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/)){const g=(u.match(/[#&?]gid=(\d+)/)||[])[1];return'https://docs.google.com/spreadsheets/d/'+m[1]+'/gviz/tq?tqx=out:csv'+(g?'&gid='+g:'')}
+  return u}
+function ago(t){if(!t)return'এখনো হয়নি';const m=Math.round((Date.now()-t)/60000);return m<1?'এইমাত্র':m<60?m+' মিনিট আগে':m<1440?Math.round(m/60)+' ঘণ্টা আগে':new Date(t).toLocaleDateString('bn-BD')}
+async function syncNow(silent){
+  const sc=db.sync;if(!sc.url||syncing)return;syncing=true;
+  try{
+    if(sc.holdUntil>Date.now()){syncing=false;if(silent)return;if(!confirm('এইমাত্র web থেকে sheet-এ পাঠানো হয়েছে। Google-এর published CSV হালনাগাদ হতে কয়েক মিনিট লাগে, এখন sync করলে আপনার বদল ফিরে যেতে পারে। তবুও sync করবেন?'))return;syncing=true}
+    const r=await fetch(normUrl(sc.url),{cache:'no-store'});
+    if(!r.ok)throw new Error('Sheet পাওয়া যায়নি (HTTP '+r.status+')');
+    const t=(await r.text()).replace(/^\uFEFF/,'');
+    if(/^\s*</.test(t))throw new Error('Sheet public নয়। "Publish to web" করে CSV link দিন।');
+
+    // Rebuild the complete bank from Sheet rows; never merge legacy/local questions.
+    const rows=parseCSV(t), fresh=[], keys=new Set();
+    let bad=0,dup=0;
+    rows.forEach(row=>{
+      const q=fix(row,'');
+      if(typeof q==='string'){bad++;return}
+      if(!hasCat(row)){q.cat=autoCat(q);if(q.cat==='Uncategorized')q.cat='General'}
+      const k=norm(q.cat+'|'+q.q);
+      if(keys.has(k)){dup++;return}
+      keys.add(k);q.src='sheet';fresh.push(q);
+    });
+    if(!fresh.length)throw new Error('Google Sheet থেকে কোনো বৈধ প্রশ্ন পাওয়া যায়নি; আগের প্রশ্নের তালিকা নিরাপত্তার জন্য অপরিবর্তিত রাখা হয়েছে।');
+
+    // Preserve stable IDs for unchanged Sheet questions, but take all content from Sheet.
+    const oldByKey=new Map(db.questions.map(q=>[norm(q.cat+'|'+q.q),q]));
+    fresh.forEach(q=>{const old=oldByKey.get(norm(q.cat+'|'+q.q));if(old)q.id=old.id});
+    const removed=Math.max(0,db.questions.length-fresh.length);
+    db.questions=fresh;
+    sc.last=Date.now();
+    sc.msg='ok|Sheet থেকে '+fresh.length+'টি প্রশ্ন লোড হয়েছে'+(removed?', পুরোনো/local '+removed+'টি বাদ':'')+(dup?', duplicate '+dup+'টি বাদ':'')+(bad?' · ত্রুটিপূর্ণ সারি '+bad:'')+' (Sheet-ই একমাত্র source)';
+    save();
+    if(!silent)toast('Google Sheet sync: মোট '+fresh.length+'টি প্রশ্ন');
+  }catch(e){
+    sc.msg='er|Sync হয়নি: '+(e.message||'network সমস্যা')+'। Google Sheet থেকে data না আসা পর্যন্ত local প্রশ্ন দেখানো হবে না।';save();
+    if(!silent)toast('Sync হয়নি');
+  }
+  syncing=false;
+  if(!S&&(tab==='lib'||tab==='up')&&!(silent&&tab==='up'&&document.activeElement&&/TEXTAREA|INPUT/.test(document.activeElement.tagName)))render();
+}
+function smsg(){const v=db.sync.msg||'';const i=v.indexOf('|');return i<0?['','']:[v.slice(0,i),v.slice(i+1)]}
+function syncLine(){const sc=db.sync;if(!sc.url)return'';const k=smsg()[0];
+  return`<div class="card"><div class="row sp"><span class="mute">Google Sheet sync · শেষ: ${ago(sc.last)}${k==='er'?' · <b style="color:var(--bad)">সমস্যা</b>':''}</span><button class="btn sec" onclick="syncNow()">এখনই sync</button></div></div>`}
+function syncCard(){const sc=db.sync;const[k,m]=smsg();
+  return`<div class="card"><h2>Google Sheet থেকে auto sync</h2>
+  <p class="mute">Sheet-এ প্রশ্ন লিখুন, tool খুললেই নতুন ও বদলানো প্রশ্ন নিজে থেকে চলে আসবে। প্রশ্নগুলো এই browser-এও save থাকে, তাই sheet বন্ধ বা offline থাকলেও কাজ চলে।</p>
+  <label>Sheet-এর CSV link</label><input type="text" id="su" value="${esc(sc.url)}" placeholder="https://docs.google.com/spreadsheets/d/e/…/pub?output=csv">
+  <label class="chk"><input type="checkbox" id="smr" ${sc.mirror?'checked':''}><span>Sheet-এ প্রশ্ন বদলালে বা মুছলে tool-এও বদলাক/মুছুক (শুধু sheet থেকে আসা প্রশ্নে)</span></label>
+  <div class="row" style="margin-top:8px"><button class="btn" onclick="saveSync()">Save করে sync</button>${sc.url?`<button class="btn sec" onclick="syncNow()">এখনই sync</button><button class="btn bad" onclick="unlinkSync()">সংযোগ বিচ্ছিন্ন</button>`:''}</div>
+  ${m?`<div class="msg ${k==='ok'?'ok':'er'}">${esc(m)}<br><span style="opacity:.8">শেষ sync: ${ago(sc.last)}</span></div>`:''}
+  <details><summary>Sheet কীভাবে সাজাবেন ও link পাবেন</summary>
+  <p class="mute">১. Google Sheet-এর প্রথম সারিতে headline দিন: <b>Category, Que, Options, Ans, Definition</b><br>(Options এক ঘরে লিখুন, মাঝে | দিয়ে আলাদা: <i>বনলতা সেন | ঝরা পালক | …</i>। Ans-এ A/B/C/D। Definition ফাঁকা রাখা যায়।)<br>
+  ২. File → Share → <b>Publish to web</b> → আপনার sheet-ট্যাব বাছুন, ডানদিকে <b>Comma-separated values (.csv)</b> → Publish<br>
+  ৩. যে link আসবে সেটা উপরের ঘরে paste করুন।<br>
+  ৪. শুরুতে নমুনা চান? নিচের "নমুনা CSV" নামিয়ে Google Sheets-এ File → Import করুন।</p>
+  <p class="mute">মনে রাখবেন: Publish করলে link-টা যার কাছে আছে সে sheet পড়তে পারে। তাই শুধু প্রশ্নের sheet-এ এটা করুন, ব্যক্তিগত তথ্য রাখবেন না। Sheet-এ প্রশ্নের লেখা, option, উত্তর বা ব্যাখ্যা বদলালে tool-এও বদলে যায়, পুরনো version থাকে না। Sheet-এর সারি মুছলে tool থেকেও যায়। হাতে upload করা প্রশ্নে এর কোনো প্রভাব পড়ে না। Sheet ভুলে প্রায় খালি হয়ে গেলে tool নিজে থেকে মোছা আটকে দেয়।</p></details></div>`}
+function saveSync(){const u=$('#su').value.trim();if(!u){toast('Link দিন');return}db.sync.url=u;db.sync.mirror=$('#smr').checked;save();syncNow()}
+function unlinkSync(){C('Sync বন্ধ হবে। আগের প্রশ্নগুলো tool-এ থেকে যাবে।',()=>{Object.assign(db.sync,{url:'',last:0,msg:''});save();vUp()})}
+
+
+/* ---------- Web -> Google Sheet (Apps Script) ---------- */
+const SCRIPT_CODE=String.raw`const TOKEN = 'CHANGE-THIS-SECRET';   // নিজের গোপন কোড দিন
+const SHEET_NAME = '';                 // খালি = প্রথম ট্যাব
+
+function sh_(){var ss=SpreadsheetApp.getActive();return SHEET_NAME?ss.getSheetByName(SHEET_NAME):ss.getSheets()[0];}
+function norm_(s){return String(s==null?'':s).replace(/\s+/g,' ').trim().replace(/^['\u2018\u2019"\u201c\u201d]+/,'').toLowerCase();}
+function cols_(sh){
+  var h=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(function(x){return String(x).toLowerCase().replace(/[^a-z0-9]/g,'');});
+  function f(){for(var i=0;i<arguments.length;i++){var k=h.indexOf(arguments[i]);if(k>=0)return k;}return -1;}
+  var c={cat:f('category','cat'),q:f('que','question','q'),opts:f('options','option'),ans:f('ans','answer'),exp:f('definition','explanation','def')};
+  if(c.cat<0||c.q<0||c.opts<0||c.ans<0)throw new Error('Sheet-এর headline ঠিক নেই: Category, Que, Options, Ans, Definition লাগবে');
+  return c;
+}
+function find_(sh,c,key){
+  var n=sh.getLastRow();if(n<2)return -1;
+  var v=sh.getRange(2,1,n-1,sh.getLastColumn()).getValues();
+  for(var i=0;i<v.length;i++){if(norm_(v[i][c.cat])===norm_(key.cat)&&norm_(v[i][c.q])===norm_(key.q))return i+2;}
+  return -1;
+}
+function apply_(op){
+  var sh=sh_(),c=cols_(sh),r;
+  if(op.t==='del'){r=find_(sh,c,op.key);if(r<0)return 'missing';sh.deleteRow(r);return 'deleted';}
+  var row=op.row;r=-1;
+  if(op.key)r=find_(sh,c,op.key);
+  if(r<0)r=find_(sh,c,{cat:row.cat,q:row.q});
+  var state='updated';
+  if(r<0){r=sh.getLastRow()+1;state='added';}
+  function set(col,val){if(col<0)return;var cell=sh.getRange(r,col+1);cell.setNumberFormat('@');cell.setValue(val);}
+  set(c.cat,row.cat);set(c.q,row.q);set(c.opts,row.opts.join(' | '));set(c.ans,String.fromCharCode(65+row.ans));set(c.exp,row.exp||'');
+  return state;
+}
+function doPost(e){
+  var out;
+  try{
+    var d=JSON.parse(e.postData.contents);
+    if(d.token!==TOKEN)throw new Error('secret code মেলেনি');
+    var lock=LockService.getScriptLock();lock.waitLock(20000);
+    try{out={ok:true,results:(d.ops||[]).map(apply_)};}finally{lock.releaseLock();}
+  }catch(err){out={ok:false,error:String(err)};}
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}`;
+const rowOf=q=>({cat:q.cat,q:q.q,opts:q.opts,ans:q.ans,exp:q.exp||''});
+function enq(op){const s=db.sync;if(op&&op.t==='del')return;if(!s.script||!s.token){toast('⚠ Apps Script সংযোগ নেই: এটা সবার কাছে যাবে না, পরের sync-এ মুছে যাবে। Admin → Sheet সংযোগে Apps Script URL দিন, বা Sheet-এ সরাসরি লিখুন।');return}s.queue.push(op)}
+db.sync.queue=db.sync.queue.filter(o=>o.t!=='del');
+async function callScript(ops){
+  const s=db.sync;
+  const r=await fetch(s.script,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:s.token,ops})});
+  const d=await r.json();if(!d.ok)throw new Error(d.error||'script ত্রুটি');return d;
+}
+let flushing=null;
+function flush(){if(flushing)return flushing;flushing=(async()=>{
+  const s=db.sync;if(!s.script||!s.token)return true;
+  try{
+    while(s.queue.length){const ops=s.queue.slice(0,40);await callScript(ops);s.queue.splice(0,ops.length);s.holdUntil=Date.now()+6*60000;s.pushErr='';save()}
+    return true;
+  }catch(e){s.pushErr=(e&&e.message)||'network সমস্যা';save();return false}
+  finally{flushing=null}
+})();return flushing}
+async function pushNow(){const s=db.sync;if(!s.script||!s.queue.length)return;const ok=await flush();toast(ok?'Sheet-এও update হয়েছে':'Sheet-এ যায়নি, পরে আবার চেষ্টা হবে')}
+function scriptCard(){const s=db.sync;
+  return`<div class="card"><h2>Web থেকে Sheet-এ লেখা</h2>
+  <p class="mute">চালু থাকলে web-এ যা যোগ করবেন, বদলাবেন বা মুছবেন, সবই Google Sheet-এও চলে যাবে। এর জন্য Sheet-এর সাথে বাঁধা একটি ছোট Apps Script লাগে (একবারই setup)।</p>
+  <label>Apps Script Web app URL</label><input type="text" id="ss" value="${esc(s.script)}" placeholder="https://script.google.com/macros/s/…/exec">
+  <label>Secret code (script-এর TOKEN-এ যেটা দিয়েছেন)</label><input type="password" id="st" value="${esc(s.token)}" autocomplete="off">
+  <div class="row" style="margin-top:8px"><button class="btn" onclick="saveScript()">Save</button>${s.script?`<button class="btn sec" onclick="testScript()">পরীক্ষা করুন</button><button class="btn sec" onclick="pushAll()">web-এর সব প্রশ্ন sheet-এ পাঠান</button>`:''}</div>
+  ${s.queue.length?`<div class="msg wr">${s.queue.length}টি বদল sheet-এ যেতে বাকি${s.pushErr?': '+esc(s.pushErr):''}<br><button class="btn sec" style="margin-top:6px" onclick="pushNow()">আবার পাঠান</button></div>`:''}
+  <details><summary>Setup কীভাবে করবেন</summary>
+  <p class="mute">১. যে Google Sheet-এ প্রশ্ন রাখছেন সেটা খুলুন → <b>Extensions → Apps Script</b><br>
+  ২. আগের কোড মুছে নিচের কোড paste করুন। উপরে <b>TOKEN</b>-এ নিজের একটা লম্বা গোপন কোড বসান<br>
+  ৩. <b>Deploy → New deployment</b> → type: <b>Web app</b> → Execute as: <b>Me</b> → Who has access: <b>Anyone</b> → Deploy → অনুমতি দিন<br>
+  ৪. যে <b>Web app URL</b> আসবে সেটা আর আপনার secret code উপরের ঘরে দিয়ে Save, তারপর "পরীক্ষা করুন"<br>
+  ৫. Sheet-এর প্রথম সারিতে headline থাকতে হবে: Category, Que, Options, Ans, Definition (Options এক ঘরে, | দিয়ে আলাদা)। Script প্রথম ট্যাবে লেখে, তাই সেই ট্যাবই publish করুন।</p>
+  <p class="mute">কোড পরে বদলালে Deploy → Manage deployments → Edit → New version দিতে হবে। Secret code শুধু আপনার browser আর script-এ থাকে। Repo-তে বা backup file-এ যায় না। "Anyone" মানে URL জানলে request পাঠানো যায়, কিন্তু secret code ছাড়া কিছু বদলায় না, তাই code লম্বা রাখুন।</p>
+  <button class="btn sec" onclick="navigator.clipboard.writeText(SCRIPT_CODE).then(()=>toast('Code copy হয়েছে'))">Code copy করুন</button>
+  <pre class="fmt" style="margin-top:8px;max-height:220px">${esc(SCRIPT_CODE)}</pre></details></div>`}
+function saveScript(){const u=$('#ss').value.trim(),t=$('#st').value.trim();
+  if(u&&!/^https:\/\/script\.google\.com\//.test(u)){toast('Link script.google.com দিয়ে শুরু হওয়া উচিত');return}
+  if(u&&!t){toast('Secret code দিন');return}
+  db.sync.script=u;db.sync.token=t;if(!u)db.sync.queue=[];save();toast('Save হয়েছে');vUp()}
+async function testScript(){try{await callScript([]);toast('Script ঠিকঠাক সংযুক্ত ✓')}catch(e){toast('হয়নি: '+((e&&e.message)||'network সমস্যা'))}}
+function pushAll(){const l=db.questions;if(!l.length)return;if(!confirm(l.length+'টি প্রশ্ন sheet-এ পাঠানো হবে। যেগুলো আগে থেকে আছে সেগুলো শুধু আপডেট হবে, দ্বিগুণ হবে না। চালাবেন?'))return;
+  l.forEach(q=>enq({t:'add',row:rowOf(q)}));save();pushNow()}
+
+/* ---------- exam setup ---------- */
+function vExam(){
+  if(S){return S.done?vResult():vRun()}
+  const c=cats(),names=Object.keys(c).sort((a,b)=>a.localeCompare(b,'bn'));
+  if(!names.length){$('#app').innerHTML=`<div class="card"><h2>Add questions first<span class="bn">আগে প্রশ্ন যোগ করুন</span></h2><button class="btn" onclick="go('up')">আপলোড</button></div>`;return}
+  if(!setupSel)setupSel={cats:new Set(names),mode:'practice',n:'',min:'',neg:'0.25',shuf:true,sopt:false};
+  const T=setupSel;
+  $('#app').innerHTML=`<div class="card"><h2>Set up your session<span class="bn">পরীক্ষা সাজান</span></h2>
+  <label>Mode · মোড</label><div class="modes"><button type="button" class="mode ${T.mode==='practice'?'on':''}" onclick="T0('mode','practice')"><b>Practice</b><span>Instant feedback &amp; explanation after each answer · প্রতিটি উত্তরের পরেই সঠিক/ভুল ও ব্যাখ্যা</span></button><button type="button" class="mode ${T.mode==='exam'?'on':''}" onclick="T0('mode','exam')"><b>Exam</b><span>Timer, negative marking, result at the end · timer, negative marking, শেষে ফল</span></button></div>
+  <h3>Categories · বিষয়</h3><div id="cl2">${names.map(n=>`<label class="chk"><input type="checkbox" ${T.cats.has(n)?'checked':''} onchange="T1('${esc(n).replace(/'/g,'&#39;')}',this.checked)"><span>${esc(n)}</span><span class="n">${c[n]}</span></label>`).join('')}</div>
+  <div class="row" style="margin-top:6px"><button class="btn sec" onclick="TA(true)">Select all · সব</button><button class="btn sec" onclick="TA(false)">Clear · কোনোটাই না</button></div>
+  <div class="row"><div class="grow"><label>Questions · প্রশ্ন সংখ্যা (খালি = সব)</label><input type="number" min="1" id="sn" value="${esc(T.n)}" oninput="T0('n',this.value)"></div>
+  ${T.mode==='exam'?`<div class="grow"><label>Time limit · সময় (মিনিট, খালি = প্রশ্ন × ১ মিনিট)</label><input type="number" min="1" id="smin" value="${esc(T.min)}" oninput="T0('min',this.value)"></div>
+  <div class="grow"><label>Negative mark · ভুলে কাটা নম্বর</label><input type="number" min="0" step="0.05" id="sneg" value="${esc(T.neg)}" oninput="T0('neg',this.value)"></div>`:''}</div>
+  <label class="chk"><input type="checkbox" ${T.shuf?'checked':''} onchange="T0('shuf',this.checked)"><span>Shuffle questions · প্রশ্নের ক্রম এলোমেলো করুন</span></label>
+  <label class="chk"><input type="checkbox" ${T.sopt?'checked':''} onchange="T0('sopt',this.checked)"><span>Shuffle options · Option-এর ক্রমও এলোমেলো করুন</span></label>
+  <div class="row" style="margin-top:12px"><button class="btn big" onclick="startExam()">Start now · শুরু করুন</button></div><div id="em"></div></div>`;
+}
+function T0(k,v){setupSel[k]=v;if(k==='mode')vExam()}
+function T1(n,on){on?setupSel.cats.add(n):setupSel.cats.delete(n)}
+function TA(on){setupSel.cats=new Set(on?Object.keys(cats()):[]);vExam()}
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function startExam(src){
+  const T=setupSel||{mode:'practice',shuf:true,sopt:false,neg:'0.25'};
+  let pool=src||db.questions.filter(q=>T.cats.has(q.cat));
+  if(!pool.length){$('#em').innerHTML='<div class="msg er">অন্তত একটি category বাছুন।</div>';return}
+  if(T.shuf)pool=shuffle(pool);
+  const n=parseInt(T.n);if(n>0)pool=pool.slice(0,n);
+  const qs=pool.map(q=>{if(!T.sopt)return q;const p=shuffle(q.opts.map((_,i)=>i));return{...q,opts:p.map(i=>q.opts[i]),ans:p.indexOf(q.ans)}});
+  const exam=T.mode==='exam';
+  S={live:true,done:false,exam,qs,pick:qs.map(()=>-1),i:0,showExp:false,neg:exam?(parseFloat(T.neg)>=0?parseFloat(T.neg):0):0,total:exam?((parseInt(T.min)>0?parseInt(T.min):qs.length)*60):0,start:Date.now()};
+  if(exam)timerId=setInterval(tick,1000);
+  render();
+}
+function stopTimer(){clearInterval(timerId);timerId=null}
+function left(){return Math.max(0,S.total-Math.floor((Date.now()-S.start)/1000))}
+const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+function tick(){if(!S||!S.live)return stopTimer();const l=left(),e=$('#tm');if(e){e.textContent=fmt(l);e.classList.toggle('low',l<=60)}if(l<=0){toast('সময় শেষ!');finish(true)}}
+
+/* ---------- running ---------- */
+function vRun(){
+  const q=S.qs[S.i],p=S.pick[S.i],last=S.i===S.qs.length-1,ans=S.pick.filter(x=>x>=0).length;
+  const reveal=!S.exam&&p>=0;
+  $('#app').className='run'+(S.exam?' exam':'');
+  $('#app').innerHTML=`<div class="card">
+  <div class="row sp"><span class="pill">${esc(q.cat)}</span>${S.exam?`<span>বাকি <span class="timer" id="tm">${fmt(left())}</span></span>`:''}<span class="mute">${S.i+1} / ${S.qs.length}</span></div>
+  <div class="bar"><i style="width:${(S.i+1)/S.qs.length*100}%"></i></div>
+  <div class="qtext">${mx(q.q,q)}</div>
+  ${q.opts.map((o,i)=>{let c='';if(reveal){if(i===q.ans)c='ok';else if(i===p)c='bad'}else if(i===p)c='sel';return`<button class="opt ${c}" ${reveal?'disabled':''} onclick="pick(${i})"><span class="b">${L[i]}</span><span>${mx(o,q)}</span></button>`}).join('')}
+  ${reveal?`<div class="msg ${p===q.ans?'ok':'er'}">${p===q.ans?'Correct · সঠিক ✓':`Incorrect · ভুল — সঠিক উত্তর ${L[q.ans]}`}</div>`:''}
+  ${(reveal&&q.exp)?`<div class="row" style="margin-top:8px"><button class="btn sec" onclick="S.showExp=!S.showExp;vRun()">${S.showExp?'Hide · ব্যাখ্যা লুকান':'Show explanation · ব্যাখ্যা দেখুন'}</button></div>${S.showExp?`<div class="exp">${mx(q.exp,q)}</div>`:''}`:''}
+  ${S.exam&&p>=0?`<div class="row" style="margin-top:6px"><button class="iconbtn" style="color:var(--mute)" onclick="pick(-1)">উত্তর মুছুন</button></div>`:''}
+  <div class="kb"><kbd>A</kbd>–<kbd>${L[q.opts.length-1]}</kbd> উত্তর বাছুন &nbsp; <kbd>←</kbd> <kbd>→</kbd> আগের / পরের</div>
+  <div class="row sp acts" style="margin-top:14px"><button class="btn sec" ${S.i===0?'disabled':''} onclick="nav(-1)">← Previous · আগের</button>
+  ${last?`<button class="btn" onclick="finish()">${S.exam?'Submit · জমা দিন':'Finish · শেষ করুন'}</button>`:`<button class="btn" onclick="nav(1)">${(!S.exam&&p<0)?'Skip':'Next · পরের →'}</button>`}</div></div>
+  ${S.exam?`<div class="card"><div class="row sp"><b>${ans}/${S.qs.length} উত্তর দেওয়া</b><button class="btn" onclick="finish()">Submit · জমা দিন</button></div><div class="pal">${S.qs.map((_,i)=>`<button class="${S.pick[i]>=0?'a':''} ${i===S.i?'c':''}" onclick="S.i=${i};vRun()">${i+1}</button>`).join('')}</div></div>`:`<div class="row"><button class="btn bad" onclick="quit()">End session · বন্ধ করুন</button></div>`}`;
+}
+function pick(i){S.pick[S.i]=i;S.showExp=false;vRun()}
+function nav(d){S.i=Math.min(S.qs.length-1,Math.max(0,S.i+d));S.showExp=false;vRun()}
+function quit(){C('এই session বন্ধ করবেন?',()=>{stopTimer();S=null;render()},'বন্ধ করুন')}
+function finish(auto){
+  const un=S.pick.filter(x=>x<0).length;
+  if(!auto&&un){C(`${un}টি প্রশ্নের উত্তর দেওয়া হয়নি। তবুও শেষ করবেন?`,()=>finish(true),'Finish · শেষ করুন');return}
+  stopTimer();S.live=false;S.done=true;S.secs=Math.floor((Date.now()-S.start)/1000);
+  let c=0,w=0,s=0;const cm={};
+  S.qs.forEach((q,i)=>{const p=S.pick[i];cm[q.cat]=cm[q.cat]||[0,0];cm[q.cat][1]++;if(p<0)s++;else if(p===q.ans){c++;cm[q.cat][0]++}else w++});
+  Object.assign(S,{c,w,s,cm,score:c-w*S.neg,max:S.qs.length});
+  db.history.unshift({d:Date.now(),mode:S.exam?'exam':'practice',total:S.max,c,w,s,score:S.score,neg:S.neg,secs:S.secs,cm});
+  db.history=db.history.slice(0,100);save();render();
+}
+function vResult(){
+  const pct=S.max?Math.round(S.c/S.max*100):0;
+  $('#app').innerHTML=`<div class="card"><h2>Result<span class="bn">ফলাফল</span></h2><div class="score">${+S.score.toFixed(2)} <span class="mute" style="font-size:18px">/ ${S.max}</span></div>
+  <div class="mute">${pct}% সঠিক · সময় ${fmt(S.secs)}${S.neg?` · প্রতি ভুলে −${S.neg}`:''}</div>
+  <div class="stats"><div class="g"><b>${S.c}</b>Correct · সঠিক</div><div class="r"><b>${S.w}</b>Wrong · ভুল</div><div class="y"><b>${S.s}</b>Skipped · বাদ</div></div>
+  <h3>Category অনুযায়ী</h3>${Object.entries(S.cm).map(([k,[a,b]])=>`<div class="row sp qi"><span>${esc(k)}</span><b>${a}/${b}</b></div>`).join('')}
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="retryWrong()" ${S.w+S.s?'':'disabled'}>Retry missed · ভুল ও বাদ প্রশ্ন আবার</button><button class="btn sec" onclick="S=null;render()">New session · নতুন পরীক্ষা</button></div></div>
+  <div class="card"><h2>প্রশ্ন ধরে ধরে দেখুন</h2>${S.qs.map((q,i)=>{const p=S.pick[i],ok=p===q.ans;return`<div class="qi"><div class="row sp"><span class="pill">${esc(q.cat)}</span><b style="color:var(--${p<0?'warn':ok?'ok':'bad'})">${p<0?'বাদ':ok?'সঠিক':'ভুল'}</b></div>
+  <div class="t">${i+1}. ${mx(q.q,q)}</div>${q.opts.map((o,j)=>`<div class="o ${j===q.ans?'k':''}" style="${j===p&&!ok?'color:var(--bad);font-weight:600':''}">${L[j]}. ${mx(o,q)}${j===q.ans?' ✓':''}${j===p&&!ok?' (আপনার উত্তর)':''}</div>`).join('')}
+  ${q.exp?`<details><summary>${/গণিত|math/i.test(q.cat)?'সমাধান দেখুন':'ব্যাখ্যা'}</summary><div class="exp">${mx(q.exp,q)}</div></details>`:''}</div>`}).join('')}</div>`;
+}
+function retryWrong(){const r=S.qs.filter((q,i)=>S.pick[i]!==q.ans);const wasExam=S.exam;S=null;setupSel=setupSel||{};const keep=setupSel.mode;setupSel.mode='practice';startExam(r);setupSel.mode=keep}
+
+/* ---------- history ---------- */
+function vHist(){
+  if(!db.history.length){$('#app').innerHTML=`<div class="card"><h2>No history yet<span class="bn">ইতিহাস খালি</span></h2><p class="mute">পরীক্ষা বা practice শেষ করলে ফল এখানে জমা হবে।</p></div>`;return}
+  $('#app').innerHTML=`<div class="card"><div class="row sp"><h2 style="margin:0">Past results<span class="bn">আগের ফলাফল</span></h2><button class="btn bad" onclick="C('ইতিহাস মুছবেন?',()=>{db.history=[];save();vHist()},'মুছুন')">মুছুন</button></div>
+  ${db.history.map(h=>`<div class="qi"><div class="row sp"><b>${+h.score.toFixed(2)} / ${h.total}</b><span class="pill">${h.mode==='exam'?'Exam':'Practice'}</span></div>
+  <div class="mute">${new Date(h.d).toLocaleString('bn-BD')} · সঠিক ${h.c} · ভুল ${h.w} · বাদ ${h.s} · ${fmt(h.secs)}</div>
+  <div class="mute">${Object.entries(h.cm||{}).map(([k,[a,b]])=>`${esc(k)} ${a}/${b}`).join(' · ')}</div></div>`).join('')}</div>`;
+}
+window.addEventListener('beforeunload',e=>{if(S&&S.live){e.preventDefault();e.returnValue=''}});
+const SEED=[];
+(function(){try{if(localStorage.getItem('qa_mcq_seed1'))return;const seen=new Set(db.questions.map(q=>norm(q.cat+'|'+q.q)));let n=0;SEED.forEach(([c,q,o,a])=>{const k=norm(c+'|'+q);if(seen.has(k))return;seen.add(k);db.questions.push({id:uid(),cat:c,q,opts:o,ans:a,exp:''});n++});localStorage.setItem('qa_mcq_seed1','1');if(n)save()}catch(e){}})();
+
+// Built-in question seed removed: all questions must come from the published Google Sheet.
+
+let gb={cat:'',key:false,exp:true};
+function openGuide(){gb.cat=libCat||'';let o=document.getElementById('gb');if(!o){o=document.createElement('div');o.id='gb';document.body.appendChild(o)}o.style.display='block';drawGuide()}
+function closeGuide(){const o=document.getElementById('gb');if(o)o.style.display='none'}
+function printGuide(){try{window.print()}catch(e){toast('এখানে print বন্ধ। পেজটি সরাসরি browser-এ খুলুন।')}}
+function drawGuide(){
+  const o=document.getElementById('gb'),c=cats(),names=Object.keys(c).sort((a,b)=>a.localeCompare(b,'bn'));
+  if(gb.cat&&!c[gb.cat])gb.cat='';const use=gb.cat?[gb.cat]:names;let total=0;
+  const lists=use.map(n=>[n,db.questions.filter(q=>q.cat===n)]);
+  const body=lists.map(([n,l])=>{total+=l.length;return`<section class="gbs"><h2>${esc(n)} <small>${l.length}টি প্রশ্ন</small></h2><div class="gql">${l.map((q,i)=>`<div class="gq"><div class="gqt">${i+1}. ${mx(q.q,q)}</div>${q.opts.map((x,j)=>{const k=!gb.key&&j===q.ans;return`<div class="gqo ${k?'k':''}">${L[j]}. ${mx(x,q)}${k?' ✓':''}</div>`}).join('')}${(!gb.key&&gb.exp&&q.exp)?`<div class="gqe">${mx(q.exp,q)}</div>`:''}</div>`).join('')}</div></section>`}).join('');
+  const key=gb.key?`<section class="gbs"><h2>Answer Key · উত্তরমালা</h2>${lists.map(([n,l])=>`<h3>${esc(n)}</h3><div class="gk">${l.map((q,i)=>`<span><b>${i+1}</b> ${L[q.ans]}</span>`).join('')}</div>`).join('')}</section>`:'';
+  const cov=`<div class="gcov"><h1>MCQ Guide Book</h1><p>প্রশ্ন ও উত্তর সংকলন</p><p>${gb.cat?esc(gb.cat):'সব বিষয়'} · ${total}টি প্রশ্ন</p><p>${new Date().toLocaleDateString('bn-BD')}</p><span class="gm">${gb.key?'Practice Sheet + Answer Key':'Study Guide (answers marked)'}</span><p style="margin-top:30px">by QA Nafi</p></div>`;
+  o.innerHTML=`<div class="gbbar"><button class="btn" onclick="printGuide()">Save as PDF · PDF সংরক্ষণ</button><button class="btn sec" onclick="closeGuide()">Close · বন্ধ</button><select onchange="gb.cat=this.value;drawGuide()"><option value="">সব category</option>${names.map(n=>`<option value="${esc(n)}" ${n===gb.cat?'selected':''}>${esc(n)} (${c[n]})</option>`).join('')}</select><label><input type="checkbox" ${gb.key?'checked':''} onchange="gb.key=this.checked;drawGuide()">Answer key শেষে (অনুশীলন-শিট)</label>${gb.key?'':`<label><input type="checkbox" ${gb.exp?'checked':''} onchange="gb.exp=this.checked;drawGuide()">ব্যাখ্যা সহ</label>`}</div><div class="gbpage">${cov}${body}${key}</div>`;
+  o.scrollTop=0}
+
+
+document.addEventListener('keydown',e=>{
+  if(!S||!S.live||tab!=='exam'||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(document.querySelector('.mdl'))return;
+  const t=e.target&&e.target.tagName;if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT')return;
+  const q=S.qs[S.i];if(!q)return;const k=e.key;
+  if(k==='ArrowRight'){e.preventDefault();nav(1);return}
+  if(k==='ArrowLeft'){e.preventDefault();nav(-1);return}
+  let i=-1;if(/^[a-fA-F]$/.test(k))i=k.toUpperCase().charCodeAt(0)-65;else if(/^[1-6]$/.test(k))i=+k-1;
+  if(i>=0&&i<q.opts.length){if(!S.exam&&S.pick[S.i]>=0)return;e.preventDefault();pick(i)}
+});
+dedupe();fz(0);render();
+if(db.sync.url)syncNow(true);else if(db.sync.queue.length)flush();
+window.addEventListener('hashchange',()=>{if(!S)render()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&db.sync.url&&Date.now()-db.sync.last>300000)syncNow(true)});
+/* Keep an already-open page refreshed too; fetch the published Sheet at most every 5 minutes. */
+setInterval(()=>{if(!document.hidden&&db.sync.url&&Date.now()-db.sync.last>300000)syncNow(true)},60000);
+
+/* ---------- শুধু Admin সম্পাদনা করতে পারবে: সব বদলানোর function-এ lock ---------- */
+['editForm','editQ','saveEdit','delQ','delCat','wipe','restore','autoFixAll','addOne','doImport','saveSync','unlinkSync','saveScript','testScript','pushAll','pushNow','admClear','admReset','backup','vUp'].forEach(n=>{const f=window[n];if(typeof f!=='function')return;window[n]=function(){if(!isAdm){try{toast('শুধু Admin এটা করতে পারবেন')}catch(e){}return}return f.apply(this,arguments)}});
+
+/* ---------- Android/PC-তে অ্যাপ হিসেবে ইনস্টল (PWA) ---------- */
+let _ip=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();_ip=e;const b=document.getElementById('inst');if(b)b.hidden=false});
+window.addEventListener('appinstalled',()=>{_ip=null;const b=document.getElementById('inst');if(b)b.hidden=true});
+async function pwaCheck(){const o=[],ok=(b,t)=>o.push((b?'✅ ':'❌ ')+t);
+ ok(isSecureContext,'নিরাপদ (https) সংযোগ');
+ ok(!/FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/i.test(navigator.userAgent)&&!/SamsungBrowser/i.test(navigator.userAgent),'Chrome browser (WhatsApp/Facebook বা Samsung Internet নয়)');
+ ok(!!document.querySelector('link[rel=manifest]'),'index.html-এ manifest লিংক আছে');
+ let m=null;try{const r=await fetch('manifest.webmanifest',{cache:'no-store'});ok(r.ok,'manifest.webmanifest ফাইল (HTTP '+r.status+')');m=await r.json()}catch(e){ok(false,'manifest.webmanifest পড়া যায়নি')}
+ if(m)for(const i of m.icons||[]){try{const r=await fetch(i.src,{cache:'no-store'});ok(r.ok,i.src+' (HTTP '+r.status+')')}catch(e){ok(false,i.src+' পাওয়া যায়নি')}}
+ try{const r=await fetch('sw.js',{cache:'no-store'});ok(r.ok,'sw.js ফাইল (HTTP '+r.status+')')}catch(e){ok(false,'sw.js পাওয়া যায়নি')}
+ try{ok(!!(await navigator.serviceWorker.getRegistration()),'service worker চালু')}catch(e){ok(false,'service worker চলছে না')}
+ ok(matchMedia('(display-mode: standalone)').matches||!!_ip,'Chrome ইনস্টলের অনুমতি দিয়েছে (বা অ্যাপ ইতিমধ্যে ইনস্টল)');
+ const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:16px';
+ d.innerHTML='<div style="background:#fff;border-radius:16px;padding:18px;max-width:440px;width:100%;font-size:14.5px;line-height:1.8"><b>অ্যাপ ইনস্টল পরীক্ষা</b><br>'+o.join('<br>')+'<br><button class="btn" style="margin-top:10px" onclick="this.parentNode.parentNode.remove()">ঠিক আছে</button></div>';document.body.appendChild(d)}
+function instApp(){if(!_ip){pwaCheck();return}_ip.prompt();_ip=null}
+if(location.hash==='#check')window.addEventListener('load',()=>setTimeout(pwaCheck,2000));
+if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script>
+<script src="addons.js"></script>
+</body>
+</html>
