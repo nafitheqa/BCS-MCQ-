@@ -13,10 +13,22 @@ export interface LeaderboardEntry {
 }
 
 export type FeedbackCategory = 'suggestion' | 'correction' | 'bug' | 'contact';
-export type FeedbackStatus = 'new' | 'reviewed' | 'resolved';
+export type FeedbackStatus = 'new' | 'reviewed' | 'resolved' | 'closed';
+
+export interface TicketReply {
+  id: string;
+  feedbackId: string;
+  senderUid: string;
+  senderRole: 'user' | 'admin';
+  senderName: string;
+  senderUsername?: string;
+  message: string;
+  createdAtMs?: number;
+}
 
 export interface FeedbackMessage {
   id: string;
+  ticketId: string;
   senderUid: string;
   senderName: string;
   senderUsername?: string;
@@ -24,8 +36,13 @@ export interface FeedbackMessage {
   category: FeedbackCategory;
   subject: string;
   message: string;
+  refTicketId?: string;
+  refTicketDocId?: string;
   status: FeedbackStatus;
   adminReply?: string;
+  replyCount: number;
+  lastReplyBy?: 'user' | 'admin';
+  closedAtMs?: number;
   createdAtMs?: number;
   updatedAtMs?: number;
 }

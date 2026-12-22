@@ -13,6 +13,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidTicketCode(code) {
+      return code is string && code.size() >= 5 && code.size() <= 24 && code.matches('^[A-Z0-9\\-]+$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -129,7 +133,13 @@ service cloud.firestore {
 
     function isValidFeedbackMessage(data) {
       return data.keys().hasAll(['senderUid', 'senderName', 'senderEmail', 'category', 'subject', 'message', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['senderUid', 'senderName', 'senderUsername', 'senderEmail', 'category', 'subject', 'message', 'status', 'adminReply', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ticketId', 'senderUid', 'senderName', 'senderUsername', 'senderEmail',
+          'category', 'subject', 'message', 'refTicketId', 'refTicketDocId',
+          'status', 'adminReply', 'replyCount', 'lastReplyBy', 'closedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && (!('ticketId' in data) || isValidTicketCode(data.ticketId))
         && data.senderUid is string && isValidId(data.senderUid)
         && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
         && (!('senderUsername' in data) || isValidUsername(data.senderUsername))
@@ -137,10 +147,27 @@ service cloud.firestore {
         && data.category is string && (data.category in ['suggestion', 'correction', 'bug', 'contact'])
         && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 120
         && data.message is string && data.message.size() >= 5 && data.message.size() <= 2000
-        && data.status is string && (data.status in ['new', 'reviewed', 'resolved'])
+        && (!('refTicketId' in data) || isValidTicketCode(data.refTicketId))
+        && (!('refTicketDocId' in data) || isValidId(data.refTicketDocId))
+        && data.status is string && (data.status in ['new', 'reviewed', 'resolved', 'closed'])
         && (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 2000))
+        && (!('replyCount' in data) || (data.replyCount is number && data.replyCount >= 0 && data.replyCount <= 10000))
+        && (!('lastReplyBy' in data) || (data.lastReplyBy is string && (data.lastReplyBy in ['user', 'admin'])))
+        && (!('closedAt' in data) || data.closedAt is timestamp)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidTicketReply(data, feedbackId) {
+      return data.keys().hasAll(['feedbackId', 'senderUid', 'senderRole', 'senderName', 'message', 'createdAt'])
+        && data.keys().hasOnly(['feedbackId', 'senderUid', 'senderRole', 'senderName', 'senderUsername', 'message', 'createdAt'])
+        && data.feedbackId is string && data.feedbackId == feedbackId && isValidId(data.feedbackId)
+        && data.senderUid is string && isValidId(data.senderUid)
+        && data.senderRole is string && (data.senderRole in ['user', 'admin'])
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && (!('senderUsername' in data) || isValidUsername(data.senderUsername))
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 2000
+        && data.createdAt is timestamp;
     }
 
     // ---------- /users/{userId} (Strict PII Isolation) ----------
@@ -236,7 +263,7 @@ service cloud.firestore {
         && existing().uid == request.auth.uid;
     }
 
-    // ---------- /feedback/{feedbackId} (Sender + Verified Owner Admin Only) ----------
+    // ---------- /feedback/{feedbackId} (Support Tickets: Sender + Verified Owner Admin Only) ----------
     match /feedback/{feedbackId} {
       allow get: if isValidId(feedbackId)
         && (isAdmin() || (isSignedIn() && existing().senderUid == request.auth.uid));
@@ -247,20 +274,105 @@ service cloud.firestore {
         && incoming().senderUid == request.auth.uid
         && incoming().senderEmail == request.auth.token.email
         && isValidFeedbackMessage(incoming())
+        && ('ticketId' in incoming())
         && incoming().status == 'new'
+        && incoming().replyCount == 0
         && !('adminReply' in incoming())
+        && !('lastReplyBy' in incoming())
+        && !('closedAt' in incoming())
+        && (
+          (!('refTicketId' in incoming()) && !('refTicketDocId' in incoming()))
+          || (
+            'refTicketId' in incoming()
+            && 'refTicketDocId' in incoming()
+            && isValidTicketCode(incoming().refTicketId)
+            && isValidId(incoming().refTicketDocId)
+            && get(/databases/$(database)/documents/feedback/$(incoming().refTicketDocId)).data.senderUid == request.auth.uid
+            && get(/databases/$(database)/documents/feedback/$(incoming().refTicketDocId)).data.status == 'closed'
+          )
+        )
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
+
       allow update: if isValidId(feedbackId)
-        && isAdmin()
+        && existing().status != 'closed'
         && isValidFeedbackMessage(incoming())
         && incoming().senderUid == existing().senderUid
         && incoming().senderEmail == existing().senderEmail
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'updatedAt']);
+        && ((!('ticketId' in existing()) && !('ticketId' in incoming())) || (('ticketId' in existing()) && incoming().ticketId == existing().ticketId))
+        && ((!('refTicketId' in existing()) && !('refTicketId' in incoming())) || (('refTicketId' in existing()) && incoming().refTicketId == existing().refTicketId))
+        && ((!('refTicketDocId' in existing()) && !('refTicketDocId' in incoming())) || (('refTicketDocId' in existing()) && incoming().refTicketDocId == existing().refTicketDocId))
+        && ((!('adminReply' in existing()) && !('adminReply' in incoming())) || (('adminReply' in existing()) && incoming().adminReply == existing().adminReply))
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'replyCount', 'lastReplyBy', 'closedAt', 'updatedAt'])
+            && (
+              (incoming().status == 'closed' && existing().status == 'resolved' && incoming().closedAt == request.time)
+              || (incoming().status != 'closed' && !('closedAt' in incoming()))
+            )
+            && (
+              !('lastReplyBy' in incoming().diff(existing()).affectedKeys())
+              || incoming().lastReplyBy == 'admin'
+            )
+            && (
+              !('replyCount' in incoming().diff(existing()).affectedKeys())
+              || (!('replyCount' in existing()) && incoming().replyCount == 1)
+              || (('replyCount' in existing()) && incoming().replyCount == existing().replyCount + 1)
+            )
+          )
+          || (
+            isSignedIn()
+            && existing().senderUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['replyCount', 'lastReplyBy', 'updatedAt'])
+            && incoming().status == existing().status
+            && !('closedAt' in incoming())
+            && incoming().lastReplyBy == 'user'
+            && ((!('replyCount' in existing()) && incoming().replyCount == 1)
+                || (('replyCount' in existing()) && incoming().replyCount == existing().replyCount + 1))
+          )
+        );
+
       allow delete: if isValidId(feedbackId)
-        && (isAdmin() || (isSignedIn() && existing().senderUid == request.auth.uid));
+        && (isAdmin()
+            || (isSignedIn()
+                && existing().senderUid == request.auth.uid
+                && existing().status != 'closed'));
+
+      // ---------- /feedback/{feedbackId}/replies/{replyId} (Immutable Multi-Reply Thread) ----------
+      match /replies/{replyId} {
+        allow get: if isValidId(feedbackId)
+          && isValidId(replyId)
+          && (isAdmin()
+              || (isSignedIn()
+                  && get(/databases/$(database)/documents/feedback/$(feedbackId)).data.senderUid == request.auth.uid));
+        allow list: if isValidId(feedbackId)
+          && (isAdmin()
+              || (isSignedIn()
+                  && get(/databases/$(database)/documents/feedback/$(feedbackId)).data.senderUid == request.auth.uid));
+        allow create: if isValidId(feedbackId)
+          && isValidId(replyId)
+          && isSignedIn()
+          && isValidTicketReply(incoming(), feedbackId)
+          && incoming().senderUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/feedback/$(feedbackId))
+          && get(/databases/$(database)/documents/feedback/$(feedbackId)).data.status != 'closed'
+          && (
+            (isAdmin() && incoming().senderRole == 'admin')
+            || (incoming().senderRole == 'user'
+                && get(/databases/$(database)/documents/feedback/$(feedbackId)).data.senderUid == request.auth.uid)
+          );
+        allow update: if false;
+        allow delete: if isValidId(feedbackId)
+          && isValidId(replyId)
+          && (isAdmin()
+              || (isSignedIn()
+                  && get(/databases/$(database)/documents/feedback/$(feedbackId)).data.senderUid == request.auth.uid
+                  && get(/databases/$(database)/documents/feedback/$(feedbackId)).data.status != 'closed'));
+      }
     }
   }
 }

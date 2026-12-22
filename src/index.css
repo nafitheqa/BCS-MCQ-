@@ -1,9 +1,12 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", "Noto Sans Bengali", "Nirmala UI", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-bengali: "Noto Sans Bengali", "Inter", "Nirmala UI", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Kohinoor Bangla", "Noto Sans Bengali", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-bengali: "Kohinoor Bangla", "Noto Sans Bengali", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-cert-display: "Cinzel", "Cormorant Garamond", Georgia, serif;
+  --font-cert-serif: "Cormorant Garamond", Georgia, serif;
+  --font-cert-script: "Great Vibes", cursive;
 
   --color-canvas: #f6f7f6;
   --color-surface: #ffffff;
@@ -56,7 +59,9 @@
     color: var(--color-ink);
     font-synthesis: none;
     font-feature-settings: normal;
-    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    line-height: 1.68;
   }
 
   button,
@@ -104,8 +109,11 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
-    border-radius: 0.75rem;
+    gap: 0.45rem;
+    padding: 0.45rem 0.9rem;
+    font-size: 0.8125rem;
+    line-height: 1.25;
+    border-radius: 0.7rem;
     background-image: linear-gradient(180deg, #056b4e 0%, #04543d 100%);
     color: #ffffff;
     font-weight: 600;
@@ -136,8 +144,11 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.45rem;
-    border-radius: 0.75rem;
+    gap: 0.4rem;
+    padding: 0.45rem 0.85rem;
+    font-size: 0.8125rem;
+    line-height: 1.25;
+    border-radius: 0.7rem;
     background-color: #ffffff;
     color: var(--color-ink);
     font-weight: 600;
@@ -200,8 +211,11 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.45rem;
-    border-radius: 0.75rem;
+    gap: 0.4rem;
+    padding: 0.45rem 0.85rem;
+    font-size: 0.8125rem;
+    line-height: 1.25;
+    border-radius: 0.7rem;
     background-color: var(--color-bad-bg);
     color: var(--color-bad);
     font-weight: 600;
@@ -226,8 +240,11 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.45rem;
-    border-radius: 0.75rem;
+    gap: 0.4rem;
+    padding: 0.45rem 0.9rem;
+    font-size: 0.8125rem;
+    line-height: 1.25;
+    border-radius: 0.7rem;
     background-image: linear-gradient(180deg, #deb054 0%, #c18c2e 100%);
     color: #11221c;
     font-weight: 700;
@@ -264,6 +281,18 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.font-cert-display {
+  font-family: var(--font-cert-display);
+}
+
+.font-cert-serif {
+  font-family: var(--font-cert-serif);
+}
+
+.font-cert-script {
+  font-family: var(--font-cert-script);
 }
 
 /* Stacked vertical mathematical fraction */
@@ -374,6 +403,17 @@
     padding: 0 !important;
     max-width: none !important;
     border-radius: 0 !important;
+  }
+
+  .cert-print-root {
+    position: static !important;
+    inset: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    display: flex !important;
+    justify-content: center !important;
+    align-items: center !important;
   }
 
   .guide-cover {

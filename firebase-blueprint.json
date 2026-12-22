@@ -247,9 +247,15 @@
     },
     "FeedbackMessage": {
       "title": "FeedbackMessage",
-      "description": "User-submitted feedback, question correction, bug report, or contact message addressed to the owner admin.",
+      "description": "User-submitted support/feedback ticket addressed to the owner admin.",
       "type": "object",
       "properties": {
+        "ticketId": {
+          "type": "string",
+          "description": "Unique human-readable Ticket ID (e.g. PRG-7K29M4).",
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-]{5,24}$"
+        },
         "senderUid": {
           "type": "string",
           "description": "Firebase Auth UID of the sender.",
@@ -276,7 +282,7 @@
         "category": {
           "type": "string",
           "enum": ["suggestion", "correction", "bug", "contact"],
-          "description": "Feedback category."
+          "description": "Ticket category."
         },
         "subject": {
           "type": "string",
@@ -285,23 +291,49 @@
         },
         "message": {
           "type": "string",
-          "description": "Detailed feedback or contact message.",
+          "description": "Detailed ticket description.",
           "maxLength": 2000
+        },
+        "refTicketId": {
+          "type": "string",
+          "description": "Optional referenced closed Ticket ID for follow-up tickets.",
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-]{5,24}$"
+        },
+        "refTicketDocId": {
+          "type": "string",
+          "description": "Optional referenced closed FeedbackMessage document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "status": {
           "type": "string",
-          "enum": ["new", "reviewed", "resolved"],
-          "description": "Triage status managed exclusively by owner admin."
+          "enum": ["new", "reviewed", "resolved", "closed"],
+          "description": "Ticket lifecycle status managed by owner admin."
         },
         "adminReply": {
           "type": "string",
-          "description": "Optional response written by owner admin.",
+          "description": "Legacy single reply preserved for backward compatibility.",
           "maxLength": 2000
+        },
+        "replyCount": {
+          "type": "number",
+          "description": "Total number of replies in the replies subcollection."
+        },
+        "lastReplyBy": {
+          "type": "string",
+          "enum": ["user", "admin"],
+          "description": "Role of the latest replier."
+        },
+        "closedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the ticket was permanently closed."
         },
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp when message was submitted."
+          "description": "Server timestamp when ticket was created."
         },
         "updatedAt": {
           "type": "string",
@@ -310,6 +342,52 @@
         }
       },
       "required": ["senderUid", "senderName", "senderEmail", "category", "subject", "message", "status", "createdAt", "updatedAt"]
+    },
+    "TicketReply": {
+      "title": "TicketReply",
+      "description": "Immutable conversation reply inside a feedback/support ticket.",
+      "type": "object",
+      "properties": {
+        "feedbackId": {
+          "type": "string",
+          "description": "Parent feedback ticket document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the reply author.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderRole": {
+          "type": "string",
+          "enum": ["user", "admin"],
+          "description": "Author role ('admin' strictly restricted to verified owner admin)."
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Display name of the reply author.",
+          "maxLength": 80
+        },
+        "senderUsername": {
+          "type": "string",
+          "description": "Optional @username handle of the reply author.",
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_]{3,24}$"
+        },
+        "message": {
+          "type": "string",
+          "description": "Immutable reply text.",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when reply was created."
+        }
+      },
+      "required": ["feedbackId", "senderUid", "senderRole", "senderName", "message", "createdAt"]
     }
   },
   "firestore": {
@@ -331,7 +409,11 @@
     },
     "/feedback/{feedbackId}": {
       "schema": { "$ref": "#/entities/FeedbackMessage" },
-      "description": "User feedback and contact messages readable only by the sender and verified owner admin."
+      "description": "User support tickets readable only by the sender and verified owner admin."
+    },
+    "/feedback/{feedbackId}/replies/{replyId}": {
+      "schema": { "$ref": "#/entities/TicketReply" },
+      "description": "Immutable reply thread belonging to a support ticket; blocked once parent ticket is closed."
     },
     "/appConfig/{configId}": {
       "schema": { "$ref": "#/entities/AdminAppConfig" },

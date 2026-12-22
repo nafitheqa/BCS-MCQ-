@@ -31,3 +31,4 @@
 16. **Invalid/reserved username poisoning**: User A attempts to claim `/usernames/admin` or `/usernames/Bad@Name`. Expected: `PERMISSION_DENIED`.
 17. **Cross-user feedback read**: User B attempts `get` or `list` `/feedback` belonging to User A. Expected: `PERMISSION_DENIED`.
 18. **Feedback reply/status spoof**: User A creates or updates `/feedback/f1` setting `status: 'resolved'` or injecting `adminReply`. Expected: `PERMISSION_DENIED`.
+19. **Immutable feedback messages & replies**: User A attempts `update` on sent `/feedback/f1`, or Admin attempts to edit an existing `adminReply` on `/feedback/f1`. Expected: `PERMISSION_DENIED`.

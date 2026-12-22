@@ -256,88 +256,82 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   return (
     <div className="animate-soft-enter space-y-6">
       {/* Primary Hero Launch Panel */}
-      <section className="hero-surface rounded-2xl p-6 sm:p-8 text-white">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="max-w-xl">
-            <p className="text-xs font-medium text-white/80">
-              BCS প্রিলিমিনারি প্রস্তুতি · প্রশ্ন, উত্তর ও সমাধান
-            </p>
+      <section className="surface-card relative overflow-hidden rounded-3xl bg-surface">
+        {/* Subtle top emerald-to-gold architectural accent bar */}
+        <div
+          aria-hidden="true"
+          className="h-1 w-full bg-gradient-to-r from-emerald-deep via-emerald-brand to-brass"
+        />
+
+        <div className="p-6 sm:p-8">
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11.5px] font-semibold tracking-wide text-emerald-brand">
+                প্রজ্ঞাচর্চা · বিসিএস ও প্রিলিমিনারি প্রস্তুতি
+              </p>
+              <p className="text-xs font-medium text-ink-soft tabular-nums">
+                {questions.length} প্রশ্ন · {catNames.length} বিষয় · {sessionCount} সেশন
+              </p>
+            </div>
             <h2
-              className="mt-2 text-2xl sm:text-3xl font-bold leading-snug text-white"
+              className="text-2xl sm:text-[28px] font-bold leading-snug text-ink"
               style={{ textWrap: 'balance' }}
             >
               আজকের অনুশীলন শুরু করুন
             </h2>
-            <p className="mt-2.5 text-sm leading-relaxed text-white/85">
-              সর্বশেষ প্রশ্নব্যাংক থেকে বিষয়ভিত্তিক অনুশীলন করুন অথবা সময় ও নেগেটিভ মার্কিংসহ পূর্ণাঙ্গ মডেল টেস্ট দিন।
+            <p className="max-w-2xl text-[13.5px] leading-relaxed text-ink-muted">
+              বিষয়ভিত্তিক প্রশ্নব্যাংক থেকে অনুশীলন করুন অথবা সময় ও নেগেটিভ মার্কিংসহ পূর্ণাঙ্গ মডেল টেস্ট দিন।
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-5 border-t border-white/15 pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-7 shrink-0">
-            <div>
-              <div className="text-2xl font-bold text-[#f0d07a] tabular-nums">
-                {questions.length}
+          {/* Quick Start Action Tiles */}
+          <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <button
+              type="button"
+              onClick={() => onQuickStart('practice')}
+              className="group hero-surface flex items-center justify-between gap-3 rounded-2xl p-4 sm:p-5 text-left text-white transition-all duration-150 hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0 active:scale-[0.99] cursor-pointer"
+            >
+              <div className="min-w-0 flex items-start gap-3.5">
+                <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/12 border border-white/15 text-[#f0d07a]">
+                  <BookOpenCheck className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[15.5px] font-bold text-white leading-snug">
+                    অনুশীলন শুরু করুন
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-white/80">
+                    প্রতিটি উত্তরের পরেই সঠিক উত্তর ও সমাধান
+                  </p>
+                </div>
               </div>
-              <div className="text-xs text-white/75">মোট প্রশ্ন</div>
-            </div>
-            <div>
-              <div className="text-2xl font-bold text-[#f0d07a] tabular-nums">
-                {catNames.length}
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#f0d07a] transition-transform duration-150 group-hover:translate-x-0.5">
+                <ArrowRight className="h-4 w-4" />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onQuickStart('exam')}
+              className="group flex items-center justify-between gap-3 rounded-2xl border border-brass-line bg-gradient-to-br from-brass-tint/75 via-surface to-surface p-4 sm:p-5 text-left text-ink shadow-[0_2px_10px_-4px_rgba(176,125,34,0.18)] transition-all duration-150 hover:-translate-y-0.5 hover:border-brass/70 hover:shadow-[0_10px_22px_-8px_rgba(176,125,34,0.22)] active:translate-y-0 active:scale-[0.99] cursor-pointer"
+            >
+              <div className="min-w-0 flex items-start gap-3.5">
+                <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brass-tint border border-brass-line text-warn">
+                  <Timer className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[15.5px] font-bold text-ink leading-snug">
+                    পূর্ণাঙ্গ মডেল টেস্ট
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                    ২৫টি প্রশ্ন · ২৫ মিনিট · প্রতি ভুলে ০.৫ কাটা
+                  </p>
+                </div>
               </div>
-              <div className="text-xs text-white/75">বিষয়</div>
-            </div>
-            <div>
-              <div className="text-2xl font-bold text-[#f0d07a] tabular-nums">
-                {sessionCount}
-              </div>
-              <div className="text-xs text-white/75">সেশন</div>
-            </div>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brass-tint text-warn transition-transform duration-150 group-hover:translate-x-0.5">
+                <ArrowRight className="h-4 w-4" />
+              </span>
+            </button>
           </div>
-        </div>
-
-        {/* Quick Start Action Cards */}
-        <div className="mt-7 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          <button
-            type="button"
-            onClick={() => onQuickStart('practice')}
-            className="group flex items-center justify-between rounded-xl bg-white p-4 sm:p-5 text-left text-ink shadow-[0_8px_20px_-8px_rgba(0,0,0,0.28)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_12px_26px_-8px_rgba(0,0,0,0.34)] active:translate-y-0 active:scale-[0.99]"
-          >
-            <div className="min-w-0 pr-3 flex items-start gap-3.5">
-              <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-tint text-emerald-brand">
-                <BookOpenCheck className="h-5 w-5" />
-              </span>
-              <div className="min-w-0">
-                <div className="text-base font-bold text-emerald-deep">
-                  অনুশীলন (Practice)
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                  প্রতিটি উত্তরের পরেই সঠিক উত্তর ও বিস্তারিত সমাধান
-                </p>
-              </div>
-            </div>
-            <ArrowRight className="h-5 w-5 shrink-0 text-emerald-brand transition-transform duration-150 group-hover:translate-x-1" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onQuickStart('exam')}
-            className="group flex items-center justify-between rounded-xl border border-white/25 bg-white/10 p-4 sm:p-5 text-left text-white backdrop-blur-[2px] transition-all duration-150 hover:-translate-y-0.5 hover:bg-white/16 hover:border-white/35 active:translate-y-0 active:scale-[0.99]"
-          >
-            <div className="min-w-0 pr-3 flex items-start gap-3.5">
-              <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f0d07a]/18 text-[#f0d07a] border border-[#f0d07a]/25">
-                <Timer className="h-5 w-5" />
-              </span>
-              <div className="min-w-0">
-                <div className="text-base font-bold text-white">
-                  মডেল টেস্ট (Model Test)
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-white/80">
-                  ২৫টি প্রশ্ন · ২৫ মিনিট · প্রতি ভুলে ০.৫ নম্বর কাটা
-                </p>
-              </div>
-            </div>
-            <ArrowRight className="h-5 w-5 shrink-0 text-white/85 transition-transform duration-150 group-hover:translate-x-1" />
-          </button>
         </div>
       </section>
 

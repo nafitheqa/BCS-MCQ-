@@ -133,10 +133,10 @@ export const GuideBookModal: React.FC<GuideBookModalProps> = ({
         {/* Cover page */}
         <div className="guide-cover mb-12 border border-brass-line bg-canvas/40 px-6 py-24 text-center">
           <p className="text-xs font-semibold tracking-[0.18em] text-brass uppercase">
-            BCS Preliminary Compendium
+            Proggachorcha · BCS Preliminary Compendium
           </p>
           <h1 className="mt-4 text-4xl sm:text-5xl font-bold text-emerald-deep">
-            BCS প্রস্তুতি গাইড বই
+            প্রজ্ঞাচর্চা গাইড বই
           </h1>
           <p className="mt-3 text-lg text-ink-muted">
             প্রশ্ন, উত্তর ও ব্যাখ্যামূলক সংকলন

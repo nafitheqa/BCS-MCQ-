@@ -4,6 +4,7 @@ import {
   Award,
   Check,
   CheckCircle2,
+  Download,
   Edit3,
   Eye,
   EyeOff,
@@ -11,6 +12,7 @@ import {
   Flame,
   KeyRound,
   Loader2,
+  Lock,
   LogIn,
   LogOut,
   MailWarning,
@@ -26,6 +28,7 @@ import {
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { GoogleIcon } from './GoogleIcon';
+import { MembershipCertificateModal } from './MembershipCertificateModal';
 import {
   formatDurationCompact,
   getInitials,
@@ -125,6 +128,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [confirmPass, setConfirmPass] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [pwBusy, setPwBusy] = useState(false);
+  const [certOpen, setCertOpen] = useState(false);
+  const [showAllSubjects, setShowAllSubjects] = useState(false);
   const securitySectionRef = useRef<HTMLElement | null>(null);
 
   const hasGoogle = Boolean(user?.providerData.some((p) => p.providerId === 'google.com'));
@@ -312,7 +317,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   };
 
   return (
-    <div className="animate-soft-enter space-y-5 max-w-4xl">
+    <>
+      <div className={`animate-soft-enter space-y-5 max-w-4xl ${certOpen ? 'no-print' : ''}`}>
       {/* Hero Profile Banner */}
       <section className="hero-surface rounded-3xl p-6 sm:p-7 text-white">
         <div className="flex flex-col sm:flex-row sm:items-center gap-5">
@@ -375,116 +381,135 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="text-2xl font-bold text-white leading-tight truncate">
+              <div className="flex items-center gap-2 min-w-0">
+                <h2 className="text-xl sm:text-2xl font-bold text-white leading-tight truncate">
                   {displayName}
                 </h2>
                 {user && (
                   <button
                     type="button"
                     onClick={startEditName}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 text-[11.5px] font-semibold text-white/90 hover:bg-white/20 transition-colors cursor-pointer"
+                    title="নাম বদলান"
+                    aria-label="নাম বদলান"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-white/85 hover:bg-white/20 hover:text-white transition-colors cursor-pointer"
                   >
-                    <Edit3 className="h-3 w-3" />
-                    নাম বদলান
+                    <Edit3 className="h-3.5 w-3.5" />
                   </button>
                 )}
               </div>
             )}
 
-            {/* Public @username pill/editor for ALL logged-in users (Email stays strictly private) */}
-            {user && (
-              <div className="pt-0.5">
-                {editingUsername ? (
-                  <div className="space-y-1.5 max-w-md">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <div className="relative flex-1 min-w-[180px]">
-                        <AtSign className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#f0d07a]" />
-                        <input
-                          type="text"
-                          value={draftUsername}
-                          onChange={(e) => setDraftUsername(normalizeUsername(e.target.value))}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') void saveUsername();
-                            if (e.key === 'Escape') setEditingUsername(false);
-                          }}
-                          autoFocus
-                          maxLength={24}
-                          placeholder="rafi_bcs (a-z, 0-9, _)"
-                          className="w-full rounded-xl border border-white/25 bg-white/15 pl-8 pr-3 py-1.5 text-sm font-semibold text-white placeholder-white/55 focus:border-[#f0d07a] focus:outline-none"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        disabled={
-                          savingUsername ||
-                          checkingUsername ||
-                          Boolean(validateUsername(draftUsername)) ||
-                          (usernameStatus !== null && !usernameStatus.ok)
-                        }
-                        onClick={() => void saveUsername()}
-                        className="inline-flex h-8 items-center gap-1 rounded-xl bg-brass px-3 text-xs font-bold text-[#11221c] hover:brightness-105 disabled:opacity-55 cursor-pointer"
-                      >
-                        {savingUsername ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Check className="h-3.5 w-3.5" />
-                        )}
-                        সেভ
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingUsername(false)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white hover:bg-white/20 cursor-pointer"
-                        aria-label="বাতিল"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    {checkingUsername ? (
-                      <p className="text-[11px] text-white/80">যাচাই করা হচ্ছে…</p>
-                    ) : usernameStatus ? (
-                      <p
-                        className={`text-[11.5px] font-medium ${
-                          usernameStatus.ok ? 'text-[#f0d07a]' : 'text-amber-200'
-                        }`}
-                      >
-                        {usernameStatus.text}
-                      </p>
-                    ) : (
-                      <p className="text-[11px] text-white/70">
-                        অন্য ব্যবহারকারীরা লিডারবোর্ডে আপনার ইমেইল নয়, শুধু @{draftUsername || 'username'} দেখবে।
-                      </p>
-                    )}
+            {/* Compact @username editor (only expands helper text when editing) */}
+            {user && editingUsername && (
+              <div className="space-y-1.5 max-w-md pt-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[180px]">
+                    <AtSign className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#f0d07a]" />
+                    <input
+                      type="text"
+                      value={draftUsername}
+                      onChange={(e) => setDraftUsername(normalizeUsername(e.target.value))}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void saveUsername();
+                        if (e.key === 'Escape') setEditingUsername(false);
+                      }}
+                      autoFocus
+                      maxLength={24}
+                      placeholder="rafi_bcs (a-z, 0-9, _)"
+                      className="w-full rounded-xl border border-white/25 bg-white/15 pl-8 pr-3 py-1.5 text-sm font-semibold text-white placeholder-white/55 focus:border-[#f0d07a] focus:outline-none"
+                    />
                   </div>
+                  <button
+                    type="button"
+                    disabled={
+                      savingUsername ||
+                      checkingUsername ||
+                      Boolean(validateUsername(draftUsername)) ||
+                      (usernameStatus !== null && !usernameStatus.ok)
+                    }
+                    onClick={() => void saveUsername()}
+                    className="inline-flex h-8 items-center gap-1 rounded-xl bg-brass px-3 text-xs font-bold text-[#11221c] hover:brightness-105 disabled:opacity-55 cursor-pointer"
+                  >
+                    {savingUsername ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Check className="h-3.5 w-3.5" />
+                    )}
+                    সেভ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingUsername(false)}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white hover:bg-white/20 cursor-pointer"
+                    aria-label="বাতিল"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                {checkingUsername ? (
+                  <p className="text-[11px] text-white/80">যাচাই করা হচ্ছে…</p>
+                ) : usernameStatus ? (
+                  <p
+                    className={`text-[11.5px] font-medium ${
+                      usernameStatus.ok ? 'text-[#f0d07a]' : 'text-amber-200'
+                    }`}
+                  >
+                    {usernameStatus.text}
+                  </p>
                 ) : (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {username ? (
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-white/12 border border-white/15 px-2.5 py-0.5 text-xs font-bold text-[#f0d07a]">
-                        @{username}
-                      </span>
-                    ) : (
-                      <span className="text-[11.5px] text-white/75">
-                        লিডারবোর্ডে ইমেইল লুকানো থাকে — একটি ইউজারনেম সেট করুন:
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={startEditUsername}
-                      className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-white/90 hover:bg-white/20 transition-colors cursor-pointer"
-                    >
-                      <AtSign className="h-3 w-3" />
-                      {username ? 'ইউজারনেম বদলান' : '@username সেট করুন'}
-                    </button>
-                  </div>
+                  <p className="text-[11px] text-white/70">
+                    লিডারবোর্ডে ইমেইলের বদলে @{draftUsername || 'username'} দেখানো হবে।
+                  </p>
                 )}
               </div>
             )}
 
-            <p className="text-[13px] text-white/80">
-              {stats.levelTitle}
-              {user?.email ? ` · ${user.email} (শুধু আপনি দেখছেন)` : ' · লোকাল প্রগ্রেস (ক্লাউডে সেভ করতে লগইন করুন)'}
-            </p>
+            {/* Single compact metadata line */}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-white/80">
+              <span>{stats.levelTitle}</span>
+              {user && !editingUsername && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  {username ? (
+                    <button
+                      type="button"
+                      onClick={startEditUsername}
+                      title="ইউজারনেম পরিবর্তন করুন"
+                      className="inline-flex items-center gap-1 font-semibold text-[#f0d07a] hover:underline cursor-pointer"
+                    >
+                      <span>@{username}</span>
+                      <Edit3 className="h-3 w-3 opacity-80" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={startEditUsername}
+                      className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[11px] font-medium text-[#f0d07a] hover:bg-white/20 transition-colors cursor-pointer"
+                    >
+                      <AtSign className="h-3 w-3" />
+                      ইউজারনেম যোগ
+                    </button>
+                  )}
+                </>
+              )}
+              {user?.email ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span
+                    className="inline-flex items-center gap-1 text-white/70 truncate max-w-[230px]"
+                    title="ইমেইল শুধু আপনি দেখছেন"
+                  >
+                    <Lock className="h-3 w-3 shrink-0 opacity-75" />
+                    <span className="truncate">{user.email}</span>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>লোকাল প্রগ্রেস</span>
+                </>
+              )}
+            </div>
 
             {/* XP Progress bar */}
             <div className="space-y-1 pt-1 max-w-md">
@@ -594,6 +619,44 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </button>
         </section>
       )}
+
+      {/* Membership Certificate Banner (clean, compact) */}
+      <section className="surface-card rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 border-brass-line/80 bg-gradient-to-r from-surface via-surface to-brass-tint/45">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-deep text-[#f0d07a] shadow-sm">
+            <Award className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <h3 className="text-[15px] font-bold text-ink truncate">
+              সদস্যপদ সনদ
+            </h3>
+            <p className="text-xs text-ink-muted truncate">
+              {user
+                ? 'অফিসিয়াল সার্টিফিকেট প্রিভিউ ও ডাউনলোড'
+                : 'লগইন করে সার্টিফিকেট সংগ্রহ করুন'}
+            </p>
+          </div>
+        </div>
+        {user ? (
+          <button
+            type="button"
+            onClick={() => setCertOpen(true)}
+            className="btn-brass h-9 px-4 text-xs shrink-0 self-start sm:self-center"
+          >
+            <Download className="h-3.5 w-3.5" />
+            ডাউনলোড
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenLogin}
+            className="btn-secondary h-9 px-4 text-xs shrink-0 self-start sm:self-center"
+          >
+            <LogIn className="h-3.5 w-3.5" />
+            লগইন করুন
+          </button>
+        )}
+      </section>
 
       {/* 4 Key Stat Tiles (Duolingo-inspired) */}
       <section className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
@@ -713,11 +776,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
         {/* Subject Mastery */}
         <section className="surface-card rounded-2xl p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-bold text-ink">বিষয়ভিত্তিক দক্ষতা</h3>
-            <span className="text-xs font-medium text-ink-soft tabular-nums">
-              শীর্ষ {stats.subjectMastery.length} বিষয়
-            </span>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-bold text-ink">বিষয়ভিত্তিক দক্ষতা</h3>
+              <p className="text-xs text-ink-muted">
+                অনুশীলনের সঠিকতার ভিত্তিতে বিষয়ভিত্তিক অবস্থান
+              </p>
+            </div>
+            {stats.subjectMastery.length > 4 && (
+              <button
+                type="button"
+                onClick={() => setShowAllSubjects((v) => !v)}
+                className="text-xs font-semibold text-emerald-brand hover:underline cursor-pointer shrink-0"
+              >
+                {showAllSubjects ? 'সংক্ষিপ্ত' : `সব (${stats.subjectMastery.length})`}
+              </button>
+            )}
           </div>
 
           {stats.subjectMastery.length === 0 ? (
@@ -725,29 +799,44 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               এখনও কোনো সেশন শেষ করেননি। প্রথম পরীক্ষা দিলে এখানে আপনার বিষয়ভিত্তিক দক্ষতা দেখা যাবে।
             </div>
           ) : (
-            <div className="space-y-3">
-              {stats.subjectMastery.map((item) => {
-                const barClass =
-                  item.accuracy >= 80
-                    ? 'bg-emerald-brand'
-                    : item.accuracy >= 55
-                      ? 'bg-brass'
-                      : 'bg-bad';
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {(showAllSubjects
+                ? stats.subjectMastery
+                : stats.subjectMastery.slice(0, 4)
+              ).map((item) => {
+                const isHigh = item.accuracy >= 75;
+                const isMid = item.accuracy >= 45 && item.accuracy < 75;
+                const barClass = isHigh
+                  ? 'bg-emerald-brand'
+                  : isMid
+                    ? 'bg-brass'
+                    : 'bg-ink-soft/45';
+                const pctClass = isHigh
+                  ? 'text-emerald-deep'
+                  : isMid
+                    ? 'text-warn'
+                    : 'text-ink-muted';
                 return (
-                  <div key={item.subject} className="space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-ink truncate">
+                  <div
+                    key={item.subject}
+                    className="rounded-xl border border-line/80 bg-canvas/55 px-3.5 py-2.5 space-y-2"
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-[13px] font-semibold text-ink truncate">
                         {item.subject}
                       </span>
-                      <span className="font-bold text-ink-muted tabular-nums shrink-0">
-                        {item.accuracy}% ({item.correct}/{item.total})
+                      <span className={`text-[13px] font-bold tabular-nums shrink-0 ${pctClass}`}>
+                        {item.accuracy}%
                       </span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-line/70">
                       <div
                         className={`h-full rounded-full transition-all duration-500 ${barClass}`}
                         style={{ width: `${Math.max(4, item.accuracy)}%` }}
                       />
+                    </div>
+                    <div className="text-[11px] text-ink-soft tabular-nums">
+                      {item.correct}/{item.total} সঠিক
                     </div>
                   </div>
                 );
@@ -1000,12 +1089,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <button
           type="button"
           onClick={onOpenFeedback}
-          className="btn-primary h-10 px-4 text-xs shrink-0"
+          className="btn-primary h-9 px-3.5 text-xs shrink-0"
         >
-          <MessageSquare className="h-4 w-4" />
+          <MessageSquare className="h-3.5 w-3.5" />
           মতামত পাঠান
         </button>
       </section>
-    </div>
+      </div>
+
+      {user && (
+        <MembershipCertificateModal
+          open={certOpen}
+          user={user}
+          username={username}
+          onClose={() => setCertOpen(false)}
+        />
+      )}
+    </>
   );
 };

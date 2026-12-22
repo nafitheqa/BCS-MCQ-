@@ -4,8 +4,10 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Copy,
   Download,
   FileSpreadsheet,
+  Hash,
   Inbox,
   Loader2,
   Lock,
@@ -13,10 +15,12 @@ import {
   MessageSquare,
   Plus,
   RefreshCw,
+  Search,
   Send,
   Trash2,
   Unlink,
   Upload,
+  X,
 } from 'lucide-react';
 import { GoogleIcon } from './GoogleIcon';
 import {
@@ -41,6 +45,8 @@ import {
   normalizeForDupCheck,
   type SheetMetadata,
 } from '../lib/sheetsApi';
+import { normalizeTicketCode } from '../lib/firebase';
+import { isActionableAdminTicket } from './AdminNotificationsModal';
 import type {
   ConfirmModalState,
   FeedbackCategory,
@@ -48,6 +54,7 @@ import type {
   FeedbackStatus,
   Question,
   SyncState,
+  TicketReply,
 } from '../types';
 
 const FEEDBACK_CATEGORY_LABELS: Record<FeedbackCategory, string> = {
@@ -67,6 +74,10 @@ const FEEDBACK_STATUS_LABELS: Record<
     cls: 'border-brass-line bg-brass-tint text-[#6b4d12]',
   },
   resolved: { label: 'সমাধান হয়েছে', cls: 'border-ok-line bg-ok-bg text-ok' },
+  closed: {
+    label: 'বন্ধ (Closed)',
+    cls: 'border-line-strong bg-canvas text-ink-muted',
+  },
 };
 
 interface AdminViewProps {
@@ -99,12 +110,17 @@ interface AdminViewProps {
   onClearCloudQuestions: () => void;
   feedbackItems: FeedbackMessage[];
   feedbackLoading: boolean;
+  focusTicketRequest?: { id: string; seq: number } | null;
+  ticketReplies: Record<string, TicketReply[]>;
+  loadingRepliesMap: Record<string, boolean>;
   onRefreshFeedback: () => void;
-  onUpdateFeedback: (
-    id: string,
+  onLoadReplies: (feedbackId: string) => Promise<void>;
+  onSendTicketReply: (ticket: FeedbackMessage, reply: string) => Promise<void>;
+  onUpdateTicketStatus: (
+    ticket: FeedbackMessage,
     status: FeedbackStatus,
-    reply?: string,
   ) => Promise<void>;
+  onSearchTicketById: (code: string) => Promise<FeedbackMessage[]>;
   onDeleteFeedback: (id: string) => Promise<void>;
   onConfirm: (state: ConfirmModalState) => void;
   onToast: (msg: string) => void;
@@ -140,8 +156,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onClearCloudQuestions,
   feedbackItems,
   feedbackLoading,
+  focusTicketRequest,
+  ticketReplies,
+  loadingRepliesMap,
   onRefreshFeedback,
-  onUpdateFeedback,
+  onLoadReplies,
+  onSendTicketReply,
+  onUpdateTicketStatus,
+  onSearchTicketById,
   onDeleteFeedback,
   onConfirm,
   onToast,
@@ -177,25 +199,150 @@ export const AdminView: React.FC<AdminViewProps> = ({
     setMirror(sync.mirror);
   }, [sync.url, sync.mirror]);
 
-  // Collapsible sections & feedback inbox state
+  // Collapsible sections & feedback ticket inbox state
   const [openSyncBox, setOpenSyncBox] = useState(!sync.url);
   const [openImportBox, setOpenImportBox] = useState(false);
-  const [openFeedbackBox, setOpenFeedbackBox] = useState(true);
-  const [feedbackFilter, setFeedbackFilter] = useState<'all' | FeedbackStatus>('all');
+  const [openFeedbackBox, setOpenFeedbackBox] = useState(
+    () => feedbackItems.some(isActionableAdminTicket) || Boolean(focusTicketRequest),
+  );
+  const [feedbackFilter, setFeedbackFilter] = useState<
+    'all' | 'new' | 'reviewed' | 'resolved'
+  >('all');
+  const [ticketSearch, setTicketSearch] = useState('');
+  const [searchingTicketId, setSearchingTicketId] = useState(false);
+  const [expandedTicketIds, setExpandedTicketIds] = useState<Record<string, boolean>>({});
+  const [highlightedTicketId, setHighlightedTicketId] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [busyFeedbackId, setBusyFeedbackId] = useState<string | null>(null);
+  const [copiedTicketId, setCopiedTicketId] = useState<string | null>(null);
+  const userToggledFeedbackRef = React.useRef(false);
+  const lastHandledFocusSeqRef = React.useRef<number>(0);
 
-  const newFeedbackCount = useMemo(
-    () => feedbackItems.filter((item) => item.status === 'new').length,
+  const activeFeedbackItems = useMemo(
+    () => feedbackItems.filter((item) => item.status !== 'closed'),
     [feedbackItems],
   );
-  const filteredFeedback = useMemo(
-    () =>
-      feedbackFilter === 'all'
-        ? feedbackItems
-        : feedbackItems.filter((item) => item.status === feedbackFilter),
-    [feedbackItems, feedbackFilter],
+  const closedFeedbackCount = useMemo(
+    () => feedbackItems.filter((item) => item.status === 'closed').length,
+    [feedbackItems],
   );
+  const newFeedbackCount = useMemo(
+    () => activeFeedbackItems.filter((item) => item.status === 'new').length,
+    [activeFeedbackItems],
+  );
+  const waitingReplyCount = useMemo(
+    () =>
+      activeFeedbackItems.filter(
+        (item) => item.status !== 'new' && item.lastReplyBy === 'user',
+      ).length,
+    [activeFeedbackItems],
+  );
+
+  // Auto-open Support Inbox when incoming user tickets/replies exist (unless admin collapsed it)
+  React.useEffect(() => {
+    if (
+      !userToggledFeedbackRef.current &&
+      !openFeedbackBox &&
+      (newFeedbackCount > 0 || waitingReplyCount > 0)
+    ) {
+      setOpenFeedbackBox(true);
+    }
+  }, [newFeedbackCount, waitingReplyCount, openFeedbackBox]);
+
+  // Jump directly to a specific ticket when clicked from the Notification Center
+  React.useEffect(() => {
+    if (!focusTicketRequest || focusTicketRequest.seq === lastHandledFocusSeqRef.current) {
+      return;
+    }
+    lastHandledFocusSeqRef.current = focusTicketRequest.seq;
+    const targetId = focusTicketRequest.id;
+    const targetTicket = feedbackItems.find((item) => item.id === targetId);
+    setOpenFeedbackBox(true);
+    if (targetTicket?.status === 'closed') {
+      setTicketSearch(targetTicket.ticketId);
+    } else {
+      setTicketSearch('');
+      setFeedbackFilter('all');
+    }
+    setExpandedTicketIds((prev) => ({ ...prev, [targetId]: true }));
+    setHighlightedTicketId(targetId);
+    void onLoadReplies(targetId);
+
+    const scrollTimer = window.setTimeout(() => {
+      const el = document.querySelector(`[data-ticket-doc-id="${targetId}"]`);
+      if (el instanceof HTMLElement) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 90);
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedTicketId((prev) => (prev === targetId ? null : prev));
+    }, 2800);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [focusTicketRequest, feedbackItems, onLoadReplies]);
+  const trimmedSearch = ticketSearch.trim();
+  const isSearchingTickets = Boolean(trimmedSearch);
+
+  const filteredFeedback = useMemo(() => {
+    if (isSearchingTickets) {
+      const q = trimmedSearch.toLowerCase();
+      const qCode = normalizeTicketCode(trimmedSearch).toLowerCase();
+      return feedbackItems.filter((item) => {
+        const hay = [
+          item.ticketId,
+          item.refTicketId || '',
+          item.subject,
+          item.message,
+          item.senderName,
+          item.senderUsername || '',
+          item.senderEmail,
+        ]
+          .join(' ')
+          .toLowerCase();
+        return hay.includes(q) || (qCode.length >= 4 && item.ticketId.toLowerCase().includes(qCode));
+      });
+    }
+    return feedbackFilter === 'all'
+      ? activeFeedbackItems
+      : activeFeedbackItems.filter((item) => item.status === feedbackFilter);
+  }, [activeFeedbackItems, feedbackItems, feedbackFilter, isSearchingTickets, trimmedSearch]);
+
+  const handleCopyTicket = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedTicketId(code);
+      onToast(`Ticket ID ${code} কপি হয়েছে`);
+      window.setTimeout(() => {
+        setCopiedTicketId((prev) => (prev === code ? null : prev));
+      }, 1800);
+    } catch {
+      onToast(`Ticket ID: ${code}`);
+    }
+  };
+
+  const handleToggleAdminThread = (ticketId: string) => {
+    const nextOpen = !expandedTicketIds[ticketId];
+    setExpandedTicketIds((prev) => ({ ...prev, [ticketId]: nextOpen }));
+    if (nextOpen) {
+      void onLoadReplies(ticketId);
+    }
+  };
+
+  const handleSearchTickets = async (rawQuery?: string) => {
+    const value = (rawQuery ?? ticketSearch).trim();
+    if (!value) return;
+    const normalized = normalizeTicketCode(value);
+    if (/^[A-Z0-9-]{5,24}$/.test(normalized)) {
+      setSearchingTicketId(true);
+      try {
+        await onSearchTicketById(normalized);
+      } finally {
+        setSearchingTicketId(false);
+      }
+    }
+  };
 
   const catCounts = useMemo(() => countCategories(questions), [questions]);
   const catNames = useMemo(
@@ -497,194 +644,349 @@ export const AdminView: React.FC<AdminViewProps> = ({
         )}
       </section>
 
-      {/* User Contact & Feedback Inbox */}
+      {/* User Support Ticket & Feedback Inbox (Closed tickets hidden by default; revealed on search) */}
       <section className="surface-card rounded-2xl overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+        <div className="flex items-center justify-between gap-3 px-5 py-3.5">
           <button
             type="button"
-            onClick={() => setOpenFeedbackBox((v) => !v)}
-            className="flex items-center gap-3 text-left cursor-pointer"
+            onClick={() => {
+              userToggledFeedbackRef.current = true;
+              setOpenFeedbackBox((v) => !v);
+            }}
+            className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer"
           >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-tint text-emerald-deep">
-              <Inbox className="h-5 w-5" />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-tint text-emerald-deep">
+              <Inbox className="h-4 w-4" />
             </span>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-lg font-bold text-ink leading-snug">
-                  ইউজার মতামত ও বার্তা
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <h3 className="text-[15px] font-bold text-ink leading-snug">
+                  সাপোর্ট টিকেট ও বার্তা
                 </h3>
-                {newFeedbackCount > 0 && (
-                  <span className="rounded-lg border border-warn-line bg-warn-bg px-2 py-0.5 text-[11px] font-bold text-warn tabular-nums">
-                    নতুন {newFeedbackCount}টি
-                  </span>
-                )}
+                <span className="text-xs font-medium text-ink-soft tabular-nums">
+                  {activeFeedbackItems.length}টি চলমান
+                  {newFeedbackCount > 0 && (
+                    <span className="ml-1 font-bold text-warn">
+                      · {newFeedbackCount}টি নতুন
+                    </span>
+                  )}
+                  {waitingReplyCount > 0 && (
+                    <span className="ml-1 font-bold text-[#9a6b13]">
+                      · {waitingReplyCount}টি রিপ্লাই অপেক্ষমান
+                    </span>
+                  )}
+                  {closedFeedbackCount > 0 && (
+                    <span className="ml-1 text-ink-soft">
+                      · {closedFeedbackCount}টি বন্ধ
+                    </span>
+                  )}
+                </span>
               </div>
-              <p className="text-xs text-ink-muted">
-                ব্যবহারকারীদের পাঠানো প্রশ্ন সংশোধন, পরামর্শ ও যোগাযোগের বার্তা
+              <p className="text-[11.5px] text-ink-muted truncate">
+                Ticket ID ভিত্তিক উত্তর, সমাধান ও বন্ধ হওয়া টিকেট সার্চ
               </p>
             </div>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               disabled={feedbackLoading}
               onClick={onRefreshFeedback}
-              className="btn-secondary h-9 px-3 text-xs"
+              aria-label="টিকেট রিফ্রেশ করুন"
+              title="রিফ্রেশ"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface text-ink-muted hover:text-ink hover:border-line-strong transition-colors cursor-pointer"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${feedbackLoading ? 'animate-spin' : ''}`}
               />
-              রিফ্রেশ
             </button>
             <button
               type="button"
-              onClick={() => setOpenFeedbackBox((v) => !v)}
-              aria-label={openFeedbackBox ? 'ইনবক্স ভাঁজ করুন' : 'ইনবক্স খুলুন'}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-surface text-ink-muted hover:text-ink cursor-pointer"
+              onClick={() => {
+                userToggledFeedbackRef.current = true;
+                setOpenFeedbackBox((v) => !v);
+              }}
+              className="btn-secondary h-8 px-2.5 text-xs"
             >
               {openFeedbackBox ? (
-                <ChevronUp className="h-4 w-4" />
+                <>
+                  <ChevronUp className="h-3.5 w-3.5" />
+                  হাইড
+                </>
               ) : (
-                <ChevronDown className="h-4 w-4" />
+                <>
+                  <ChevronDown className="h-3.5 w-3.5" />
+                  দেখুন
+                </>
               )}
             </button>
           </div>
         </div>
 
         {openFeedbackBox && (
-          <div className="border-t border-line px-6 py-4 space-y-4">
-            {/* Filter chips */}
-            <div className="flex flex-wrap items-center gap-2">
-              {(
-                [
-                  { id: 'all', label: `সব (${feedbackItems.length})` },
-                  { id: 'new', label: `নতুন (${newFeedbackCount})` },
-                  {
-                    id: 'reviewed',
-                    label: `দেখা হয়েছে (${feedbackItems.filter((f) => f.status === 'reviewed').length})`,
-                  },
-                  {
-                    id: 'resolved',
-                    label: `সমাধান হয়েছে (${feedbackItems.filter((f) => f.status === 'resolved').length})`,
-                  },
-                ] as const
-              ).map((chip) => (
-                <button
-                  key={chip.id}
-                  type="button"
-                  onClick={() => setFeedbackFilter(chip.id)}
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                    feedbackFilter === chip.id
-                      ? 'border-emerald-brand bg-emerald-deep text-white'
-                      : 'border-line bg-canvas text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  {chip.label}
-                </button>
-              ))}
+          <div className="border-t border-line px-5 py-4 space-y-3.5">
+            {/* Search & Status Filter */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="relative flex-1 min-w-0">
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-soft" />
+                <input
+                  type="text"
+                  value={ticketSearch}
+                  onChange={(e) => setTicketSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleSearchTickets();
+                    }
+                  }}
+                  placeholder="Ticket ID (#PRG-...), @username, বিষয় বা বন্ধ টিকেট খুঁজুন…"
+                  className="w-full rounded-xl border border-line bg-canvas/70 pl-8 pr-20 py-2 text-xs text-ink focus:border-emerald-brand focus:bg-surface focus:outline-none"
+                />
+                <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                  {ticketSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setTicketSearch('')}
+                      aria-label="সার্চ মুছুন"
+                      className="inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-soft hover:text-ink cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={searchingTicketId || !trimmedSearch}
+                    onClick={() => void handleSearchTickets()}
+                    className="rounded-lg bg-emerald-tint px-2 py-1 text-[10.5px] font-bold text-emerald-deep hover:bg-emerald-brand hover:text-white transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    {searchingTicketId ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      'খুঁজুন'
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {!isSearchingTickets && (
+                <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-line bg-canvas p-1 shrink-0">
+                  {(
+                    [
+                      { id: 'all', label: `চলমান (${activeFeedbackItems.length})` },
+                      { id: 'new', label: `নতুন (${newFeedbackCount})` },
+                      {
+                        id: 'reviewed',
+                        label: `দেখা (${activeFeedbackItems.filter((f) => f.status === 'reviewed').length})`,
+                      },
+                      {
+                        id: 'resolved',
+                        label: `সমাধান (${activeFeedbackItems.filter((f) => f.status === 'resolved').length})`,
+                      },
+                    ] as const
+                  ).map((chip) => (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => setFeedbackFilter(chip.id)}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                        feedbackFilter === chip.id
+                          ? 'bg-emerald-deep text-white shadow-xs'
+                          : 'text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
+            {isSearchingTickets ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brass-line bg-brass-tint/60 px-3 py-2 text-[11.5px] text-[#6b4d12]">
+                <span>
+                  <strong>“{trimmedSearch}”</strong> এর জন্য{' '}
+                  <strong>{filteredFeedback.length}টি</strong> ফলাফল (বন্ধ/Closed টিকেটসহ দেখানো হচ্ছে)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setTicketSearch('')}
+                  className="font-bold underline hover:text-ink cursor-pointer"
+                >
+                  সার্চ বন্ধ করুন
+                </button>
+              </div>
+            ) : closedFeedbackCount > 0 ? (
+              <p className="text-[11px] text-ink-soft">
+                বন্ধ (Closed) হওয়া <span className="font-semibold tabular-nums">{closedFeedbackCount}</span>টি টিকেট ইনবক্স পরিচ্ছন্ন রাখতে হাইড করা আছে — সার্চ বক্সে Ticket ID বা নাম লিখে পুনরায় আনতে পারবেন।
+              </p>
+            ) : null}
+
             {feedbackLoading && feedbackItems.length === 0 ? (
-              <div className="flex items-center justify-center gap-2 py-6 text-xs text-ink-muted">
+              <div className="flex items-center justify-center gap-2 py-5 text-xs text-ink-muted">
                 <Loader2 className="h-4 w-4 animate-spin text-emerald-brand" />
-                বার্তা লোড হচ্ছে…
+                টিকেট লোড হচ্ছে…
               </div>
             ) : filteredFeedback.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-line bg-canvas/50 px-4 py-6 text-center text-xs text-ink-soft">
-                <MessageSquare className="mx-auto h-5 w-5 text-ink-soft mb-1.5" />
-                এই তালিকায় এখনো কোনো বার্তা নেই।
+              <div className="rounded-xl border border-dashed border-line bg-canvas/50 px-4 py-5 text-center text-xs text-ink-soft">
+                <MessageSquare className="mx-auto h-4 w-4 text-ink-soft mb-1" />
+                {isSearchingTickets
+                  ? 'এই সার্চে কোনো টিকেট পাওয়া যায়নি। সঠিক Ticket ID হলে “খুঁজুন” চাপুন।'
+                  : 'এই তালিকায় এখন কোনো চলমান টিকেট নেই।'}
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="max-h-[480px] overflow-y-auto space-y-2.5 pr-1">
                 {filteredFeedback.map((item) => {
                   const statusMeta = FEEDBACK_STATUS_LABELS[item.status];
-                  const draftValue =
-                    replyDrafts[item.id] !== undefined
-                      ? replyDrafts[item.id]
-                      : item.adminReply || '';
+                  const isClosed = item.status === 'closed';
+                  const isExpanded = Boolean(expandedTicketIds[item.id]);
+                  const loadedReplies = ticketReplies[item.id] || [];
+                  const isLoadingReplies = Boolean(loadingRepliesMap[item.id]);
+                  const totalRepliesCount = Math.max(
+                    item.replyCount || 0,
+                    loadedReplies.length + (item.adminReply ? 1 : 0),
+                  );
+                  const isWaitingReply =
+                    !isClosed && item.status !== 'new' && item.lastReplyBy === 'user';
+                  const isHighlighted = highlightedTicketId === item.id;
+                  const draftValue = replyDrafts[item.id] ?? '';
                   const isBusy = busyFeedbackId === item.id;
 
                   return (
                     <div
                       key={item.id}
-                      className="rounded-2xl border border-line bg-canvas/55 p-4 space-y-3"
+                      data-ticket-doc-id={item.id}
+                      className={`rounded-xl border p-3.5 space-y-2.5 transition-all ${
+                        isHighlighted
+                          ? 'border-emerald-brand ring-2 ring-emerald-brand/30 bg-emerald-tint/35'
+                          : isClosed
+                            ? 'border-line-strong bg-canvas/85'
+                            : item.status === 'new' || isWaitingReply
+                              ? 'border-brass-line bg-brass-tint/25'
+                              : 'border-line bg-canvas/50'
+                      }`}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="rounded-md border border-line bg-surface px-2 py-0.5 text-[10.5px] font-bold text-ink-muted">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyTicket(item.ticketId)}
+                              title="Ticket ID কপি করুন"
+                              className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-ink hover:border-emerald-brand cursor-pointer"
+                            >
+                              <span>#{item.ticketId}</span>
+                              {copiedTicketId === item.ticketId ? (
+                                <Check className="h-2.5 w-2.5 text-ok" />
+                              ) : (
+                                <Copy className="h-2.5 w-2.5 text-ink-soft" />
+                              )}
+                            </button>
+                            <span className="font-semibold text-ink-muted">
                               {FEEDBACK_CATEGORY_LABELS[item.category]}
                             </span>
                             <span
-                              className={`rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${statusMeta.cls}`}
+                              className={`rounded-md border px-1.5 py-0.5 text-[10.5px] font-bold ${statusMeta.cls}`}
                             >
                               {statusMeta.label}
                             </span>
+                            {isWaitingReply && (
+                              <span className="rounded-md border border-warn-line bg-warn-bg px-1.5 py-0.5 text-[10px] font-bold text-warn">
+                                নতুন ইউজার রিপ্লাই
+                              </span>
+                            )}
+                            {item.refTicketId && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTicketSearch(item.refTicketId || '');
+                                  void handleSearchTickets(item.refTicketId || '');
+                                }}
+                                title="রেফারেন্স করা টিকেট দেখুন"
+                                className="inline-flex items-center gap-0.5 rounded-md border border-brass-line bg-brass-tint px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#6b4d12] hover:underline cursor-pointer"
+                              >
+                                <Hash className="h-2.5 w-2.5" />
+                                রেফ: {item.refTicketId}
+                              </button>
+                            )}
                             {item.createdAtMs && (
-                              <span className="text-[11px] text-ink-soft">
+                              <span className="text-ink-soft">
                                 · {formatRelativeTime(item.createdAtMs)}
                               </span>
                             )}
                           </div>
-                          <h4 className="text-sm font-bold text-ink leading-snug">
+                          <h4 className="text-[13.5px] font-bold text-ink leading-snug">
                             {item.subject}
                           </h4>
-                          <p className="text-[11.5px] text-ink-muted">
-                            প্রেরক: <strong className="text-ink">{item.senderName}</strong>
+                          <p className="text-[11px] text-ink-muted">
+                            <strong className="text-ink">{item.senderName}</strong>
                             {item.senderUsername ? (
                               <span className="ml-1 font-semibold text-emerald-brand">
                                 @{item.senderUsername}
                               </span>
                             ) : null}
-                            <span className="ml-1.5 text-ink-soft">
-                              ({item.senderEmail})
+                            <span className="ml-1 text-ink-soft">
+                              · {item.senderEmail}
                             </span>
                           </p>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                          {item.status !== 'reviewed' && (
+                          {item.status === 'new' && (
                             <button
                               type="button"
                               disabled={isBusy}
                               onClick={async () => {
                                 setBusyFeedbackId(item.id);
                                 try {
-                                  await onUpdateFeedback(
-                                    item.id,
-                                    'reviewed',
-                                    draftValue.trim() || undefined,
-                                  );
+                                  await onUpdateTicketStatus(item, 'reviewed');
                                 } finally {
                                   setBusyFeedbackId(null);
                                 }
                               }}
-                              className="btn-secondary h-8 px-2.5 text-[11px]"
+                              className="btn-secondary h-7 px-2 text-[11px]"
                             >
                               দেখা হয়েছে
                             </button>
                           )}
-                          {item.status !== 'resolved' && (
+                          {(item.status === 'new' || item.status === 'reviewed') && (
                             <button
                               type="button"
                               disabled={isBusy}
                               onClick={async () => {
                                 setBusyFeedbackId(item.id);
                                 try {
-                                  await onUpdateFeedback(
-                                    item.id,
-                                    'resolved',
-                                    draftValue.trim() || undefined,
-                                  );
+                                  await onUpdateTicketStatus(item, 'resolved');
                                 } finally {
                                   setBusyFeedbackId(null);
                                 }
                               }}
-                              className="btn-secondary h-8 px-2.5 text-[11px]"
+                              className="btn-secondary h-7 px-2 text-[11px]"
                             >
                               <Check className="h-3 w-3 text-emerald-brand" />
-                              সমাধান
+                              সমাধান হয়েছে
+                            </button>
+                          )}
+                          {item.status === 'resolved' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                onConfirm({
+                                  message: `Ticket #${item.ticketId} সম্পূর্ণ বন্ধ (Closed) করবেন? বন্ধ করলে কেউ আর এই টিকেটে রিপ্লাই দিতে পারবে না এবং এটি ইনবক্স থেকে হাইড হয়ে যাবে (সার্চ করে ফিরিয়ে আনা যাবে)।`,
+                                  confirmLabel: 'সম্পূর্ণ বন্ধ করুন',
+                                  onConfirm: () => {
+                                    setBusyFeedbackId(item.id);
+                                    void onUpdateTicketStatus(item, 'closed').finally(
+                                      () => setBusyFeedbackId(null),
+                                    );
+                                  },
+                                })
+                              }
+                              className="inline-flex h-7 items-center gap-1 rounded-lg border border-ink/20 bg-ink px-2.5 text-[11px] font-bold text-white hover:bg-ink/90 transition-colors cursor-pointer"
+                            >
+                              <Lock className="h-3 w-3" />
+                              সম্পূর্ণ বন্ধ করুন
                             </button>
                           )}
                           <button
@@ -692,7 +994,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             disabled={isBusy}
                             onClick={() =>
                               onConfirm({
-                                message: `"${item.subject}" বার্তাটি স্থায়ীভাবে মুছে ফেলবেন?`,
+                                message: `Ticket #${item.ticketId} ("${item.subject}") স্থায়ীভাবে মুছে ফেলবেন?`,
                                 confirmLabel: 'মুছুন',
                                 destructive: true,
                                 onConfirm: () => {
@@ -703,56 +1005,182 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                 },
                               })
                             }
-                            aria-label="বার্তা মুছুন"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-line bg-surface text-ink-soft hover:border-bad-line hover:bg-bad-bg hover:text-bad transition-colors cursor-pointer"
+                            aria-label="টিকেট মুছুন"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-surface text-ink-soft hover:border-bad-line hover:bg-bad-bg hover:text-bad transition-colors cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       </div>
 
-                      <p className="rounded-xl border border-line/70 bg-surface px-3.5 py-2.5 text-xs text-ink whitespace-pre-wrap leading-relaxed">
+                      <p className="rounded-lg border border-line/70 bg-surface px-3 py-2 text-xs text-ink whitespace-pre-wrap leading-relaxed">
                         {item.message}
                       </p>
 
-                      {/* Inline Admin Reply */}
-                      <div className="flex flex-col sm:flex-row gap-2">
-                        <input
-                          type="text"
-                          maxLength={2000}
-                          value={draftValue}
-                          onChange={(e) =>
-                            setReplyDrafts((prev) => ({
-                              ...prev,
-                              [item.id]: e.target.value,
-                            }))
-                          }
-                          placeholder="ইউজারকে উত্তর লিখুন (সেভ করলে ইউজার তার ইনবক্সে দেখতে পাবে)…"
-                          className="min-w-0 flex-1 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs text-ink focus:border-emerald-brand focus:outline-none"
-                        />
+                      {/* Conversation Toggle & Multi-Reply Thread */}
+                      <div className="flex items-center justify-between">
                         <button
                           type="button"
-                          disabled={isBusy || !draftValue.trim()}
-                          onClick={async () => {
-                            const cleanReply = draftValue.trim();
-                            if (!cleanReply) return;
-                            setBusyFeedbackId(item.id);
-                            try {
-                              await onUpdateFeedback(item.id, 'resolved', cleanReply);
-                            } finally {
-                              setBusyFeedbackId(null);
-                            }
-                          }}
-                          className="btn-primary h-9 px-3.5 text-xs shrink-0 disabled:opacity-55"
+                          onClick={() => handleToggleAdminThread(item.id)}
+                          className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-deep hover:underline cursor-pointer"
                         >
-                          {isBusy ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          {isExpanded ? (
+                            <ChevronUp className="h-3.5 w-3.5" />
                           ) : (
-                            <Send className="h-3.5 w-3.5" />
+                            <ChevronDown className="h-3.5 w-3.5" />
                           )}
-                          উত্তর পাঠান
+                          <span>
+                            {isExpanded
+                              ? 'কথোপকথন লুকান'
+                              : totalRepliesCount > 0
+                                ? `কথোপকথন দেখুন (${totalRepliesCount}টি উত্তর)`
+                                : 'রিপ্লাই ইতিহাস দেখুন'}
+                          </span>
                         </button>
+                        {item.lastReplyBy && (
+                          <span className="text-[10.5px] text-ink-soft">
+                            শেষ উত্তর: {item.lastReplyBy === 'admin' ? 'অ্যাডমিন' : 'ইউজার'}
+                          </span>
+                        )}
                       </div>
+
+                      {isExpanded && (
+                        <div className="border-t border-line/70 pt-2 space-y-1.5">
+                          {isLoadingReplies ? (
+                            <div className="flex items-center gap-2 py-2 text-[11px] text-ink-muted">
+                              <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-brand" />
+                              রিপ্লাই লোড হচ্ছে…
+                            </div>
+                          ) : (
+                            <>
+                              {item.adminReply && (
+                                <div className="rounded-lg border border-ok-line bg-emerald-tint/55 px-3 py-2 text-xs text-emerald-deep">
+                                  <div className="flex items-center gap-1 text-[10.5px] font-bold mb-0.5">
+                                    <Lock className="h-2.5 w-2.5" />
+                                    <span>অ্যাডমিনের পূর্বের উত্তর (অপরিবর্তনযোগ্য)</span>
+                                  </div>
+                                  <p className="whitespace-pre-wrap leading-relaxed">
+                                    {item.adminReply}
+                                  </p>
+                                </div>
+                              )}
+                              {loadedReplies.map((rep) => {
+                                const isAdminRep = rep.senderRole === 'admin';
+                                return (
+                                  <div
+                                    key={rep.id}
+                                    className={`rounded-lg border px-3 py-2 text-xs ${
+                                      isAdminRep
+                                        ? 'border-ok-line bg-emerald-tint/55 text-emerald-deep'
+                                        : 'border-line bg-surface text-ink'
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-2 text-[10.5px] mb-0.5">
+                                      <span className="font-bold">
+                                        {isAdminRep
+                                          ? 'আপনি (অ্যাডমিন)'
+                                          : `${rep.senderName}${rep.senderUsername ? ` @${rep.senderUsername}` : ''}`}
+                                      </span>
+                                      <span className="text-ink-soft">
+                                        {rep.createdAtMs
+                                          ? formatRelativeTime(rep.createdAtMs)
+                                          : 'এইমাত্র'}
+                                      </span>
+                                    </div>
+                                    <p className="whitespace-pre-wrap leading-relaxed">
+                                      {rep.message}
+                                    </p>
+                                  </div>
+                                );
+                              })}
+                              {!item.adminReply && loadedReplies.length === 0 && (
+                                <p className="text-[11px] text-ink-soft italic">
+                                  এখনো কোনো রিপ্লাই পাঠানো হয়নি।
+                                </p>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      )}
+
+                      {isClosed ? (
+                        <div className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-[11px] font-medium text-ink-muted">
+                          <Lock className="h-3.5 w-3.5 shrink-0 text-ink-soft" />
+                          <span>
+                            টিকেটটি সম্পূর্ণ বন্ধ (Closed) — কেউ আর এখানে রিপ্লাই পাঠাতে পারবেন না।
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                          <input
+                            type="text"
+                            maxLength={2000}
+                            value={draftValue}
+                            onChange={(e) =>
+                              setReplyDrafts((prev) => ({
+                                ...prev,
+                                [item.id]: e.target.value,
+                              }))
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && !e.shiftKey && draftValue.trim()) {
+                                e.preventDefault();
+                                void (async () => {
+                                  const cleanReply = draftValue.trim();
+                                  setBusyFeedbackId(item.id);
+                                  try {
+                                    await onSendTicketReply(item, cleanReply);
+                                    setExpandedTicketIds((prev) => ({
+                                      ...prev,
+                                      [item.id]: true,
+                                    }));
+                                    setReplyDrafts((prev) => {
+                                      const next = { ...prev };
+                                      delete next[item.id];
+                                      return next;
+                                    });
+                                  } finally {
+                                    setBusyFeedbackId(null);
+                                  }
+                                })();
+                              }
+                            }}
+                            placeholder="রিপ্লাই লিখুন (একাধিক উত্তর পাঠানো যাবে, তবে এডিট করা যাবে না)…"
+                            className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs text-ink focus:border-emerald-brand focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={isBusy || !draftValue.trim()}
+                            onClick={async () => {
+                              const cleanReply = draftValue.trim();
+                              if (!cleanReply) return;
+                              setBusyFeedbackId(item.id);
+                              try {
+                                await onSendTicketReply(item, cleanReply);
+                                setExpandedTicketIds((prev) => ({
+                                  ...prev,
+                                  [item.id]: true,
+                                }));
+                                setReplyDrafts((prev) => {
+                                  const next = { ...prev };
+                                  delete next[item.id];
+                                  return next;
+                                });
+                              } finally {
+                                setBusyFeedbackId(null);
+                              }
+                            }}
+                            className="btn-primary h-8 px-3 text-xs self-end sm:self-auto shrink-0 disabled:opacity-55"
+                          >
+                            {isBusy ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Send className="h-3.5 w-3.5" />
+                            )}
+                            উত্তর পাঠান
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

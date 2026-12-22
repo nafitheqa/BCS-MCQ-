@@ -15,6 +15,7 @@ interface AdminLockScreenProps {
   adminEmail: string;
   hasPassword: boolean;
   hasGoogle: boolean;
+  pendingTicketCount?: number;
   onUnlock: (password: string) => Promise<void>;
   onSetupPassword: (newPassword: string) => Promise<void>;
   onResetWithGoogle: (newPassword: string) => Promise<void>;
@@ -31,6 +32,7 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
   adminEmail,
   hasPassword,
   hasGoogle,
+  pendingTicketCount = 0,
   onUnlock,
   onSetupPassword,
   onResetWithGoogle,
@@ -142,6 +144,11 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
                 ? 'অতিরিক্ত নিরাপত্তার জন্য আপনার পাসওয়ার্ড দিয়ে প্রবেশ করুন।'
                 : 'একবার আলাদা Admin পাসওয়ার্ড সেট করলে প্রতিবার এই পাসওয়ার্ড দিয়ে প্যানেলে প্রবেশ করতে পারবেন।'}
           </p>
+          {pendingTicketCount > 0 && (
+            <p className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-brass/95 px-2.5 py-1 text-[11.5px] font-bold text-[#11221c] tabular-nums">
+              {pendingTicketCount}টি নতুন ইউজার টিকেট / রিপ্লাই অপেক্ষমান
+            </p>
+          )}
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="p-7 space-y-4">

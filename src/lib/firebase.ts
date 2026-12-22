@@ -26,7 +26,9 @@ import {
   getDocFromServer,
   getDocs,
   getFirestore,
+  increment,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -48,6 +50,7 @@ import type {
   HistoryEntry,
   LeaderboardEntry,
   Question,
+  TicketReply,
 } from '../types';
 
 export const OWNER_ADMIN_EMAIL = 'nafitheqa@gmail.com';
@@ -1000,10 +1003,31 @@ export async function fetchLeaderboard(max = 50): Promise<LeaderboardEntry[]> {
   }
 }
 
-// ---------- User Feedback & Contact (/feedback/{feedbackId}) ----------
+// ---------- User Support Tickets & Feedback (/feedback/{feedbackId}) ----------
+const TICKET_CODE_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+function generateTicketId(): string {
+  let code = '';
+  for (let i = 0; i < 6; i++) {
+    code += TICKET_CODE_CHARS.charAt(
+      Math.floor(Math.random() * TICKET_CODE_CHARS.length),
+    );
+  }
+  return `PRG-${code}`;
+}
+
+export function normalizeTicketCode(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .replace(/^#+/, '')
+    .replace(/\s+/g, '')
+    .toUpperCase();
+}
+
 function mapFeedbackDoc(id: string, data: Record<string, unknown>): FeedbackMessage {
   const createdTs = data.createdAt as { toMillis?: () => number } | undefined;
   const updatedTs = data.updatedAt as { toMillis?: () => number } | undefined;
+  const closedTs = data.closedAt as { toMillis?: () => number } | undefined;
   const rawCat = String(data.category || 'suggestion');
   const category: FeedbackCategory =
     rawCat === 'correction' || rawCat === 'bug' || rawCat === 'contact'
@@ -1011,11 +1035,30 @@ function mapFeedbackDoc(id: string, data: Record<string, unknown>): FeedbackMess
       : 'suggestion';
   const rawStatus = String(data.status || 'new');
   const status: FeedbackStatus =
-    rawStatus === 'reviewed' || rawStatus === 'resolved' ? rawStatus : 'new';
+    rawStatus === 'reviewed' || rawStatus === 'resolved' || rawStatus === 'closed'
+      ? rawStatus
+      : 'new';
   const rawUsername =
     typeof data.senderUsername === 'string' ? normalizeUsername(data.senderUsername) : '';
+  const ticketId =
+    typeof data.ticketId === 'string' && /^[A-Z0-9-]{5,24}$/.test(data.ticketId)
+      ? data.ticketId
+      : `TKT-${id.slice(-6).toUpperCase()}`;
+  const legacyReply = typeof data.adminReply === 'string' ? data.adminReply : undefined;
+  const replyCount =
+    typeof data.replyCount === 'number' && Number.isFinite(data.replyCount)
+      ? Math.max(0, data.replyCount)
+      : legacyReply?.trim()
+        ? 1
+        : 0;
+  const lastReplyBy =
+    data.lastReplyBy === 'user' || data.lastReplyBy === 'admin'
+      ? data.lastReplyBy
+      : undefined;
+
   return {
     id,
+    ticketId,
     senderUid: String(data.senderUid || ''),
     senderName: sanitizePublicDisplayName(String(data.senderName || ''), 'শিক্ষার্থী'),
     senderUsername: rawUsername && !validateUsername(rawUsername) ? rawUsername : undefined,
@@ -1023,8 +1066,19 @@ function mapFeedbackDoc(id: string, data: Record<string, unknown>): FeedbackMess
     category,
     subject: String(data.subject || ''),
     message: String(data.message || ''),
+    refTicketId:
+      typeof data.refTicketId === 'string' && /^[A-Z0-9-]{5,24}$/.test(data.refTicketId)
+        ? data.refTicketId
+        : undefined,
+    refTicketDocId:
+      typeof data.refTicketDocId === 'string' && data.refTicketDocId
+        ? data.refTicketDocId
+        : undefined,
     status,
-    adminReply: typeof data.adminReply === 'string' ? data.adminReply : undefined,
+    adminReply: legacyReply,
+    replyCount,
+    lastReplyBy,
+    closedAtMs: typeof closedTs?.toMillis === 'function' ? closedTs.toMillis() : undefined,
     createdAtMs: typeof createdTs?.toMillis === 'function' ? createdTs.toMillis() : undefined,
     updatedAtMs: typeof updatedTs?.toMillis === 'function' ? updatedTs.toMillis() : undefined,
   };
@@ -1037,6 +1091,7 @@ export async function submitUserFeedback(
     subject: string;
     message: string;
     senderUsername?: string;
+    refTicketId?: string;
   },
 ): Promise<FeedbackMessage> {
   if (!user.email) {
@@ -1050,7 +1105,49 @@ export async function submitUserFeedback(
   if (cleanMessage.length < 5) {
     throw new Error('বার্তা কমপক্ষে ৫ অক্ষরের হতে হবে।');
   }
+
+  let resolvedRefCode: string | undefined;
+  let resolvedRefDocId: string | undefined;
+  const rawRef = normalizeTicketCode(input.refTicketId || '');
+  if (rawRef) {
+    if (!/^[A-Z0-9-]{5,24}$/.test(rawRef)) {
+      throw new Error('সঠিক রেফারেন্স Ticket ID লিখুন (যেমন: PRG-XXXXXX)।');
+    }
+    const mineSnap = await getDocs(
+      query(
+        collection(db, 'feedback'),
+        where('senderUid', '==', user.uid),
+        limit(100),
+      ),
+    );
+    const mineList = mineSnap.docs.map((d) =>
+      mapFeedbackDoc(d.id, d.data() as Record<string, unknown>),
+    );
+    const refTicket = mineList.find(
+      (t) => t.ticketId.toUpperCase() === rawRef,
+    );
+    if (!refTicket) {
+      throw new Error(
+        `Ticket #${rawRef} আপনার একাউন্টে পাওয়া যায়নি। সঠিক Ticket ID কপি করে দিন।`,
+      );
+    }
+    if (refTicket.status !== 'closed') {
+      const statusText =
+        refTicket.status === 'resolved'
+          ? 'সমাধান হয়েছে — কিন্তু এখনো Closed হয়নি'
+          : refTicket.status === 'reviewed'
+            ? 'দেখা হয়েছে — এখনো চলমান'
+            : 'অপেক্ষমান — এখনো চলমান';
+      throw new Error(
+        `Ticket #${refTicket.ticketId} রেফারেন্স করে নতুন ইস্যু খোলা যাবে না (${statusText})। শুধুমাত্র অ্যাডমিন সম্পূর্ণ বন্ধ (Closed) করলে রেফারেন্স করা যায় — অনুগ্রহ করে ওই টিকেটেই রিপ্লাই দিন।`,
+      );
+    }
+    resolvedRefCode = refTicket.ticketId;
+    resolvedRefDocId = refTicket.id;
+  }
+
   const feedbackId = `fb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const ticketId = generateTicketId();
   const path = `feedback/${feedbackId}`;
   const safeName = sanitizePublicDisplayName(
     user.displayName || user.email.split('@')[0],
@@ -1062,6 +1159,7 @@ export async function submitUserFeedback(
       : '';
 
   const payload: Record<string, unknown> = {
+    ticketId,
     senderUid: user.uid,
     senderName: safeName,
     senderEmail: user.email.slice(0, 254),
@@ -1069,17 +1167,23 @@ export async function submitUserFeedback(
     subject: cleanSubject,
     message: cleanMessage,
     status: 'new',
+    replyCount: 0,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
   if (cleanUsername) {
     payload.senderUsername = cleanUsername;
   }
+  if (resolvedRefCode && resolvedRefDocId) {
+    payload.refTicketId = resolvedRefCode;
+    payload.refTicketDocId = resolvedRefDocId;
+  }
 
   try {
     await setDoc(doc(db, 'feedback', feedbackId), payload);
     return {
       id: feedbackId,
+      ticketId,
       senderUid: user.uid,
       senderName: safeName,
       senderUsername: cleanUsername || undefined,
@@ -1087,7 +1191,10 @@ export async function submitUserFeedback(
       category: input.category,
       subject: cleanSubject,
       message: cleanMessage,
+      refTicketId: resolvedRefCode,
+      refTicketDocId: resolvedRefDocId,
       status: 'new',
+      replyCount: 0,
       createdAtMs: Date.now(),
       updatedAtMs: Date.now(),
     };
@@ -1102,12 +1209,16 @@ export async function fetchMyFeedback(userId: string): Promise<FeedbackMessage[]
     const q = query(
       collection(db, 'feedback'),
       where('senderUid', '==', userId),
-      limit(40),
+      limit(80),
     );
     const snap = await getDocs(q);
     return snap.docs
       .map((d) => mapFeedbackDoc(d.id, d.data() as Record<string, unknown>))
-      .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+      .sort(
+        (a, b) =>
+          (b.updatedAtMs || b.createdAtMs || 0) -
+          (a.updatedAtMs || a.createdAtMs || 0),
+      );
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, colPath);
   }
@@ -1116,32 +1227,228 @@ export async function fetchMyFeedback(userId: string): Promise<FeedbackMessage[]
 export async function fetchAllFeedbackAdmin(): Promise<FeedbackMessage[]> {
   const colPath = 'feedback';
   try {
-    const q = query(collection(db, 'feedback'), limit(100));
+    const q = query(
+      collection(db, 'feedback'),
+      orderBy('updatedAt', 'desc'),
+      limit(200),
+    );
     const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => mapFeedbackDoc(d.id, d.data() as Record<string, unknown>))
-      .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+    return snap.docs.map((d) =>
+      mapFeedbackDoc(d.id, d.data() as Record<string, unknown>),
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, colPath);
   }
 }
 
-export async function updateFeedbackAdmin(
-  id: string,
+export function subscribeAdminFeedback(
+  onData: (items: FeedbackMessage[]) => void,
+  onError?: (errInfo: FirestoreErrorInfo) => void,
+): () => void {
+  const colPath = 'feedback';
+  const q = query(
+    collection(db, 'feedback'),
+    orderBy('updatedAt', 'desc'),
+    limit(200),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) =>
+        mapFeedbackDoc(d.id, d.data() as Record<string, unknown>),
+      );
+      onData(items);
+    },
+    (error) => {
+      const errInfo: FirestoreErrorInfo = {
+        error: error instanceof Error ? error.message : String(error),
+        authInfo: {
+          userId: auth.currentUser?.uid,
+          email: auth.currentUser?.email,
+          emailVerified: auth.currentUser?.emailVerified,
+          isAnonymous: auth.currentUser?.isAnonymous,
+          tenantId: auth.currentUser?.tenantId,
+          providerInfo:
+            auth.currentUser?.providerData?.map((provider) => ({
+              providerId: provider.providerId,
+              email: provider.email,
+            })) || [],
+        },
+        operationType: OperationType.LIST,
+        path: colPath,
+      };
+      console.error('Firestore Listener Error:', JSON.stringify(errInfo));
+      onError?.(errInfo);
+    },
+  );
+}
+
+export async function searchFeedbackByTicketIdAdmin(
+  rawCode: string,
+): Promise<FeedbackMessage[]> {
+  const cleanCode = normalizeTicketCode(rawCode);
+  if (!/^[A-Z0-9-]{5,24}$/.test(cleanCode)) return [];
+  const colPath = 'feedback';
+  try {
+    const q = query(
+      collection(db, 'feedback'),
+      where('ticketId', '==', cleanCode),
+      limit(10),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) =>
+      mapFeedbackDoc(d.id, d.data() as Record<string, unknown>),
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, colPath);
+  }
+}
+
+export async function fetchTicketReplies(
+  feedbackId: string,
+): Promise<TicketReply[]> {
+  const safeId = feedbackId.replace(/[^a-zA-Z0-9_-]/g, '');
+  const colPath = `feedback/${safeId}/replies`;
+  try {
+    const q = query(
+      collection(db, 'feedback', safeId, 'replies'),
+      orderBy('createdAt', 'asc'),
+      limit(100),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data() as Record<string, unknown>;
+      const createdTs = data.createdAt as { toMillis?: () => number } | undefined;
+      const rawUsername =
+        typeof data.senderUsername === 'string'
+          ? normalizeUsername(data.senderUsername)
+          : '';
+      return {
+        id: d.id,
+        feedbackId: String(data.feedbackId || safeId),
+        senderUid: String(data.senderUid || ''),
+        senderRole: data.senderRole === 'admin' ? 'admin' : 'user',
+        senderName: sanitizePublicDisplayName(
+          String(data.senderName || ''),
+          data.senderRole === 'admin' ? 'Admin' : 'শিক্ষার্থী',
+        ),
+        senderUsername:
+          rawUsername && !validateUsername(rawUsername) ? rawUsername : undefined,
+        message: String(data.message || ''),
+        createdAtMs:
+          typeof createdTs?.toMillis === 'function' ? createdTs.toMillis() : undefined,
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, colPath);
+  }
+}
+
+export async function sendTicketReply(
+  user: User,
+  ticket: FeedbackMessage,
+  rawMessage: string,
+  role: 'user' | 'admin',
+  senderUsername?: string,
+): Promise<{ reply: TicketReply; nextStatus: FeedbackStatus }> {
+  if (!user.email) {
+    throw new Error('রিপ্লাই পাঠাতে আগে লগইন করুন।');
+  }
+  if (ticket.status === 'closed') {
+    throw new Error('এই টিকেটটি সম্পূর্ণ বন্ধ (Closed) করা হয়েছে। আর কোনো রিপ্লাই পাঠানো যাবে না।');
+  }
+  if (role === 'admin' && !isOwnerAdmin(user)) {
+    throw new Error('শুধুমাত্র যাচাইকৃত Admin এই ভূমিকা থেকে উত্তর দিতে পারবেন।');
+  }
+  const cleanMsg = String(rawMessage || '').trim().slice(0, 2000);
+  if (!cleanMsg) {
+    throw new Error('রিপ্লাই বার্তা ফাঁকা রাখা যাবে না।');
+  }
+
+  const safeId = ticket.id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const replyId = `rep_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const path = `feedback/${safeId}/replies/${replyId}`;
+
+  const safeName =
+    role === 'admin'
+      ? 'প্রজ্ঞাচর্চা অ্যাডমিন'
+      : sanitizePublicDisplayName(
+          user.displayName || user.email.split('@')[0],
+          'শিক্ষার্থী',
+        ).slice(0, 80);
+  const cleanUsername =
+    senderUsername && !validateUsername(senderUsername)
+      ? normalizeUsername(senderUsername)
+      : '';
+
+  const replyPayload: Record<string, unknown> = {
+    feedbackId: safeId,
+    senderUid: user.uid,
+    senderRole: role,
+    senderName: safeName,
+    message: cleanMsg,
+    createdAt: serverTimestamp(),
+  };
+  if (cleanUsername) {
+    replyPayload.senderUsername = cleanUsername;
+  }
+
+  const nextStatus: FeedbackStatus =
+    role === 'admin' && ticket.status === 'new' ? 'reviewed' : ticket.status;
+
+  const ticketUpdate: Record<string, unknown> = {
+    replyCount: increment(1),
+    lastReplyBy: role,
+    updatedAt: serverTimestamp(),
+  };
+  if (role === 'admin' && nextStatus !== ticket.status) {
+    ticketUpdate.status = nextStatus;
+  }
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'feedback', safeId, 'replies', replyId), replyPayload);
+    batch.update(doc(db, 'feedback', safeId), ticketUpdate);
+    await batch.commit();
+
+    return {
+      reply: {
+        id: replyId,
+        feedbackId: safeId,
+        senderUid: user.uid,
+        senderRole: role,
+        senderName: safeName,
+        senderUsername: cleanUsername || undefined,
+        message: cleanMsg,
+        createdAtMs: Date.now(),
+      },
+      nextStatus,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function updateFeedbackStatusAdmin(
+  ticket: FeedbackMessage,
   status: FeedbackStatus,
-  adminReply?: string,
 ): Promise<void> {
-  const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (ticket.status === 'closed') {
+    throw new Error('বন্ধ (Closed) টিকেটের অবস্থা আর পরিবর্তন করা যাবে না।');
+  }
+  if (status === 'closed' && ticket.status !== 'resolved') {
+    throw new Error(
+      'টিকেট সম্পূর্ণ বন্ধ করার আগে অবশ্যই সমাধান হয়েছে (Resolved) হিসেবে চিহ্নিত করুন।',
+    );
+  }
+  const safeId = ticket.id.replace(/[^a-zA-Z0-9_-]/g, '');
   const path = `feedback/${safeId}`;
   const payload: Record<string, unknown> = {
     status,
     updatedAt: serverTimestamp(),
   };
-  if (typeof adminReply === 'string') {
-    const trimmed = adminReply.trim().slice(0, 2000);
-    if (trimmed) {
-      payload.adminReply = trimmed;
-    }
+  if (status === 'closed') {
+    payload.closedAt = serverTimestamp();
   }
   try {
     await updateDoc(doc(db, 'feedback', safeId), payload);

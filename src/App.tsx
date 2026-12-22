@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bell,
   BookOpen,
   ClipboardCheck,
   History,
@@ -55,6 +56,7 @@ import {
   fetchCloudSessions,
   fetchLeaderboard,
   fetchMyFeedback,
+  fetchTicketReplies,
   fetchUserPrivateData,
   formatAuthError,
   getSheetsAccessToken,
@@ -66,15 +68,18 @@ import {
   resendVerificationEmail,
   saveAdminConfig,
   saveCloudSession,
+  searchFeedbackByTicketIdAdmin,
   sendPasswordReset,
+  sendTicketReply,
   setAdminPasswordForGoogleUser,
   signInWithEmail,
   signInWithGoogle,
   signOutUser,
   signUpWithEmail,
   submitUserFeedback,
+  subscribeAdminFeedback,
   testConnection,
-  updateFeedbackAdmin,
+  updateFeedbackStatusAdmin,
   updateUserDisplayName,
   upsertLeaderboardEntry,
   upsertUserProfile,
@@ -93,9 +98,15 @@ import { LeaderboardView } from './components/LeaderboardView';
 import { ProfileView } from './components/ProfileView';
 import { AdminLockScreen } from './components/AdminLockScreen';
 import { AdminView } from './components/AdminView';
+import {
+  AdminNotificationsModal,
+  getAdminNotificationKey,
+  isActionableAdminTicket,
+} from './components/AdminNotificationsModal';
 import { GuideBookModal } from './components/GuideBookModal';
 import { FeedbackModal } from './components/FeedbackModal';
 import { ConfirmModal } from './components/ConfirmModal';
+import { BrandMark } from './components/BrandMark';
 import { LoginModal, type LoginMode } from './components/LoginModal';
 import { ResetPasswordModal } from './components/ResetPasswordModal';
 import { Toast } from './components/Toast';
@@ -112,9 +123,24 @@ import type {
   Question,
   SyncOp,
   TabId,
+  TicketReply,
 } from './types';
 
 const EDIT_SHEET_URL_KEY = 'qa_sheet_edit_url';
+const ADMIN_SEEN_NOTIFS_KEY = 'prg_admin_seen_notifs';
+
+function readInitialSeenNotifKeys(): string[] {
+  try {
+    const raw = localStorage.getItem(ADMIN_SEEN_NOTIFS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === 'string').slice(-200)
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 function readInitialEditSheetUrl(): string {
   try {
@@ -202,6 +228,18 @@ export default function App() {
   const [myFeedbackLoading, setMyFeedbackLoading] = useState(false);
   const [adminFeedback, setAdminFeedback] = useState<FeedbackMessage[]>([]);
   const [adminFeedbackLoading, setAdminFeedbackLoading] = useState(false);
+  const [repliesByTicket, setRepliesByTicket] = useState<Record<string, TicketReply[]>>({});
+  const repliesByTicketRef = useRef(repliesByTicket);
+  repliesByTicketRef.current = repliesByTicket;
+  const [loadingRepliesMap, setLoadingRepliesMap] = useState<Record<string, boolean>>({});
+  const [adminNotifOpen, setAdminNotifOpen] = useState(false);
+  const [seenNotifKeys, setSeenNotifKeys] = useState<string[]>(() =>
+    readInitialSeenNotifKeys(),
+  );
+  const [focusTicketRequest, setFocusTicketRequest] = useState<{
+    id: string;
+    seq: number;
+  } | null>(null);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [loginMode, setLoginMode] = useState<LoginMode>('login');
   const [resetOobCode, setResetOobCode] = useState<string | null>(() => {
@@ -354,11 +392,24 @@ export default function App() {
     }
   }, [loadMyFeedback]);
 
+  const loadTicketReplies = useCallback(async (feedbackId: string) => {
+    setLoadingRepliesMap((prev) => ({ ...prev, [feedbackId]: true }));
+    try {
+      const items = await fetchTicketReplies(feedbackId);
+      setRepliesByTicket((prev) => ({ ...prev, [feedbackId]: items }));
+    } catch {
+      // Non-fatal
+    } finally {
+      setLoadingRepliesMap((prev) => ({ ...prev, [feedbackId]: false }));
+    }
+  }, []);
+
   const handleSubmitFeedback = async (input: {
     category: FeedbackCategory;
     subject: string;
     message: string;
-  }) => {
+    refTicketId?: string;
+  }): Promise<FeedbackMessage> => {
     const active = userRef.current;
     if (!active) throw new Error('বার্তা পাঠাতে আগে লগইন করুন।');
     const created = await submitUserFeedback(active, {
@@ -369,43 +420,124 @@ export default function App() {
     if (isOwnerAdmin(active)) {
       setAdminFeedback((prev) => [created, ...prev]);
     }
-    showToast('মতামত পাঠানো হয়েছে!');
+    showToast(`টিকেট #${created.ticketId} তৈরি হয়েছে!`);
+    return created;
   };
 
   const handleDeleteMyFeedback = async (id: string) => {
     await deleteFeedbackMessage(id);
     setMyFeedback((prev) => prev.filter((m) => m.id !== id));
     setAdminFeedback((prev) => prev.filter((m) => m.id !== id));
+    setRepliesByTicket((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
     showToast('বার্তা মুছে ফেলা হয়েছে');
   };
 
-  const handleAdminUpdateFeedback = async (
-    id: string,
-    status: FeedbackStatus,
-    reply?: string,
+  const handleSendTicketReply = async (
+    ticket: FeedbackMessage,
+    message: string,
+    role: 'user' | 'admin',
   ) => {
-    await updateFeedbackAdmin(id, status, reply);
-    const trimmedReply = reply?.trim();
+    const active = userRef.current;
+    if (!active) throw new Error('আগে একাউন্টে লগইন করুন।');
+    const { reply, nextStatus } = await sendTicketReply(
+      active,
+      ticket,
+      message,
+      role,
+      userUsernameRef.current || undefined,
+    );
+    const existingLoaded = repliesByTicket[ticket.id];
+    if (existingLoaded) {
+      setRepliesByTicket((prev) => ({
+        ...prev,
+        [ticket.id]: [...(prev[ticket.id] || []), reply],
+      }));
+    } else {
+      void loadTicketReplies(ticket.id);
+    }
+    const applyPatch = (list: FeedbackMessage[]) =>
+      list
+        .map((m) =>
+          m.id === ticket.id
+            ? {
+                ...m,
+                status: nextStatus,
+                replyCount: (m.replyCount || 0) + 1,
+                lastReplyBy: role,
+                updatedAtMs: Date.now(),
+              }
+            : m,
+        )
+        .sort(
+          (a, b) =>
+            (b.updatedAtMs || b.createdAtMs || 0) -
+            (a.updatedAtMs || a.createdAtMs || 0),
+        );
+    setAdminFeedback(applyPatch);
+    setMyFeedback(applyPatch);
+    showToast('উত্তর পাঠানো হয়েছে');
+  };
+
+  const handleAdminUpdateTicketStatus = async (
+    ticket: FeedbackMessage,
+    nextStatus: FeedbackStatus,
+  ) => {
+    await updateFeedbackStatusAdmin(ticket, nextStatus);
+    const closedAtMs = nextStatus === 'closed' ? Date.now() : ticket.closedAtMs;
     const applyPatch = (list: FeedbackMessage[]) =>
       list.map((m) =>
-        m.id === id
+        m.id === ticket.id
           ? {
               ...m,
-              status,
-              adminReply: trimmedReply ? trimmedReply : m.adminReply,
+              status: nextStatus,
+              closedAtMs,
               updatedAtMs: Date.now(),
             }
           : m,
       );
     setAdminFeedback(applyPatch);
     setMyFeedback(applyPatch);
-    showToast(trimmedReply ? 'উত্তর পাঠানো হয়েছে' : 'স্ট্যাটাস আপডেট হয়েছে');
+    showToast(
+      nextStatus === 'closed'
+        ? 'টিকেট সম্পূর্ণ বন্ধ (Closed) করা হয়েছে'
+        : nextStatus === 'resolved'
+          ? 'টিকেট সমাধান হয়েছে হিসেবে চিহ্নিত'
+          : 'স্ট্যাটাস আপডেট হয়েছে',
+    );
+  };
+
+  const handleAdminSearchTicketById = async (
+    code: string,
+  ): Promise<FeedbackMessage[]> => {
+    if (!isOwnerAdmin(userRef.current)) return [];
+    const found = await searchFeedbackByTicketIdAdmin(code);
+    if (found.length > 0) {
+      setAdminFeedback((prev) => {
+        const byId = new Map(prev.map((m) => [m.id, m]));
+        found.forEach((item) => byId.set(item.id, item));
+        return Array.from(byId.values()).sort(
+          (a, b) =>
+            (b.updatedAtMs || b.createdAtMs || 0) -
+            (a.updatedAtMs || a.createdAtMs || 0),
+        );
+      });
+    }
+    return found;
   };
 
   const handleAdminDeleteFeedback = async (id: string) => {
     await deleteFeedbackMessage(id);
     setAdminFeedback((prev) => prev.filter((m) => m.id !== id));
     setMyFeedback((prev) => prev.filter((m) => m.id !== id));
+    setRepliesByTicket((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
     showToast('বার্তা মুছে ফেলা হয়েছে');
   };
 
@@ -430,6 +562,10 @@ export default function App() {
         setCloudHistory([]);
         setMyFeedback([]);
         setAdminFeedback([]);
+        setRepliesByTicket({});
+        setLoadingRepliesMap({});
+        setAdminNotifOpen(false);
+        setFocusTicketRequest(null);
         setTab((prev) => (prev === 'up' ? 'lib' : prev));
         return;
       }
@@ -469,14 +605,12 @@ export default function App() {
           }
         }
         if (isOwnerAdmin(nextUser)) {
-          const [cfg, existingCloud, inboxItems] = await Promise.all([
+          const [cfg, existingCloud] = await Promise.all([
             fetchAdminConfig(),
             fetchCloudQuestions().catch(() => [] as Question[]),
-            fetchAllFeedbackAdmin().catch(() => [] as FeedbackMessage[]),
           ]);
           if (userRef.current?.uid === nextUser.uid) {
             setStaleCloudIds(existingCloud.map((q) => q.id));
-            setAdminFeedback(inboxItems);
           }
           if (cfg && cfg.sheetUrl) {
             persistDB((prev) => ({
@@ -505,6 +639,91 @@ export default function App() {
     });
     return unsub;
   }, [persistDB, showToast, syncUserLeaderboard]);
+
+  // Real-time Admin listener for incoming user tickets & follow-up replies
+  useEffect(() => {
+    if (!authReady || !isAdmin) return;
+    setAdminFeedbackLoading(true);
+    let initialized = false;
+    const prevSigMap = new Map<
+      string,
+      { status: string; replyCount: number; lastReplyBy?: string }
+    >();
+
+    const fireAdminAlert = (title: string, body: string, tag: string) => {
+      showToast(title);
+      if (
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'granted'
+      ) {
+        try {
+          new Notification(title, { body, tag });
+        } catch {
+          // ignore browser notification errors inside restricted iframes
+        }
+      }
+    };
+
+    const unsub = subscribeAdminFeedback(
+      (items) => {
+        if (initialized) {
+          items.forEach((item) => {
+            const prev = prevSigMap.get(item.id);
+            if (!prev && item.status === 'new') {
+              fireAdminAlert(
+                `নতুন টিকেট #${item.ticketId}: ${item.subject}`,
+                `${item.senderName}: ${item.message.slice(0, 90)}`,
+                `ticket_${item.id}`,
+              );
+            } else if (
+              prev &&
+              item.replyCount > prev.replyCount &&
+              item.lastReplyBy === 'user'
+            ) {
+              fireAdminAlert(
+                `টিকেট #${item.ticketId}-এ নতুন ইউজার রিপ্লাই!`,
+                `${item.senderName} (${item.subject})`,
+                `reply_${item.id}_${item.replyCount}`,
+              );
+              if (repliesByTicketRef.current[item.id]) {
+                void loadTicketReplies(item.id);
+              }
+            }
+          });
+        }
+        prevSigMap.clear();
+        items.forEach((item) => {
+          prevSigMap.set(item.id, {
+            status: item.status,
+            replyCount: item.replyCount,
+            lastReplyBy: item.lastReplyBy,
+          });
+        });
+        initialized = true;
+        setAdminFeedback(items);
+        setAdminFeedbackLoading(false);
+      },
+      () => {
+        setAdminFeedbackLoading(false);
+      },
+    );
+
+    return () => unsub();
+  }, [authReady, isAdmin, loadTicketReplies, showToast]);
+
+  const markNotifKeysSeen = useCallback((keysToAdd: string[]) => {
+    if (!keysToAdd.length) return;
+    setSeenNotifKeys((prev) => {
+      const merged = Array.from(new Set([...prev, ...keysToAdd])).slice(-200);
+      try {
+        localStorage.setItem(ADMIN_SEEN_NOTIFS_KEY, JSON.stringify(merged));
+      } catch {
+        // ignore
+      }
+      return merged;
+    });
+  }, []);
 
   // Clear #admin URL hash if accessed by anyone who is not the verified owner
   useEffect(() => {
@@ -1718,10 +1937,17 @@ export default function App() {
   ];
 
   const activeTab: TabId = tab === 'up' && !isAdmin ? 'lib' : tab;
-  const unreadFeedbackCount = useMemo(
-    () => adminFeedback.filter((m) => m.status === 'new').length,
+  const adminActionableTickets = useMemo(
+    () => adminFeedback.filter(isActionableAdminTicket),
     [adminFeedback],
   );
+  const unreadFeedbackCount = adminActionableTickets.length;
+  const unseenAdminNotifCount = useMemo(() => {
+    const seenSet = new Set(seenNotifKeys);
+    return adminActionableTickets.filter(
+      (item) => !seenSet.has(getAdminNotificationKey(item)),
+    ).length;
+  }, [adminActionableTickets, seenNotifKeys]);
 
   return (
     <div className="min-h-screen bg-canvas text-ink pb-24 lg:pb-10">
@@ -1730,30 +1956,36 @@ export default function App() {
           {/* Sidebar (Desktop) / Compact Top Header (Mobile & Tablet) */}
           <aside className="no-print lg:sticky lg:top-8 space-y-4 pt-4 lg:pt-0">
             {/* Brand Card */}
-            <header className="hero-surface flex items-center justify-between gap-2 lg:block rounded-2xl px-5 py-4 lg:p-6 text-white">
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brass text-[#11221c] font-bold text-sm shadow-[inset_0_1px_0_rgba(255,248,224,0.6),0_3px_10px_rgba(0,0,0,0.2)]">
-                  BCS
+            <header className="hero-surface flex items-center justify-between gap-2 lg:block rounded-2xl px-4 py-3.5 lg:p-6 text-white">
+              <div className="flex items-center justify-between gap-2 min-w-0 w-full">
+                <div className="flex items-center gap-3 min-w-0">
+                  <BrandMark className="h-11 w-11 shrink-0 drop-shadow-[0_4px_10px_rgba(0,0,0,0.28)]" />
+                  <div className="min-w-0">
+                    <h1 className="text-[19px] font-bold tracking-tight text-white leading-snug whitespace-nowrap">
+                      প্রজ্ঞাচর্চা
+                    </h1>
+                    <p className="text-xs text-white/80 leading-normal mt-0.5 truncate">
+                      প্রিলিমিনারি অনুশীলন ও মডেল টেস্ট
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <h1 className="text-lg font-bold text-white leading-snug whitespace-nowrap">
-                    BCS প্রস্তুতি
-                  </h1>
-                  <p className="text-xs text-white/80 leading-normal mt-0.5 truncate">
-                    প্রিলিমিনারি অনুশীলন ও মডেল টেস্ট
-                  </p>
-                </div>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setAdminNotifOpen(true)}
+                    aria-label="অ্যাডমিন নোটিফিকেশন"
+                    title="ইউজার টিকেট ও নোটিফিকেশন"
+                    className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/18 bg-white/10 text-white hover:bg-white/20 transition-colors cursor-pointer"
+                  >
+                    <Bell className="h-[18px] w-[18px]" />
+                    {unseenAdminNotifCount > 0 && (
+                      <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-brass px-1 text-[10px] font-bold text-[#11221c] shadow tabular-nums">
+                        {unseenAdminNotifCount > 99 ? '99+' : unseenAdminNotifCount}
+                      </span>
+                    )}
+                  </button>
+                )}
               </div>
-
-              {/* Mobile / Tablet Quick Contact & Feedback Trigger */}
-              <button
-                type="button"
-                onClick={openFeedbackModal}
-                className="flex lg:hidden shrink-0 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20 transition-colors cursor-pointer"
-              >
-                <MessageSquare className="h-3.5 w-3.5 text-[#f0d07a]" />
-                <span>মতামত</span>
-              </button>
 
               {/* Compact Summary Stats */}
               <div className="hidden lg:grid grid-cols-3 gap-2 mt-6 pt-5 border-t border-white/15 text-center">
@@ -2142,6 +2374,7 @@ export default function App() {
                 adminEmail={user?.email || ''}
                 hasPassword={hasPasswordProvider(user)}
                 hasGoogle={hasGoogleProvider(user)}
+                pendingTicketCount={unreadFeedbackCount}
                 onUnlock={handleUnlockAdminPanel}
                 onSetupPassword={handleSetupAdminPassword}
                 onResetWithGoogle={handleResetAdminWithGoogle}
@@ -2231,8 +2464,16 @@ export default function App() {
                 onClearCloudQuestions={handleClearCloudQuestions}
                 feedbackItems={adminFeedback}
                 feedbackLoading={adminFeedbackLoading}
+                focusTicketRequest={focusTicketRequest}
+                ticketReplies={repliesByTicket}
+                loadingRepliesMap={loadingRepliesMap}
                 onRefreshFeedback={() => void loadAdminFeedback()}
-                onUpdateFeedback={handleAdminUpdateFeedback}
+                onLoadReplies={loadTicketReplies}
+                onSendTicketReply={(ticket, msg) =>
+                  handleSendTicketReply(ticket, msg, 'admin')
+                }
+                onUpdateTicketStatus={handleAdminUpdateTicketStatus}
+                onSearchTicketById={handleAdminSearchTicketById}
                 onDeleteFeedback={handleAdminDeleteFeedback}
                 onConfirm={setConfirmState}
                 onToast={showToast}
@@ -2353,10 +2594,15 @@ export default function App() {
         username={userUsername || undefined}
         myMessages={myFeedback}
         loadingMessages={myFeedbackLoading}
+        ticketReplies={repliesByTicket}
+        loadingRepliesMap={loadingRepliesMap}
         onClose={() => setFeedbackOpen(false)}
         onOpenLogin={() => openLoginModal('login')}
         onSubmit={handleSubmitFeedback}
+        onLoadReplies={loadTicketReplies}
+        onSendReply={(ticket, msg) => handleSendTicketReply(ticket, msg, 'user')}
         onDeleteMine={handleDeleteMyFeedback}
+        onToast={showToast}
       />
 
       <ResetPasswordModal
@@ -2377,6 +2623,35 @@ export default function App() {
         onSuccess={() => {
           showToast('পাসওয়ার্ড পরিবর্তন হয়েছে! এখন নতুন পাসওয়ার্ড দিয়ে লগইন করুন।');
         }}
+      />
+
+      <AdminNotificationsModal
+        open={isAdmin && adminNotifOpen}
+        items={adminFeedback}
+        seenKeys={seenNotifKeys}
+        onClose={() => setAdminNotifOpen(false)}
+        onMarkAllSeen={() => {
+          markNotifKeysSeen(adminActionableTickets.map(getAdminNotificationKey));
+          showToast('সব নোটিফিকেশন দেখা হয়েছে হিসেবে চিহ্নিত');
+        }}
+        onSelectTicket={(ticket) => {
+          markNotifKeysSeen([getAdminNotificationKey(ticket)]);
+          setAdminNotifOpen(false);
+          setFocusTicketRequest({ id: ticket.id, seq: Date.now() });
+          goTab('up');
+        }}
+        onOpenInbox={() => {
+          markNotifKeysSeen(adminActionableTickets.map(getAdminNotificationKey));
+          setAdminNotifOpen(false);
+          if (adminActionableTickets[0]) {
+            setFocusTicketRequest({
+              id: adminActionableTickets[0].id,
+              seq: Date.now(),
+            });
+          }
+          goTab('up');
+        }}
+        onToast={showToast}
       />
 
       <ConfirmModal
