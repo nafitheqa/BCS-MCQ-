@@ -1,15 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Download,
   FileSpreadsheet,
+  Inbox,
   Loader2,
   Lock,
   LogOut,
+  MessageSquare,
   Plus,
   RefreshCw,
+  Send,
   Trash2,
   Unlink,
   Upload,
@@ -37,7 +41,33 @@ import {
   normalizeForDupCheck,
   type SheetMetadata,
 } from '../lib/sheetsApi';
-import type { ConfirmModalState, Question, SyncState } from '../types';
+import type {
+  ConfirmModalState,
+  FeedbackCategory,
+  FeedbackMessage,
+  FeedbackStatus,
+  Question,
+  SyncState,
+} from '../types';
+
+const FEEDBACK_CATEGORY_LABELS: Record<FeedbackCategory, string> = {
+  suggestion: 'পরামর্শ ও মতামত',
+  correction: 'প্রশ্ন সংশোধন',
+  bug: 'টেকনিক্যাল সমস্যা',
+  contact: 'সরাসরি যোগাযোগ',
+};
+
+const FEEDBACK_STATUS_LABELS: Record<
+  FeedbackStatus,
+  { label: string; cls: string }
+> = {
+  new: { label: 'নতুন', cls: 'border-warn-line bg-warn-bg text-warn' },
+  reviewed: {
+    label: 'দেখা হয়েছে',
+    cls: 'border-brass-line bg-brass-tint text-[#6b4d12]',
+  },
+  resolved: { label: 'সমাধান হয়েছে', cls: 'border-ok-line bg-ok-bg text-ok' },
+};
 
 interface AdminViewProps {
   isAdmin: boolean;
@@ -67,6 +97,15 @@ interface AdminViewProps {
   onConnectSheets: (url: string) => void;
   onDisconnectSheets: () => void;
   onClearCloudQuestions: () => void;
+  feedbackItems: FeedbackMessage[];
+  feedbackLoading: boolean;
+  onRefreshFeedback: () => void;
+  onUpdateFeedback: (
+    id: string,
+    status: FeedbackStatus,
+    reply?: string,
+  ) => Promise<void>;
+  onDeleteFeedback: (id: string) => Promise<void>;
   onConfirm: (state: ConfirmModalState) => void;
   onToast: (msg: string) => void;
 }
@@ -99,6 +138,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onConnectSheets,
   onDisconnectSheets,
   onClearCloudQuestions,
+  feedbackItems,
+  feedbackLoading,
+  onRefreshFeedback,
+  onUpdateFeedback,
+  onDeleteFeedback,
   onConfirm,
   onToast,
 }) => {
@@ -133,9 +177,25 @@ export const AdminView: React.FC<AdminViewProps> = ({
     setMirror(sync.mirror);
   }, [sync.url, sync.mirror]);
 
-  // Collapsible sections
+  // Collapsible sections & feedback inbox state
   const [openSyncBox, setOpenSyncBox] = useState(!sync.url);
   const [openImportBox, setOpenImportBox] = useState(false);
+  const [openFeedbackBox, setOpenFeedbackBox] = useState(true);
+  const [feedbackFilter, setFeedbackFilter] = useState<'all' | FeedbackStatus>('all');
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [busyFeedbackId, setBusyFeedbackId] = useState<string | null>(null);
+
+  const newFeedbackCount = useMemo(
+    () => feedbackItems.filter((item) => item.status === 'new').length,
+    [feedbackItems],
+  );
+  const filteredFeedback = useMemo(
+    () =>
+      feedbackFilter === 'all'
+        ? feedbackItems
+        : feedbackItems.filter((item) => item.status === feedbackFilter),
+    [feedbackItems, feedbackFilter],
+  );
 
   const catCounts = useMemo(() => countCategories(questions), [questions]);
   const catNames = useMemo(
@@ -437,6 +497,271 @@ export const AdminView: React.FC<AdminViewProps> = ({
         )}
       </section>
 
+      {/* User Contact & Feedback Inbox */}
+      <section className="surface-card rounded-2xl overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+          <button
+            type="button"
+            onClick={() => setOpenFeedbackBox((v) => !v)}
+            className="flex items-center gap-3 text-left cursor-pointer"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-tint text-emerald-deep">
+              <Inbox className="h-5 w-5" />
+            </span>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-lg font-bold text-ink leading-snug">
+                  ইউজার মতামত ও বার্তা
+                </h3>
+                {newFeedbackCount > 0 && (
+                  <span className="rounded-lg border border-warn-line bg-warn-bg px-2 py-0.5 text-[11px] font-bold text-warn tabular-nums">
+                    নতুন {newFeedbackCount}টি
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-ink-muted">
+                ব্যবহারকারীদের পাঠানো প্রশ্ন সংশোধন, পরামর্শ ও যোগাযোগের বার্তা
+              </p>
+            </div>
+          </button>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={feedbackLoading}
+              onClick={onRefreshFeedback}
+              className="btn-secondary h-9 px-3 text-xs"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${feedbackLoading ? 'animate-spin' : ''}`}
+              />
+              রিফ্রেশ
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpenFeedbackBox((v) => !v)}
+              aria-label={openFeedbackBox ? 'ইনবক্স ভাঁজ করুন' : 'ইনবক্স খুলুন'}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-surface text-ink-muted hover:text-ink cursor-pointer"
+            >
+              {openFeedbackBox ? (
+                <ChevronUp className="h-4 w-4" />
+              ) : (
+                <ChevronDown className="h-4 w-4" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {openFeedbackBox && (
+          <div className="border-t border-line px-6 py-4 space-y-4">
+            {/* Filter chips */}
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  { id: 'all', label: `সব (${feedbackItems.length})` },
+                  { id: 'new', label: `নতুন (${newFeedbackCount})` },
+                  {
+                    id: 'reviewed',
+                    label: `দেখা হয়েছে (${feedbackItems.filter((f) => f.status === 'reviewed').length})`,
+                  },
+                  {
+                    id: 'resolved',
+                    label: `সমাধান হয়েছে (${feedbackItems.filter((f) => f.status === 'resolved').length})`,
+                  },
+                ] as const
+              ).map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setFeedbackFilter(chip.id)}
+                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    feedbackFilter === chip.id
+                      ? 'border-emerald-brand bg-emerald-deep text-white'
+                      : 'border-line bg-canvas text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+
+            {feedbackLoading && feedbackItems.length === 0 ? (
+              <div className="flex items-center justify-center gap-2 py-6 text-xs text-ink-muted">
+                <Loader2 className="h-4 w-4 animate-spin text-emerald-brand" />
+                বার্তা লোড হচ্ছে…
+              </div>
+            ) : filteredFeedback.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-line bg-canvas/50 px-4 py-6 text-center text-xs text-ink-soft">
+                <MessageSquare className="mx-auto h-5 w-5 text-ink-soft mb-1.5" />
+                এই তালিকায় এখনো কোনো বার্তা নেই।
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {filteredFeedback.map((item) => {
+                  const statusMeta = FEEDBACK_STATUS_LABELS[item.status];
+                  const draftValue =
+                    replyDrafts[item.id] !== undefined
+                      ? replyDrafts[item.id]
+                      : item.adminReply || '';
+                  const isBusy = busyFeedbackId === item.id;
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="rounded-2xl border border-line bg-canvas/55 p-4 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-md border border-line bg-surface px-2 py-0.5 text-[10.5px] font-bold text-ink-muted">
+                              {FEEDBACK_CATEGORY_LABELS[item.category]}
+                            </span>
+                            <span
+                              className={`rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${statusMeta.cls}`}
+                            >
+                              {statusMeta.label}
+                            </span>
+                            {item.createdAtMs && (
+                              <span className="text-[11px] text-ink-soft">
+                                · {formatRelativeTime(item.createdAtMs)}
+                              </span>
+                            )}
+                          </div>
+                          <h4 className="text-sm font-bold text-ink leading-snug">
+                            {item.subject}
+                          </h4>
+                          <p className="text-[11.5px] text-ink-muted">
+                            প্রেরক: <strong className="text-ink">{item.senderName}</strong>
+                            {item.senderUsername ? (
+                              <span className="ml-1 font-semibold text-emerald-brand">
+                                @{item.senderUsername}
+                              </span>
+                            ) : null}
+                            <span className="ml-1.5 text-ink-soft">
+                              ({item.senderEmail})
+                            </span>
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          {item.status !== 'reviewed' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={async () => {
+                                setBusyFeedbackId(item.id);
+                                try {
+                                  await onUpdateFeedback(
+                                    item.id,
+                                    'reviewed',
+                                    draftValue.trim() || undefined,
+                                  );
+                                } finally {
+                                  setBusyFeedbackId(null);
+                                }
+                              }}
+                              className="btn-secondary h-8 px-2.5 text-[11px]"
+                            >
+                              দেখা হয়েছে
+                            </button>
+                          )}
+                          {item.status !== 'resolved' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={async () => {
+                                setBusyFeedbackId(item.id);
+                                try {
+                                  await onUpdateFeedback(
+                                    item.id,
+                                    'resolved',
+                                    draftValue.trim() || undefined,
+                                  );
+                                } finally {
+                                  setBusyFeedbackId(null);
+                                }
+                              }}
+                              className="btn-secondary h-8 px-2.5 text-[11px]"
+                            >
+                              <Check className="h-3 w-3 text-emerald-brand" />
+                              সমাধান
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              onConfirm({
+                                message: `"${item.subject}" বার্তাটি স্থায়ীভাবে মুছে ফেলবেন?`,
+                                confirmLabel: 'মুছুন',
+                                destructive: true,
+                                onConfirm: () => {
+                                  setBusyFeedbackId(item.id);
+                                  void onDeleteFeedback(item.id).finally(() =>
+                                    setBusyFeedbackId(null),
+                                  );
+                                },
+                              })
+                            }
+                            aria-label="বার্তা মুছুন"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-line bg-surface text-ink-soft hover:border-bad-line hover:bg-bad-bg hover:text-bad transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <p className="rounded-xl border border-line/70 bg-surface px-3.5 py-2.5 text-xs text-ink whitespace-pre-wrap leading-relaxed">
+                        {item.message}
+                      </p>
+
+                      {/* Inline Admin Reply */}
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          maxLength={2000}
+                          value={draftValue}
+                          onChange={(e) =>
+                            setReplyDrafts((prev) => ({
+                              ...prev,
+                              [item.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="ইউজারকে উত্তর লিখুন (সেভ করলে ইউজার তার ইনবক্সে দেখতে পাবে)…"
+                          className="min-w-0 flex-1 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs text-ink focus:border-emerald-brand focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          disabled={isBusy || !draftValue.trim()}
+                          onClick={async () => {
+                            const cleanReply = draftValue.trim();
+                            if (!cleanReply) return;
+                            setBusyFeedbackId(item.id);
+                            try {
+                              await onUpdateFeedback(item.id, 'resolved', cleanReply);
+                            } finally {
+                              setBusyFeedbackId(null);
+                            }
+                          }}
+                          className="btn-primary h-9 px-3.5 text-xs shrink-0 disabled:opacity-55"
+                        >
+                          {isBusy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Send className="h-3.5 w-3.5" />
+                          )}
+                          উত্তর পাঠান
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
       {/* Direct Google Sheet Connection (No Apps Script Needed) */}
       <section className="surface-card rounded-2xl p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -453,12 +778,16 @@ export const AdminView: React.FC<AdminViewProps> = ({
               </p>
             </div>
           </div>
-          {sheetsConnected && sheetsMeta && (
+          {sheetsConnected && sheetsMeta ? (
             <span className="inline-flex items-center gap-1.5 rounded-lg border border-ok-line bg-ok-bg px-2.5 py-1 text-xs font-semibold text-ok">
               <CheckCircle2 className="h-3.5 w-3.5" />
-              সংযুক্ত
+              সক্রিয় সংযুক্ত
             </span>
-          )}
+          ) : hasValidSheetId && !isPublishedLink ? (
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-brass-line bg-brass-tint px-2.5 py-1 text-xs font-semibold text-[#6b4d12]">
+              লিংক সেভ করা আছে
+            </span>
+          ) : null}
         </div>
 
         <div className="space-y-2">
@@ -488,9 +817,18 @@ export const AdminView: React.FC<AdminViewProps> = ({
               ) : (
                 <GoogleIcon className="h-4 w-4" />
               )}
-              {sheetsConnected ? 'পুনরায় সংযুক্ত করুন' : 'Google Sheet সংযুক্ত করুন'}
+              {sheetsConnected
+                ? 'পুনরায় সংযুক্ত করুন'
+                : hasValidSheetId && !isPublishedLink
+                  ? 'Google অনুমতি চালু করুন'
+                  : 'Google Sheet সংযুক্ত করুন'}
             </button>
           </div>
+          {!sheetsConnected && hasValidSheetId && !isPublishedLink && (
+            <p className="text-[11.5px] text-ink-muted leading-relaxed">
+              আপনার Sheet লিংক আগে থেকেই সেভ করা আছে। নিরাপত্তার জন্য পেজ রিলোড করলে বা ১ ঘণ্টা পর টোকেনের মেয়াদ শেষ হলে শুধু একবার Google অনুমতি নবায়ন করতে হয়—প্রশ্ন যোগে ক্লিক করলেও এটি অটো-পপআপ হবে।
+            </p>
+          )}
 
           {isPublishedLink && (
             <p className="rounded-xl border border-warn-line bg-warn-bg px-3.5 py-2 text-xs text-warn leading-relaxed">
@@ -573,7 +911,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
           <p className="mt-0.5 text-xs text-ink-muted leading-relaxed">
             {sheetsConnected && sheetsMeta
               ? `নতুন প্রশ্ন ক্লাউডে সেভ না হয়ে সরাসরি "${sheetsMeta.title}" Google Sheet-এ যোগ হবে (নিশ্চিতকরণের পর)।`
-              : 'অ্যাপে শুধুমাত্র আপনার Google Sheet-এর প্রশ্নই থাকবে। প্রশ্ন যোগ করতে আগে উপরে Google Sheet সংযুক্ত করুন।'}
+              : hasValidSheetId && !isPublishedLink
+                ? 'নতুন প্রশ্ন সরাসরি আপনার সেভ করা Google Sheet-এ যোগ হবে (নতুন সেশনে প্রথমবার শুধু Google অনুমোদন চাইবে)।'
+                : 'অ্যাপে শুধুমাত্র আপনার Google Sheet-এর প্রশ্নই থাকবে। প্রশ্ন যোগ করতে আগে উপরে Google Sheet সংযুক্ত করুন।'}
           </p>
         </div>
 

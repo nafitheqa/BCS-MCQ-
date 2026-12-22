@@ -30,7 +30,7 @@ service cloud.firestore {
     }
 
     function isOwner(userId) {
-      return isVerifiedUser() && request.auth.uid == userId;
+      return isSignedIn() && request.auth.uid == userId;
     }
 
     // Owner-only Admin gate: strictly bound to verified owner email.
@@ -40,15 +40,31 @@ service cloud.firestore {
         && request.auth.token.email == 'nafitheqa@gmail.com';
     }
 
+    function isValidUsername(name) {
+      return name is string
+        && name.size() >= 3
+        && name.size() <= 24
+        && name.matches('^[a-z0-9_]{3,24}$')
+        && !(name in ['admin', 'root', 'system', 'support', 'moderator', 'null', 'undefined']);
+    }
+
+    function isValidUsernameClaim(data) {
+      return data.keys().hasAll(['uid', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'updatedAt'])
+        && data.uid is string && isValidId(data.uid)
+        && data.updatedAt is timestamp;
+    }
+
     // ---------- Entity Validation Blueprints ----------
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'username', 'createdAt', 'updatedAt'])
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
         && data.uid.matches('^[a-zA-Z0-9_\\-]+$') && data.uid == userId
         && data.displayName is string && data.displayName.size() <= 120
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
         && data.email == request.auth.token.email
+        && (!('username' in data) || isValidUsername(data.username))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -98,15 +114,32 @@ service cloud.firestore {
 
     function isValidLeaderboardEntry(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'xp', 'streak', 'accuracy', 'sessionsCount', 'correctTotal', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'xp', 'streak', 'accuracy', 'sessionsCount', 'correctTotal', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'username', 'xp', 'streak', 'accuracy', 'sessionsCount', 'correctTotal', 'updatedAt'])
         && data.uid is string && data.uid == userId && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
         && !data.displayName.matches('.*@.*')
+        && (!('username' in data) || isValidUsername(data.username))
         && data.xp is number && data.xp >= 0 && data.xp <= 10000000
         && data.streak is number && data.streak >= 0 && data.streak <= 3650
         && data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 100
         && data.sessionsCount is number && data.sessionsCount >= 0 && data.sessionsCount <= 100000
         && data.correctTotal is number && data.correctTotal >= 0 && data.correctTotal <= 1000000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeedbackMessage(data) {
+      return data.keys().hasAll(['senderUid', 'senderName', 'senderEmail', 'category', 'subject', 'message', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['senderUid', 'senderName', 'senderUsername', 'senderEmail', 'category', 'subject', 'message', 'status', 'adminReply', 'createdAt', 'updatedAt'])
+        && data.senderUid is string && isValidId(data.senderUid)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && (!('senderUsername' in data) || isValidUsername(data.senderUsername))
+        && data.senderEmail is string && data.senderEmail.size() >= 3 && data.senderEmail.size() <= 254
+        && data.category is string && (data.category in ['suggestion', 'correction', 'bug', 'contact'])
+        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 120
+        && data.message is string && data.message.size() >= 5 && data.message.size() <= 2000
+        && data.status is string && (data.status in ['new', 'reviewed', 'resolved'])
+        && (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 2000))
+        && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
@@ -125,7 +158,7 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'username', 'updatedAt']);
       allow delete: if false;
 
       // ---------- /users/{userId}/sessions/{sessionId} (Strictly Private Per-User History) ----------
@@ -183,6 +216,51 @@ service cloud.firestore {
         && isValidLeaderboardEntry(incoming(), userId)
         && incoming().updatedAt == request.time;
       allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // ---------- /usernames/{username} (Unique Public Handles, Zero PII) ----------
+    match /usernames/{username} {
+      allow get: if isValidUsername(username);
+      allow list: if false;
+      allow create: if isValidUsername(username)
+        && isOwner(incoming().uid)
+        && isValidUsernameClaim(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidUsername(username)
+        && isOwner(existing().uid)
+        && isOwner(incoming().uid)
+        && isValidUsernameClaim(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidUsername(username)
+        && isSignedIn()
+        && existing().uid == request.auth.uid;
+    }
+
+    // ---------- /feedback/{feedbackId} (Sender + Verified Owner Admin Only) ----------
+    match /feedback/{feedbackId} {
+      allow get: if isValidId(feedbackId)
+        && (isAdmin() || (isSignedIn() && existing().senderUid == request.auth.uid));
+      allow list: if isAdmin()
+        || (isSignedIn() && existing().senderUid == request.auth.uid);
+      allow create: if isValidId(feedbackId)
+        && isSignedIn()
+        && incoming().senderUid == request.auth.uid
+        && incoming().senderEmail == request.auth.token.email
+        && isValidFeedbackMessage(incoming())
+        && incoming().status == 'new'
+        && !('adminReply' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(feedbackId)
+        && isAdmin()
+        && isValidFeedbackMessage(incoming())
+        && incoming().senderUid == existing().senderUid
+        && incoming().senderEmail == existing().senderEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'updatedAt']);
+      allow delete: if isValidId(feedbackId)
+        && (isAdmin() || (isSignedIn() && existing().senderUid == request.auth.uid));
     }
   }
 }

@@ -8,7 +8,7 @@ interface LeaderboardViewProps {
   loading: boolean;
   currentUserId?: string | null;
   currentUserXp: number;
-  isVerifiedUser: boolean;
+  isSignedIn: boolean;
   onRefresh: () => void;
   onOpenLogin: () => void;
 }
@@ -22,7 +22,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   loading,
   currentUserId,
   currentUserXp,
-  isVerifiedUser,
+  isSignedIn,
   onRefresh,
   onOpenLogin,
 }) => {
@@ -30,6 +30,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     ? entries.findIndex((e) => e.uid === currentUserId)
     : -1;
   const myRank = myIndex >= 0 ? myIndex + 1 : null;
+  const myXp = myIndex >= 0 ? entries[myIndex].xp : currentUserXp;
   const entryAbove = myIndex > 0 ? entries[myIndex - 1] : null;
   const gapToAbove =
     entryAbove && myIndex >= 0
@@ -91,6 +92,11 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           {entry.displayName}
           {isMe ? ' (আপনি)' : ''}
         </p>
+        {entry.username && (
+          <p className="max-w-full truncate text-[11px] font-semibold text-emerald-brand">
+            @{entry.username}
+          </p>
+        )}
 
         <p className="mt-1 inline-flex items-center gap-1 text-base font-extrabold text-emerald-deep tabular-nums">
           <Zap className="h-3.5 w-3.5 text-brass" />
@@ -126,12 +132,12 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               </h2>
               <p className="mt-0.5 text-[13px] text-white/80">
                 {myRank
-                  ? `আপনার অবস্থান #${myRank} · ${currentUserXp} XP${
+                  ? `আপনার অবস্থান #${myRank} · ${myXp} XP${
                       entryAbove
                         ? ` · পরের ধাপে উঠতে আর ${gapToAbove} XP`
                         : ' · আপনি এখন শীর্ষে!'
                     }`
-                  : isVerifiedUser
+                  : isSignedIn
                     ? 'একটি অনুশীলন শেষ করলেই আপনার নাম র‍্যাংকিংয়ে যুক্ত হবে।'
                     : 'লগইন করে র‍্যাংকিংয়ে নিজের অবস্থান দেখুন।'}
               </p>
@@ -139,7 +145,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            {!isVerifiedUser && (
+            {!isSignedIn && (
               <button
                 type="button"
                 onClick={onOpenLogin}
@@ -218,14 +224,21 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                     </div>
 
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-bold text-ink truncate">
-                        {entry.displayName}
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                        <p className="text-sm font-bold text-ink truncate">
+                          {entry.displayName}
+                        </p>
+                        {entry.username && (
+                          <span className="truncate text-[11.5px] font-semibold text-emerald-brand">
+                            @{entry.username}
+                          </span>
+                        )}
                         {isMe && (
-                          <span className="ml-2 inline-flex items-center rounded-md bg-emerald-deep px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                          <span className="inline-flex items-center rounded-md bg-emerald-deep px-1.5 py-0.5 text-[10px] font-semibold text-white">
                             আপনি
                           </span>
                         )}
-                      </p>
+                      </div>
                       <div className="flex items-center gap-3 text-[11.5px] text-ink-muted tabular-nums mt-0.5">
                         <span className="inline-flex items-center gap-0.5">
                           <Flame className="h-3 w-3 text-amber-500" />

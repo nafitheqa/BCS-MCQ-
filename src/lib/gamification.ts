@@ -72,6 +72,48 @@ export function sanitizePublicDisplayName(
   return clean.slice(0, 60);
 }
 
+const RESERVED_USERNAMES = new Set([
+  'admin',
+  'root',
+  'system',
+  'support',
+  'moderator',
+  'null',
+  'undefined',
+]);
+
+/**
+ * Normalizes user input into a lowercase handle containing only [a-z0-9_], max 24 chars.
+ */
+export function normalizeUsername(raw?: string | null): string {
+  return String(raw ?? '')
+    .trim()
+    .replace(/^@+/, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '')
+    .slice(0, 24);
+}
+
+/**
+ * Returns a Bengali error string if invalid, or null if valid.
+ */
+export function validateUsername(raw?: string | null): string | null {
+  const clean = normalizeUsername(raw);
+  if (clean.length < 3) {
+    return 'ইউজারনেম কমপক্ষে ৩ অক্ষরের হতে হবে (ইংরেজি ছোট হাতের অক্ষর, সংখ্যা ও _ )।';
+  }
+  if (clean.length > 24) {
+    return 'ইউজারনেম সর্বোচ্চ ২৪ অক্ষরের হতে পারে।';
+  }
+  if (!/^[a-z0-9_]{3,24}$/.test(clean)) {
+    return 'শুধুমাত্র ইংরেজি ছোট হাতের অক্ষর (a-z), সংখ্যা (0-9) এবং আন্ডারস্কোর (_) ব্যবহার করুন।';
+  }
+  if (RESERVED_USERNAMES.has(clean)) {
+    return 'এই ইউজারনেমটি সংরক্ষিত, অন্য একটি ইউজারনেম বেছে নিন।';
+  }
+  return null;
+}
+
 export function getInitials(name?: string | null): string {
   const clean = sanitizePublicDisplayName(name, 'B');
   const parts = clean.split(/\s+/).filter(Boolean);

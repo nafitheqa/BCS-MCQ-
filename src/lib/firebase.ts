@@ -36,8 +36,19 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { sanitizePublicDisplayName } from './gamification';
-import type { HistoryEntry, LeaderboardEntry, Question } from '../types';
+import {
+  normalizeUsername,
+  sanitizePublicDisplayName,
+  validateUsername,
+} from './gamification';
+import type {
+  FeedbackCategory,
+  FeedbackMessage,
+  FeedbackStatus,
+  HistoryEntry,
+  LeaderboardEntry,
+  Question,
+} from '../types';
 
 export const OWNER_ADMIN_EMAIL = 'nafitheqa@gmail.com';
 
@@ -52,7 +63,6 @@ export const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
 const sheetsProvider = new GoogleAuthProvider();
 sheetsProvider.addScope(SHEETS_SCOPE);
 sheetsProvider.setCustomParameters({
-  prompt: 'consent',
   login_hint: OWNER_ADMIN_EMAIL,
 });
 
@@ -117,18 +127,51 @@ export function formatAuthError(err: unknown): string {
   }
 }
 
+const PENDING_USERNAME_PREFIX = 'bcs_pending_username_';
+
+export function savePendingUsername(uid: string, rawUsername: string): void {
+  const clean = normalizeUsername(rawUsername);
+  if (!uid || validateUsername(clean)) return;
+  try {
+    localStorage.setItem(`${PENDING_USERNAME_PREFIX}${uid}`, clean);
+  } catch {
+    // ignore
+  }
+}
+
+export function consumePendingUsername(uid: string): string {
+  if (!uid) return '';
+  try {
+    const key = `${PENDING_USERNAME_PREFIX}${uid}`;
+    const val = localStorage.getItem(key) || '';
+    localStorage.removeItem(key);
+    return normalizeUsername(val);
+  } catch {
+    return '';
+  }
+}
+
 export async function signUpWithEmail(
   email: string,
   password: string,
   displayName: string,
-): Promise<User> {
+  desiredUsername?: string,
+): Promise<{ user: User; claimedUsername: string }> {
   const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
   const safeName = sanitizePublicDisplayName(displayName, 'শিক্ষার্থী');
   await updateProfile(cred.user, { displayName: safeName });
-  await sendEmailVerification(cred.user).catch(() => {
-    // Non-fatal if rate-limited; user can resend from Profile tab
+  await upsertUserProfile(cred.user, safeName).catch(() => {
+    // Will retry on auth sync
   });
-  return cred.user;
+  let claimedUsername = '';
+  if (desiredUsername && !validateUsername(desiredUsername)) {
+    try {
+      claimedUsername = await claimUsername(cred.user, desiredUsername);
+    } catch {
+      savePendingUsername(cred.user.uid, desiredUsername);
+    }
+  }
+  return { user: cred.user, claimedUsername };
 }
 
 export async function signInWithEmail(
@@ -393,7 +436,7 @@ export async function upsertUserProfile(
   user: User,
   overrideName?: string,
 ): Promise<void> {
-  if (!user.emailVerified || !user.email) return;
+  if (!user.email) return;
   const path = `users/${user.uid}`;
   const ref = doc(db, 'users', user.uid);
   const safeName = (
@@ -429,6 +472,164 @@ export async function upsertUserProfile(
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchUserPrivateData(
+  userId: string,
+): Promise<{ username?: string } | null> {
+  const path = `users/${userId}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', userId));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    const raw = typeof data.username === 'string' ? normalizeUsername(data.username) : '';
+    return {
+      username: raw && !validateUsername(raw) ? raw : undefined,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function isUsernameAvailable(
+  rawUsername: string,
+  currentUid?: string,
+): Promise<{
+  clean: string;
+  validError: string | null;
+  available: boolean;
+  ownedByMe: boolean;
+}> {
+  const clean = normalizeUsername(rawUsername);
+  const validError = validateUsername(clean);
+  if (validError) {
+    return { clean, validError, available: false, ownedByMe: false };
+  }
+  try {
+    const snap = await getDoc(doc(db, 'usernames', clean));
+    if (!snap.exists()) {
+      return { clean, validError: null, available: true, ownedByMe: false };
+    }
+    const ownedByMe = Boolean(currentUid && snap.data()?.uid === currentUid);
+    return {
+      clean,
+      validError: null,
+      available: ownedByMe,
+      ownedByMe,
+    };
+  } catch {
+    return { clean, validError: null, available: false, ownedByMe: false };
+  }
+}
+
+export async function claimUsername(
+  user: User,
+  rawUsername: string,
+  previousUsername?: string,
+  stats?: {
+    xp: number;
+    streak: number;
+    accuracy: number;
+    sessionsCount: number;
+    correctTotal: number;
+  },
+): Promise<string> {
+  if (!user.email) {
+    throw new Error('ইউজারনেম সেট করতে আগে লগইন করুন।');
+  }
+  const clean = normalizeUsername(rawUsername);
+  const validError = validateUsername(clean);
+  if (validError) {
+    throw new Error(validError);
+  }
+
+  const targetRef = doc(db, 'usernames', clean);
+  const userRef = doc(db, 'users', user.uid);
+  const lbRef = doc(db, 'leaderboard', user.uid);
+
+  try {
+    const [targetSnap, userSnap, lbSnap] = await Promise.all([
+      getDoc(targetRef),
+      getDoc(userRef),
+      getDoc(lbRef),
+    ]);
+
+    if (targetSnap.exists() && targetSnap.data()?.uid !== user.uid) {
+      throw new Error(`@${clean} ইউজারনেমটি আগেই নেওয়া হয়ে গেছে। অন্য একটি বেছে নিন।`);
+    }
+
+    const oldFromProfile =
+      typeof userSnap.data()?.username === 'string'
+        ? normalizeUsername(userSnap.data()?.username)
+        : '';
+    const oldClean = normalizeUsername(previousUsername || oldFromProfile);
+
+    let oldSnap = null;
+    if (oldClean && oldClean !== clean && !validateUsername(oldClean)) {
+      oldSnap = await getDoc(doc(db, 'usernames', oldClean));
+    }
+
+    const batch = writeBatch(db);
+    batch.set(targetRef, {
+      uid: user.uid,
+      updatedAt: serverTimestamp(),
+    });
+
+    if (oldSnap?.exists() && oldSnap.data()?.uid === user.uid) {
+      batch.delete(oldSnap.ref);
+    }
+
+    if (userSnap.exists()) {
+      batch.update(userRef, {
+        username: clean,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const safeName = (user.displayName || user.email.split('@')[0] || 'Learner').slice(0, 120);
+      batch.set(userRef, {
+        uid: user.uid,
+        displayName: safeName,
+        email: user.email.slice(0, 254),
+        username: clean,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    if (lbSnap.exists()) {
+      batch.update(lbRef, {
+        username: clean,
+        updatedAt: serverTimestamp(),
+      });
+    } else if (stats) {
+      const publicName = sanitizePublicDisplayName(
+        user.displayName || user.email.split('@')[0],
+        'শিক্ষার্থী',
+      );
+      batch.set(lbRef, {
+        uid: user.uid,
+        displayName: publicName,
+        username: clean,
+        xp: Math.max(0, Math.min(1000000, Math.round(stats.xp || 0))),
+        streak: Math.max(0, Math.min(10000, Math.round(stats.streak || 0))),
+        accuracy: Math.max(0, Math.min(100, Math.round(stats.accuracy || 0))),
+        sessionsCount: Math.max(0, Math.min(100000, Math.round(stats.sessionsCount || 0))),
+        correctTotal: Math.max(0, Math.min(1000000, Math.round(stats.correctTotal || 0))),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+    return clean;
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('@')) {
+      throw error;
+    }
+    if (error instanceof Error && error.message.includes('ইউজারনেম')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, `usernames/${clean}`);
   }
 }
 
@@ -721,14 +922,33 @@ export async function upsertLeaderboardEntry(
     correctTotal: number;
   },
   overrideName?: string,
+  overrideUsername?: string,
 ): Promise<void> {
-  if (!user.emailVerified) return;
   const path = `leaderboard/${user.uid}`;
+  const lbRef = doc(db, 'leaderboard', user.uid);
   const publicName = sanitizePublicDisplayName(
     overrideName || user.displayName || user.email?.split('@')[0],
     'শিক্ষার্থী',
   );
-  const payload = {
+
+  let resolvedUsername =
+    overrideUsername && !validateUsername(overrideUsername)
+      ? normalizeUsername(overrideUsername)
+      : '';
+
+  if (!resolvedUsername) {
+    try {
+      const existing = await getDoc(lbRef);
+      const prev = existing.exists() ? existing.data()?.username : '';
+      if (typeof prev === 'string' && !validateUsername(prev)) {
+        resolvedUsername = normalizeUsername(prev);
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  const payload: Record<string, unknown> = {
     uid: user.uid,
     displayName: publicName,
     xp: Math.max(0, Math.min(1000000, Math.round(stats.xp || 0))),
@@ -738,8 +958,12 @@ export async function upsertLeaderboardEntry(
     correctTotal: Math.max(0, Math.min(1000000, Math.round(stats.correctTotal || 0))),
     updatedAt: serverTimestamp(),
   };
+  if (resolvedUsername) {
+    payload.username = resolvedUsername;
+  }
+
   try {
-    await setDoc(doc(db, 'leaderboard', user.uid), payload);
+    await setDoc(lbRef, payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -757,9 +981,12 @@ export async function fetchLeaderboard(max = 50): Promise<LeaderboardEntry[]> {
     return snap.docs.map((d) => {
       const data = d.data();
       const ts = data.updatedAt as { toMillis?: () => number } | undefined;
+      const rawUsername =
+        typeof data.username === 'string' ? normalizeUsername(data.username) : '';
       return {
         uid: String(data.uid || d.id),
         displayName: sanitizePublicDisplayName(String(data.displayName || ''), 'শিক্ষার্থী'),
+        username: rawUsername && !validateUsername(rawUsername) ? rawUsername : undefined,
         xp: Math.max(0, Number(data.xp) || 0),
         streak: Math.max(0, Number(data.streak) || 0),
         accuracy: Math.max(0, Math.min(100, Number(data.accuracy) || 0)),
@@ -770,5 +997,165 @@ export async function fetchLeaderboard(max = 50): Promise<LeaderboardEntry[]> {
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, colPath);
+  }
+}
+
+// ---------- User Feedback & Contact (/feedback/{feedbackId}) ----------
+function mapFeedbackDoc(id: string, data: Record<string, unknown>): FeedbackMessage {
+  const createdTs = data.createdAt as { toMillis?: () => number } | undefined;
+  const updatedTs = data.updatedAt as { toMillis?: () => number } | undefined;
+  const rawCat = String(data.category || 'suggestion');
+  const category: FeedbackCategory =
+    rawCat === 'correction' || rawCat === 'bug' || rawCat === 'contact'
+      ? rawCat
+      : 'suggestion';
+  const rawStatus = String(data.status || 'new');
+  const status: FeedbackStatus =
+    rawStatus === 'reviewed' || rawStatus === 'resolved' ? rawStatus : 'new';
+  const rawUsername =
+    typeof data.senderUsername === 'string' ? normalizeUsername(data.senderUsername) : '';
+  return {
+    id,
+    senderUid: String(data.senderUid || ''),
+    senderName: sanitizePublicDisplayName(String(data.senderName || ''), 'শিক্ষার্থী'),
+    senderUsername: rawUsername && !validateUsername(rawUsername) ? rawUsername : undefined,
+    senderEmail: String(data.senderEmail || ''),
+    category,
+    subject: String(data.subject || ''),
+    message: String(data.message || ''),
+    status,
+    adminReply: typeof data.adminReply === 'string' ? data.adminReply : undefined,
+    createdAtMs: typeof createdTs?.toMillis === 'function' ? createdTs.toMillis() : undefined,
+    updatedAtMs: typeof updatedTs?.toMillis === 'function' ? updatedTs.toMillis() : undefined,
+  };
+}
+
+export async function submitUserFeedback(
+  user: User,
+  input: {
+    category: FeedbackCategory;
+    subject: string;
+    message: string;
+    senderUsername?: string;
+  },
+): Promise<FeedbackMessage> {
+  if (!user.email) {
+    throw new Error('মতামত পাঠাতে আগে লগইন করুন।');
+  }
+  const cleanSubject = String(input.subject || '').trim().slice(0, 120);
+  const cleanMessage = String(input.message || '').trim().slice(0, 2000);
+  if (cleanSubject.length < 2) {
+    throw new Error('বিষয় (Subject) কমপক্ষে ২ অক্ষরের হতে হবে।');
+  }
+  if (cleanMessage.length < 5) {
+    throw new Error('বার্তা কমপক্ষে ৫ অক্ষরের হতে হবে।');
+  }
+  const feedbackId = `fb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const path = `feedback/${feedbackId}`;
+  const safeName = sanitizePublicDisplayName(
+    user.displayName || user.email.split('@')[0],
+    'শিক্ষার্থী',
+  ).slice(0, 80);
+  const cleanUsername =
+    input.senderUsername && !validateUsername(input.senderUsername)
+      ? normalizeUsername(input.senderUsername)
+      : '';
+
+  const payload: Record<string, unknown> = {
+    senderUid: user.uid,
+    senderName: safeName,
+    senderEmail: user.email.slice(0, 254),
+    category: input.category,
+    subject: cleanSubject,
+    message: cleanMessage,
+    status: 'new',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (cleanUsername) {
+    payload.senderUsername = cleanUsername;
+  }
+
+  try {
+    await setDoc(doc(db, 'feedback', feedbackId), payload);
+    return {
+      id: feedbackId,
+      senderUid: user.uid,
+      senderName: safeName,
+      senderUsername: cleanUsername || undefined,
+      senderEmail: user.email.slice(0, 254),
+      category: input.category,
+      subject: cleanSubject,
+      message: cleanMessage,
+      status: 'new',
+      createdAtMs: Date.now(),
+      updatedAtMs: Date.now(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchMyFeedback(userId: string): Promise<FeedbackMessage[]> {
+  const colPath = 'feedback';
+  try {
+    const q = query(
+      collection(db, 'feedback'),
+      where('senderUid', '==', userId),
+      limit(40),
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => mapFeedbackDoc(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, colPath);
+  }
+}
+
+export async function fetchAllFeedbackAdmin(): Promise<FeedbackMessage[]> {
+  const colPath = 'feedback';
+  try {
+    const q = query(collection(db, 'feedback'), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => mapFeedbackDoc(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, colPath);
+  }
+}
+
+export async function updateFeedbackAdmin(
+  id: string,
+  status: FeedbackStatus,
+  adminReply?: string,
+): Promise<void> {
+  const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const path = `feedback/${safeId}`;
+  const payload: Record<string, unknown> = {
+    status,
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof adminReply === 'string') {
+    const trimmed = adminReply.trim().slice(0, 2000);
+    if (trimmed) {
+      payload.adminReply = trimmed;
+    }
+  }
+  try {
+    await updateDoc(doc(db, 'feedback', safeId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteFeedbackMessage(id: string): Promise<void> {
+  const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const path = `feedback/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'feedback', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AtSign,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -10,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { GoogleIcon } from './GoogleIcon';
+import { normalizeUsername, validateUsername } from '../lib/gamification';
 
 export type LoginMode = 'login' | 'signup' | 'reset';
 
@@ -23,7 +25,18 @@ interface LoginModalProps {
   onClearFeedback: () => void;
   onGoogleSignIn: () => void;
   onEmailSignIn: (email: string, password: string) => void;
-  onEmailSignUp: (email: string, password: string, displayName: string) => void;
+  onEmailSignUp: (
+    email: string,
+    password: string,
+    displayName: string,
+    username?: string,
+  ) => void;
+  onCheckUsernameAvailability?: (rawUsername: string) => Promise<{
+    clean: string;
+    validError: string | null;
+    available: boolean;
+    ownedByMe: boolean;
+  }>;
   onPasswordReset: (email: string) => Promise<boolean>;
   onApplyResetCode: (linkOrCode: string, newPassword: string) => Promise<void>;
 }
@@ -43,11 +56,18 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   onGoogleSignIn,
   onEmailSignIn,
   onEmailSignUp,
+  onCheckUsernameAvailability,
   onPasswordReset,
   onApplyResetCode,
 }) => {
   const [mode, setMode] = useState<LoginMode>(initialMode);
   const [displayName, setDisplayName] = useState('');
+  const [username, setUsername] = useState('');
+  const [checkingUser, setCheckingUser] = useState(false);
+  const [usernameStatus, setUsernameStatus] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -71,8 +91,51 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       setLocalError('');
       setShowPass(false);
       setUseCodeMode(false);
+      setUsernameStatus(null);
     }
   }, [open, initialMode]);
+
+  useEffect(() => {
+    if (!open || mode !== 'signup') return;
+    const clean = normalizeUsername(username);
+    if (!clean) {
+      setUsernameStatus(null);
+      setCheckingUser(false);
+      return;
+    }
+    const err = validateUsername(clean);
+    if (err) {
+      setUsernameStatus({ ok: false, text: err });
+      setCheckingUser(false);
+      return;
+    }
+    if (!onCheckUsernameAvailability) {
+      setUsernameStatus(null);
+      return;
+    }
+    let cancelled = false;
+    setCheckingUser(true);
+    const timer = window.setTimeout(() => {
+      void onCheckUsernameAvailability(clean).then((res) => {
+        if (cancelled) return;
+        setCheckingUser(false);
+        if (res.validError) {
+          setUsernameStatus({ ok: false, text: res.validError });
+        } else if (res.available) {
+          setUsernameStatus({ ok: true, text: `@${res.clean} ব্যবহার করা যাবে ✓` });
+        } else {
+          setUsernameStatus({
+            ok: false,
+            text: `@${res.clean} আগেই নেওয়া হয়ে গেছে। অন্য একটি দিন।`,
+          });
+        }
+      });
+    }, 320);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, mode, username, onCheckUsernameAvailability]);
 
   useEffect(() => {
     if (!open) return;
@@ -144,7 +207,19 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         setLocalError('আপনার নাম লিখুন (অন্তত ২ অক্ষর)।');
         return;
       }
-      onEmailSignUp(cleanEmail, password, cleanName);
+      const cleanUsername = normalizeUsername(username);
+      if (cleanUsername) {
+        const uErr = validateUsername(cleanUsername);
+        if (uErr) {
+          setLocalError(uErr);
+          return;
+        }
+        if (usernameStatus && !usernameStatus.ok) {
+          setLocalError(usernameStatus.text);
+          return;
+        }
+      }
+      onEmailSignUp(cleanEmail, password, cleanName, cleanUsername || undefined);
       return;
     }
 
@@ -177,9 +252,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       aria-modal="true"
       aria-labelledby="login-modal-title"
     >
-      <div className="animate-modal-enter relative w-full max-w-[448px] overflow-hidden rounded-3xl border border-line bg-surface shadow-[0_24px_60px_-16px_rgba(7,22,16,0.4)]">
+      <div className="animate-modal-enter relative flex max-h-[92vh] w-full max-w-[448px] flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-[0_24px_60px_-16px_rgba(7,22,16,0.4)]">
         {/* Top architectural emerald band */}
-        <div className="hero-surface relative px-7 pt-6 pb-5 text-white">
+        <div className="hero-surface relative shrink-0 px-7 pt-6 pb-5 text-white">
           <button
             type="button"
             onClick={onClose}
@@ -207,7 +282,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="px-7 py-5 space-y-4">
+        <div className="overflow-y-auto px-7 py-5 space-y-4">
           {/* Mode Switcher */}
           <div className="grid grid-cols-3 gap-1 rounded-xl bg-canvas p-1 border border-line">
             {(
@@ -261,26 +336,65 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
             {mode === 'signup' && (
-              <div>
-                <label
-                  htmlFor="auth-display-name"
-                  className="block text-xs font-semibold text-ink-muted mb-1"
-                >
-                  আপনার নাম
-                </label>
-                <div className="relative">
-                  <UserIcon className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-soft" />
-                  <input
-                    id="auth-display-name"
-                    type="text"
-                    autoComplete="name"
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="যেমন: রাফি আহমেদ"
-                    className="w-full rounded-xl border border-line bg-surface pl-9 pr-3.5 py-2.5 text-sm text-ink focus:border-emerald-brand focus:outline-none"
-                  />
+              <>
+                <div>
+                  <label
+                    htmlFor="auth-display-name"
+                    className="block text-xs font-semibold text-ink-muted mb-1"
+                  >
+                    আপনার নাম
+                  </label>
+                  <div className="relative">
+                    <UserIcon className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-soft" />
+                    <input
+                      id="auth-display-name"
+                      type="text"
+                      autoComplete="name"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      placeholder="যেমন: রাফি আহমেদ"
+                      className="w-full rounded-xl border border-line bg-surface pl-9 pr-3.5 py-2.5 text-sm text-ink focus:border-emerald-brand focus:outline-none"
+                    />
+                  </div>
                 </div>
-              </div>
+
+                <div>
+                  <label
+                    htmlFor="auth-username"
+                    className="block text-xs font-semibold text-ink-muted mb-1"
+                  >
+                    ইউজারনেম (ঐচ্ছিক — ইমেইল লুকিয়ে রাখতে)
+                  </label>
+                  <div className="relative">
+                    <AtSign className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-soft" />
+                    <input
+                      id="auth-username"
+                      type="text"
+                      autoComplete="username"
+                      maxLength={24}
+                      value={username}
+                      onChange={(e) => setUsername(normalizeUsername(e.target.value))}
+                      placeholder="rafi_bcs (a-z, 0-9, _)"
+                      className="w-full rounded-xl border border-line bg-surface pl-9 pr-3.5 py-2.5 text-sm text-ink focus:border-emerald-brand focus:outline-none"
+                    />
+                  </div>
+                  {checkingUser ? (
+                    <p className="mt-1 text-[11px] text-ink-soft">ইউজারনেম যাচাই হচ্ছে…</p>
+                  ) : usernameStatus ? (
+                    <p
+                      className={`mt-1 text-[11px] font-medium ${
+                        usernameStatus.ok ? 'text-ok' : 'text-bad'
+                      }`}
+                    >
+                      {usernameStatus.text}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-ink-soft">
+                      লিডারবোর্ডে অন্যদের সামনে ইমেইল নয়, শুধু @{username || 'username'} দেখাবে।
+                    </p>
+                  )}
+                </div>
+              </>
             )}
 
             {!(mode === 'reset' && useCodeMode) && (

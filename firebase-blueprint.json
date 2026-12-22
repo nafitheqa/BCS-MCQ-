@@ -22,6 +22,12 @@
           "description": "Verified email address (private PII).",
           "maxLength": 254
         },
+        "username": {
+          "type": "string",
+          "description": "Unique public lowercase handle (a-z, 0-9, underscore).",
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_]{3,24}$"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -186,6 +192,12 @@
           "description": "Public display name (never an email address).",
           "maxLength": 60
         },
+        "username": {
+          "type": "string",
+          "description": "Optional unique public lowercase handle (never contains '@').",
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_]{3,24}$"
+        },
         "xp": {
           "type": "number",
           "description": "Total experience points earned."
@@ -213,6 +225,91 @@
         }
       },
       "required": ["uid", "displayName", "xp", "streak", "accuracy", "sessionsCount", "correctTotal", "updatedAt"]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Public uniqueness claim mapping a lowercase handle to a user UID without exposing any email or PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this username.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the username claim was written."
+        }
+      },
+      "required": ["uid", "updatedAt"]
+    },
+    "FeedbackMessage": {
+      "title": "FeedbackMessage",
+      "description": "User-submitted feedback, question correction, bug report, or contact message addressed to the owner admin.",
+      "type": "object",
+      "properties": {
+        "senderUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the sender.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Display name of the sender.",
+          "maxLength": 80
+        },
+        "senderUsername": {
+          "type": "string",
+          "description": "Optional @username handle of the sender.",
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_]{3,24}$"
+        },
+        "senderEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Sender email address (private to sender and owner admin).",
+          "maxLength": 254
+        },
+        "category": {
+          "type": "string",
+          "enum": ["suggestion", "correction", "bug", "contact"],
+          "description": "Feedback category."
+        },
+        "subject": {
+          "type": "string",
+          "description": "Short subject line.",
+          "maxLength": 120
+        },
+        "message": {
+          "type": "string",
+          "description": "Detailed feedback or contact message.",
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "reviewed", "resolved"],
+          "description": "Triage status managed exclusively by owner admin."
+        },
+        "adminReply": {
+          "type": "string",
+          "description": "Optional response written by owner admin.",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when message was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": ["senderUid", "senderName", "senderEmail", "category", "subject", "message", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -227,6 +324,14 @@
     "/leaderboard/{userId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },
       "description": "Public non-PII leaderboard entries; users may only write their own document."
+    },
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameClaim" },
+      "description": "Unique public username ownership claims containing only uid and updatedAt (never email)."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/FeedbackMessage" },
+      "description": "User feedback and contact messages readable only by the sender and verified owner admin."
     },
     "/appConfig/{configId}": {
       "schema": { "$ref": "#/entities/AdminAppConfig" },

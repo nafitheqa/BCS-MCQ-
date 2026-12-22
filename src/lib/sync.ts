@@ -38,9 +38,25 @@ export function loadDB(): AppDB {
         sync.queue = Array.isArray(sync.queue)
           ? sync.queue.filter((o) => o && o.t !== 'del')
           : [];
+        const cachedQuestions: Question[] = Array.isArray(parsed.questions)
+          ? parsed.questions.filter(
+              (q: unknown): q is Question => {
+                if (!q || typeof q !== 'object') return false;
+                const item = q as Partial<Question>;
+                return (
+                  item.src !== 'cloud' &&
+                  typeof item.id === 'string' &&
+                  typeof item.cat === 'string' &&
+                  typeof item.q === 'string' &&
+                  Array.isArray(item.opts) &&
+                  item.opts.length >= 2 &&
+                  typeof item.ans === 'number'
+                );
+              },
+            )
+          : [];
         return {
-          // The published Google Sheet is the authoritative question bank
-          questions: [],
+          questions: cachedQuestions,
           history: Array.isArray(parsed.history) ? parsed.history : [],
           sync,
         };
@@ -115,7 +131,9 @@ export async function fetchQuestionsFromSheet(
   bad: number;
   removed: number;
 }> {
-  const csvUrl = normalizeSheetUrl(url);
+  const baseCsvUrl = normalizeSheetUrl(url);
+  const sep = baseCsvUrl.includes('?') ? '&' : '?';
+  const csvUrl = `${baseCsvUrl}${sep}_cb=${Date.now()}`;
   const response = await fetch(csvUrl, { cache: 'no-store' });
   if (!response.ok) {
     throw new Error(`Sheet পাওয়া যায়নি (HTTP ${response.status})`);

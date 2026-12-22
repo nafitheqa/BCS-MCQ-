@@ -3,11 +3,30 @@ export type TabId = 'lib' | 'exam' | 'hist' | 'rank' | 'profile' | 'up';
 export interface LeaderboardEntry {
   uid: string;
   displayName: string;
+  username?: string;
   xp: number;
   streak: number;
   accuracy: number;
   sessionsCount: number;
   correctTotal: number;
+  updatedAtMs?: number;
+}
+
+export type FeedbackCategory = 'suggestion' | 'correction' | 'bug' | 'contact';
+export type FeedbackStatus = 'new' | 'reviewed' | 'resolved';
+
+export interface FeedbackMessage {
+  id: string;
+  senderUid: string;
+  senderName: string;
+  senderUsername?: string;
+  senderEmail: string;
+  category: FeedbackCategory;
+  subject: string;
+  message: string;
+  status: FeedbackStatus;
+  adminReply?: string;
+  createdAtMs?: number;
   updatedAtMs?: number;
 }
 

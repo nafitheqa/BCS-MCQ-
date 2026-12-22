@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AtSign,
   Award,
   Check,
   CheckCircle2,
@@ -13,8 +14,10 @@ import {
   LogIn,
   LogOut,
   MailWarning,
+  MessageSquare,
   RefreshCw,
   Shield,
+  ShieldCheck,
   Star,
   Target,
   Trophy,
@@ -26,20 +29,32 @@ import { GoogleIcon } from './GoogleIcon';
 import {
   formatDurationCompact,
   getInitials,
+  normalizeUsername,
   sanitizePublicDisplayName,
+  validateUsername,
   type AchievementItem,
   type UserStats,
 } from '../lib/gamification';
 
 interface ProfileViewProps {
   user: User | null;
+  username?: string;
   stats: UserStats;
   userRank: number | null;
   avatarFailed: boolean;
+  autoOpenPasswordForm?: boolean;
+  onConsumeAutoOpenPasswordForm?: () => void;
   onAvatarError: () => void;
   onOpenLogin: () => void;
   onSignOut: () => void;
   onUpdateDisplayName: (newName: string) => Promise<void>;
+  onClaimUsername: (rawUsername: string) => Promise<void>;
+  onCheckUsernameAvailability: (rawUsername: string) => Promise<{
+    clean: string;
+    validError: string | null;
+    available: boolean;
+    ownedByMe: boolean;
+  }>;
   onSendPasswordReset: (email: string) => Promise<void>;
   onChangePasswordWithGoogle: (newPassword: string) => Promise<void>;
   onChangePasswordWithCurrent: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -47,6 +62,7 @@ interface ProfileViewProps {
   onRefreshVerification: () => Promise<void>;
   onGoLeaderboard: () => void;
   onGoExam: () => void;
+  onOpenFeedback: () => void;
 }
 
 const ACHIEVEMENT_ICONS: Record<AchievementItem['icon'], typeof Trophy> = {
@@ -66,13 +82,18 @@ const ACHIEVEMENT_ICONS: Record<AchievementItem['icon'], typeof Trophy> = {
  */
 export const ProfileView: React.FC<ProfileViewProps> = ({
   user,
+  username,
   stats,
   userRank,
   avatarFailed,
+  autoOpenPasswordForm,
+  onConsumeAutoOpenPasswordForm,
   onAvatarError,
   onOpenLogin,
   onSignOut,
   onUpdateDisplayName,
+  onClaimUsername,
+  onCheckUsernameAvailability,
   onSendPasswordReset,
   onChangePasswordWithGoogle,
   onChangePasswordWithCurrent,
@@ -80,10 +101,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onRefreshVerification,
   onGoLeaderboard,
   onGoExam,
+  onOpenFeedback,
 }) => {
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [savingName, setSavingName] = useState(false);
+  const [editingUsername, setEditingUsername] = useState(false);
+  const [draftUsername, setDraftUsername] = useState('');
+  const [checkingUsername, setCheckingUsername] = useState(false);
+  const [usernameStatus, setUsernameStatus] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+  const [savingUsername, setSavingUsername] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
   const [resetCooldown, setResetCooldown] = useState(0);
   const [verifyBusy, setVerifyBusy] = useState(false);
@@ -95,17 +125,72 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [confirmPass, setConfirmPass] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [pwBusy, setPwBusy] = useState(false);
+  const securitySectionRef = useRef<HTMLElement | null>(null);
 
   const hasGoogle = Boolean(user?.providerData.some((p) => p.providerId === 'google.com'));
   const hasPassword = Boolean(user?.providerData.some((p) => p.providerId === 'password'));
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (resetCooldown <= 0) return;
     const id = window.setInterval(() => {
       setResetCooldown((c) => (c > 0 ? c - 1 : 0));
     }, 1000);
     return () => window.clearInterval(id);
   }, [resetCooldown]);
+
+  useEffect(() => {
+    if (autoOpenPasswordForm && user) {
+      setPwFormOpen(true);
+      setSecError('');
+      onConsumeAutoOpenPasswordForm?.();
+      window.setTimeout(() => {
+        securitySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
+    }
+  }, [autoOpenPasswordForm, user, onConsumeAutoOpenPasswordForm]);
+
+  useEffect(() => {
+    if (!editingUsername) return;
+    const clean = normalizeUsername(draftUsername);
+    if (!clean) {
+      setUsernameStatus(null);
+      setCheckingUsername(false);
+      return;
+    }
+    const validErr = validateUsername(clean);
+    if (validErr) {
+      setUsernameStatus({ ok: false, text: validErr });
+      setCheckingUsername(false);
+      return;
+    }
+    if (username && clean === username) {
+      setUsernameStatus({ ok: true, text: 'এটিই আপনার বর্তমান ইউজারনেম।' });
+      setCheckingUsername(false);
+      return;
+    }
+    let cancelled = false;
+    setCheckingUsername(true);
+    const timer = window.setTimeout(() => {
+      void onCheckUsernameAvailability(clean).then((res) => {
+        if (cancelled) return;
+        setCheckingUsername(false);
+        if (res.validError) {
+          setUsernameStatus({ ok: false, text: res.validError });
+        } else if (res.available) {
+          setUsernameStatus({ ok: true, text: `@${res.clean} ব্যবহার করা যাবে ✓` });
+        } else {
+          setUsernameStatus({
+            ok: false,
+            text: `@${res.clean} আগেই নেওয়া হয়ে গেছে। অন্য একটি লিখুন।`,
+          });
+        }
+      });
+    }, 320);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [editingUsername, draftUsername, username, onCheckUsernameAvailability]);
 
   const displayName = user
     ? sanitizePublicDisplayName(user.displayName || user.email?.split('@')[0], 'শিক্ষার্থী')
@@ -127,6 +212,32 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setEditingName(false);
     } finally {
       setSavingName(false);
+    }
+  };
+
+  const startEditUsername = () => {
+    setDraftUsername(username || '');
+    setUsernameStatus(null);
+    setEditingUsername(true);
+  };
+
+  const saveUsername = async () => {
+    const clean = normalizeUsername(draftUsername);
+    const err = validateUsername(clean);
+    if (err) {
+      setUsernameStatus({ ok: false, text: err });
+      return;
+    }
+    setSavingUsername(true);
+    setUsernameStatus(null);
+    try {
+      await onClaimUsername(clean);
+      setEditingUsername(false);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'ইউজারনেম সেভ করা যায়নি।';
+      setUsernameStatus({ ok: false, text: msg });
+    } finally {
+      setSavingUsername(false);
     }
   };
 
@@ -281,9 +392,98 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
             )}
 
+            {/* Public @username pill/editor for ALL logged-in users (Email stays strictly private) */}
+            {user && (
+              <div className="pt-0.5">
+                {editingUsername ? (
+                  <div className="space-y-1.5 max-w-md">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative flex-1 min-w-[180px]">
+                        <AtSign className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#f0d07a]" />
+                        <input
+                          type="text"
+                          value={draftUsername}
+                          onChange={(e) => setDraftUsername(normalizeUsername(e.target.value))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void saveUsername();
+                            if (e.key === 'Escape') setEditingUsername(false);
+                          }}
+                          autoFocus
+                          maxLength={24}
+                          placeholder="rafi_bcs (a-z, 0-9, _)"
+                          className="w-full rounded-xl border border-white/25 bg-white/15 pl-8 pr-3 py-1.5 text-sm font-semibold text-white placeholder-white/55 focus:border-[#f0d07a] focus:outline-none"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={
+                          savingUsername ||
+                          checkingUsername ||
+                          Boolean(validateUsername(draftUsername)) ||
+                          (usernameStatus !== null && !usernameStatus.ok)
+                        }
+                        onClick={() => void saveUsername()}
+                        className="inline-flex h-8 items-center gap-1 rounded-xl bg-brass px-3 text-xs font-bold text-[#11221c] hover:brightness-105 disabled:opacity-55 cursor-pointer"
+                      >
+                        {savingUsername ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Check className="h-3.5 w-3.5" />
+                        )}
+                        সেভ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingUsername(false)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white hover:bg-white/20 cursor-pointer"
+                        aria-label="বাতিল"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    {checkingUsername ? (
+                      <p className="text-[11px] text-white/80">যাচাই করা হচ্ছে…</p>
+                    ) : usernameStatus ? (
+                      <p
+                        className={`text-[11.5px] font-medium ${
+                          usernameStatus.ok ? 'text-[#f0d07a]' : 'text-amber-200'
+                        }`}
+                      >
+                        {usernameStatus.text}
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-white/70">
+                        অন্য ব্যবহারকারীরা লিডারবোর্ডে আপনার ইমেইল নয়, শুধু @{draftUsername || 'username'} দেখবে।
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {username ? (
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-white/12 border border-white/15 px-2.5 py-0.5 text-xs font-bold text-[#f0d07a]">
+                        @{username}
+                      </span>
+                    ) : (
+                      <span className="text-[11.5px] text-white/75">
+                        লিডারবোর্ডে ইমেইল লুকানো থাকে — একটি ইউজারনেম সেট করুন:
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={startEditUsername}
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-white/90 hover:bg-white/20 transition-colors cursor-pointer"
+                    >
+                      <AtSign className="h-3 w-3" />
+                      {username ? 'ইউজারনেম বদলান' : '@username সেট করুন'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
             <p className="text-[13px] text-white/80">
               {stats.levelTitle}
-              {user?.email ? ` · ${user.email}` : ' · লোকাল প্রগ্রেস (ক্লাউডে সেভ করতে লগইন করুন)'}
+              {user?.email ? ` · ${user.email} (শুধু আপনি দেখছেন)` : ' · লোকাল প্রগ্রেস (ক্লাউডে সেভ করতে লগইন করুন)'}
             </p>
 
             {/* XP Progress bar */}
@@ -326,37 +526,72 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       </section>
 
-      {/* Email Verification Warning */}
-      {user && !user.emailVerified && (
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warn-line bg-warn-bg px-5 py-4 text-warn">
-          <div className="flex items-start gap-3 min-w-0">
-            <MailWarning className="h-5 w-5 shrink-0 mt-0.5" />
+      {/* Email Verification Warning (only shown when Owner Admin email needs verification for Admin Panel) */}
+      {user &&
+        !user.emailVerified &&
+        (user.email || '').trim().toLowerCase() === 'nafitheqa@gmail.com' && (
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warn-line bg-warn-bg px-5 py-4 text-warn">
+            <div className="flex items-start gap-3 min-w-0">
+              <MailWarning className="h-5 w-5 shrink-0 mt-0.5" />
+              <div className="text-xs leading-relaxed">
+                <p className="font-bold text-sm">Admin প্যানেল অ্যাক্সেসের জন্য ইমেইল ভেরিফাই বাকি</p>
+                <p className="mt-0.5">
+                  Admin প্যানেল খুলতে আপনার ইমেইলে পাঠানো ভেরিফিকেশন লিংকে ক্লিক করুন অথবা Google দিয়ে লগইন করুন।
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={verifyBusy}
+                onClick={() => void handleResendVerify()}
+                className="btn-secondary h-9 px-3 text-xs"
+              >
+                আবার লিংক পাঠান
+              </button>
+              <button
+                type="button"
+                disabled={verifyBusy}
+                onClick={() => void handleRefreshVerify()}
+                className="btn-primary h-9 px-3 text-xs"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${verifyBusy ? 'animate-spin' : ''}`} />
+                ভেরিফাই হয়েছে
+              </button>
+            </div>
+          </section>
+        )}
+
+      {/* Cross-Device App Password Setup Prompt for Google-only users */}
+      {user && hasGoogle && !hasPassword && (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-ok-line bg-emerald-tint/65 px-5 py-4 text-emerald-deep">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-deep text-[#f0d07a]">
+              <ShieldCheck className="h-4.5 w-4.5" />
+            </span>
             <div className="text-xs leading-relaxed">
-              <p className="font-bold text-sm">ইমেইল ভেরিফাই বাকি আছে</p>
-              <p className="mt-0.5">
-                র‍্যাংকিং ও ক্লাউড সিঙ্ক চালু করতে আপনার ইমেইলে পাঠানো ভেরিফিকেশন লিংকে ক্লিক করুন।
+              <p className="font-bold text-sm text-emerald-deep">
+                অন্য ডিভাইসে নিরাপদ লগইনের জন্য App Password সেট করুন
+              </p>
+              <p className="mt-0.5 text-ink-muted">
+                আপনি Google দিয়ে লগইন করেছেন। একবার একটি আলাদা <strong>App Password</strong> সেট করে নিলে অন্য ফোন বা কম্পিউটারে আপনার Gmail লগইন না করেই শুধু ইমেইল + App Password দিয়ে ঢুকতে পারবেন।
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              disabled={verifyBusy}
-              onClick={() => void handleResendVerify()}
-              className="btn-secondary h-9 px-3 text-xs"
-            >
-              আবার লিংক পাঠান
-            </button>
-            <button
-              type="button"
-              disabled={verifyBusy}
-              onClick={() => void handleRefreshVerify()}
-              className="btn-primary h-9 px-3 text-xs"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${verifyBusy ? 'animate-spin' : ''}`} />
-              ভেরিফাই হয়েছে
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setPwFormOpen(true);
+              setSecError('');
+              window.setTimeout(() => {
+                securitySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }, 80);
+            }}
+            className="btn-primary h-9 px-3.5 text-xs shrink-0"
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            App Password সেট করুন
+          </button>
         </section>
       )}
 
@@ -574,8 +809,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       </section>
 
       {/* Account & Security */}
-      <section className="surface-card rounded-2xl p-6 space-y-4">
-        <h3 className="text-base font-bold text-ink">একাউন্ট ও নিরাপত্তা</h3>
+      <section ref={securitySectionRef} className="surface-card rounded-2xl p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-bold text-ink">একাউন্ট ও নিরাপত্তা</h3>
+          {hasPassword && (
+            <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-tint border border-ok-line px-2.5 py-0.5 text-[11px] font-bold text-emerald-deep">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              App Password সক্রিয়
+            </span>
+          )}
+        </div>
 
         {user ? (
           <div className="space-y-3">
@@ -587,7 +830,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <p className="text-[11.5px] text-ink-muted mt-0.5">
                   লগইন মাধ্যম:{' '}
                   {user.providerData
-                    .map((p) => (p.providerId === 'google.com' ? 'Google' : 'ইমেইল ও পাসওয়ার্ড'))
+                    .map((p) => (p.providerId === 'google.com' ? 'Google' : 'ইমেইল + App Password'))
                     .join(' + ') || 'ইমেইল'}
                 </p>
               </div>
@@ -602,7 +845,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     className="btn-primary h-9 px-3 text-xs"
                   >
                     <KeyRound className="h-3.5 w-3.5" />
-                    {hasPassword ? 'পাসওয়ার্ড পরিবর্তন' : 'পাসওয়ার্ড সেট করুন'}
+                    {hasPassword ? 'পাসওয়ার্ড পরিবর্তন' : 'App Password সেট করুন'}
                   </button>
                 )}
                 {user.email && (
@@ -739,6 +982,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </button>
           </div>
         )}
+      </section>
+
+      {/* Contact & Feedback Card */}
+      <section className="surface-card rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-start gap-3 min-w-0 flex-1">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-tint text-emerald-deep">
+            <MessageSquare className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <h3 className="text-base font-bold text-ink">যোগাযোগ ও মতামত</h3>
+            <p className="text-xs text-ink-muted mt-0.5 leading-relaxed">
+              প্রশ্নের ভুল সংশোধন, নতুন পরামর্শ বা যেকোনো সমস্যার কথা অ্যাডমিনকে পাঠান এবং উত্তর দেখুন।
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenFeedback}
+          className="btn-primary h-10 px-4 text-xs shrink-0"
+        >
+          <MessageSquare className="h-4 w-4" />
+          মতামত পাঠান
+        </button>
       </section>
     </div>
   );

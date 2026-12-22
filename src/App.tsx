@@ -8,11 +8,15 @@ import {
   BookOpen,
   ClipboardCheck,
   History,
+  KeyRound,
   LogIn,
   LogOut,
+  MessageSquare,
   Shield,
+  ShieldCheck,
   Trophy,
   User as UserIcon,
+  X,
 } from 'lucide-react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { DEFAULT_ZOOM, ZOOM_KEY } from './lib/constants';
@@ -38,19 +42,26 @@ import {
   auth,
   changePasswordWithCurrent,
   changePasswordWithGoogleReauth,
+  claimUsername,
   clearCloudSessions,
   clearSheetsAccessToken,
   connectGoogleSheetsAdmin,
+  consumePendingUsername,
   deleteCloudQuestionsBatch,
+  deleteFeedbackMessage,
   fetchAdminConfig,
+  fetchAllFeedbackAdmin,
   fetchCloudQuestions,
   fetchCloudSessions,
   fetchLeaderboard,
+  fetchMyFeedback,
+  fetchUserPrivateData,
   formatAuthError,
   getSheetsAccessToken,
   hasGoogleProvider,
   hasPasswordProvider,
   isOwnerAdmin,
+  isUsernameAvailable,
   refreshCurrentUser,
   resendVerificationEmail,
   saveAdminConfig,
@@ -61,7 +72,9 @@ import {
   signInWithGoogle,
   signOutUser,
   signUpWithEmail,
+  submitUserFeedback,
   testConnection,
+  updateFeedbackAdmin,
   updateUserDisplayName,
   upsertLeaderboardEntry,
   upsertUserProfile,
@@ -81,6 +94,7 @@ import { ProfileView } from './components/ProfileView';
 import { AdminLockScreen } from './components/AdminLockScreen';
 import { AdminView } from './components/AdminView';
 import { GuideBookModal } from './components/GuideBookModal';
+import { FeedbackModal } from './components/FeedbackModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { LoginModal, type LoginMode } from './components/LoginModal';
 import { ResetPasswordModal } from './components/ResetPasswordModal';
@@ -90,6 +104,9 @@ import type {
   AppDB,
   ConfirmModalState,
   ExamSetup,
+  FeedbackCategory,
+  FeedbackMessage,
+  FeedbackStatus,
   HistoryEntry,
   LeaderboardEntry,
   Question,
@@ -126,6 +143,11 @@ export default function App() {
 
   const [tab, setTab] = useState<TabId>('lib');
   const [user, setUser] = useState<User | null>(null);
+  const [userUsername, setUserUsername] = useState<string>('');
+  const userUsernameRef = useRef(userUsername);
+  userUsernameRef.current = userUsername;
+  const [appPasswordDismissed, setAppPasswordDismissed] = useState(false);
+  const [autoOpenPasswordForm, setAutoOpenPasswordForm] = useState(false);
   const [, setAuthVersion] = useState(0);
   const [authReady, setAuthReady] = useState(false);
   const [cloudHistory, setCloudHistory] = useState<HistoryEntry[]>([]);
@@ -175,6 +197,11 @@ export default function App() {
   const [timeLeft, setTimeLeft] = useState(0);
 
   const [guideOpen, setGuideOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [myFeedback, setMyFeedback] = useState<FeedbackMessage[]>([]);
+  const [myFeedbackLoading, setMyFeedbackLoading] = useState(false);
+  const [adminFeedback, setAdminFeedback] = useState<FeedbackMessage[]>([]);
+  const [adminFeedbackLoading, setAdminFeedbackLoading] = useState(false);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [loginMode, setLoginMode] = useState<LoginMode>('login');
   const [resetOobCode, setResetOobCode] = useState<string | null>(() => {
@@ -260,9 +287,10 @@ export default function App() {
       historyList: HistoryEntry[],
       targetUser?: User | null,
       overrideName?: string,
+      overrideUsername?: string,
     ) => {
       const active = targetUser ?? userRef.current;
-      if (!active || !active.emailVerified) return;
+      if (!active) return;
       const computed = computeUserStats(historyList);
       try {
         await upsertLeaderboardEntry(
@@ -275,6 +303,7 @@ export default function App() {
             correctTotal: computed.correctTotal,
           },
           overrideName,
+          overrideUsername ?? (userUsernameRef.current || undefined),
         );
         await refreshLeaderboard();
       } catch {
@@ -289,6 +318,97 @@ export default function App() {
     void refreshLeaderboard();
   }, [refreshLeaderboard]);
 
+  const loadMyFeedback = useCallback(async (uidValue: string) => {
+    setMyFeedbackLoading(true);
+    try {
+      const items = await fetchMyFeedback(uidValue);
+      if (userRef.current?.uid === uidValue) {
+        setMyFeedback(items);
+      }
+    } catch {
+      // Non-fatal
+    } finally {
+      setMyFeedbackLoading(false);
+    }
+  }, []);
+
+  const loadAdminFeedback = useCallback(async () => {
+    if (!isOwnerAdmin(userRef.current)) return;
+    setAdminFeedbackLoading(true);
+    try {
+      const items = await fetchAllFeedbackAdmin();
+      if (isOwnerAdmin(userRef.current)) {
+        setAdminFeedback(items);
+      }
+    } catch {
+      // Non-fatal
+    } finally {
+      setAdminFeedbackLoading(false);
+    }
+  }, []);
+
+  const openFeedbackModal = useCallback(() => {
+    setFeedbackOpen(true);
+    if (userRef.current) {
+      void loadMyFeedback(userRef.current.uid);
+    }
+  }, [loadMyFeedback]);
+
+  const handleSubmitFeedback = async (input: {
+    category: FeedbackCategory;
+    subject: string;
+    message: string;
+  }) => {
+    const active = userRef.current;
+    if (!active) throw new Error('বার্তা পাঠাতে আগে লগইন করুন।');
+    const created = await submitUserFeedback(active, {
+      ...input,
+      senderUsername: userUsernameRef.current || undefined,
+    });
+    setMyFeedback((prev) => [created, ...prev]);
+    if (isOwnerAdmin(active)) {
+      setAdminFeedback((prev) => [created, ...prev]);
+    }
+    showToast('মতামত পাঠানো হয়েছে!');
+  };
+
+  const handleDeleteMyFeedback = async (id: string) => {
+    await deleteFeedbackMessage(id);
+    setMyFeedback((prev) => prev.filter((m) => m.id !== id));
+    setAdminFeedback((prev) => prev.filter((m) => m.id !== id));
+    showToast('বার্তা মুছে ফেলা হয়েছে');
+  };
+
+  const handleAdminUpdateFeedback = async (
+    id: string,
+    status: FeedbackStatus,
+    reply?: string,
+  ) => {
+    await updateFeedbackAdmin(id, status, reply);
+    const trimmedReply = reply?.trim();
+    const applyPatch = (list: FeedbackMessage[]) =>
+      list.map((m) =>
+        m.id === id
+          ? {
+              ...m,
+              status,
+              adminReply: trimmedReply ? trimmedReply : m.adminReply,
+              updatedAtMs: Date.now(),
+            }
+          : m,
+      );
+    setAdminFeedback(applyPatch);
+    setMyFeedback(applyPatch);
+    showToast(trimmedReply ? 'উত্তর পাঠানো হয়েছে' : 'স্ট্যাটাস আপডেট হয়েছে');
+  };
+
+  const handleAdminDeleteFeedback = async (id: string) => {
+    await deleteFeedbackMessage(id);
+    setAdminFeedback((prev) => prev.filter((m) => m.id !== id));
+    setMyFeedback((prev) => prev.filter((m) => m.id !== id));
+    showToast('বার্তা মুছে ফেলা হয়েছে');
+  };
+
   // Startup Firestore connectivity check + Firebase Auth listener
   useEffect(() => {
     void testConnection();
@@ -301,61 +421,90 @@ export default function App() {
 
       if (!nextUser) {
         clearSheetsAccessToken();
+        setUserUsername('');
+        setAppPasswordDismissed(false);
+        setAutoOpenPasswordForm(false);
         setSheetsMeta(null);
         setSheetsError('');
         setStaleCloudIds([]);
         setCloudHistory([]);
+        setMyFeedback([]);
+        setAdminFeedback([]);
         setTab((prev) => (prev === 'up' ? 'lib' : prev));
         return;
       }
 
-      if (nextUser.emailVerified) {
-        setCloudLoading(true);
-        try {
-          await upsertUserProfile(nextUser);
-          const sessions = await fetchCloudSessions(nextUser.uid);
-          if (userRef.current?.uid === nextUser.uid) {
-            setCloudHistory(sessions);
-            if (sessions.length > 0) {
-              void syncUserLeaderboard(sessions, nextUser);
-            }
+      setCloudLoading(true);
+      try {
+        await upsertUserProfile(nextUser);
+        const [privateData, sessions, userMessages] = await Promise.all([
+          fetchUserPrivateData(nextUser.uid).catch(() => null),
+          fetchCloudSessions(nextUser.uid),
+          fetchMyFeedback(nextUser.uid).catch(() => [] as FeedbackMessage[]),
+        ]);
+        let resolvedUsername = privateData?.username || '';
+        const pendingHandle = consumePendingUsername(nextUser.uid);
+        if (pendingHandle && !resolvedUsername) {
+          try {
+            resolvedUsername = await claimUsername(
+              nextUser,
+              pendingHandle,
+              undefined,
+              sessions.length > 0 ? computeUserStats(sessions) : undefined,
+            );
+            showToast(`ইউজারনেম @${resolvedUsername} সেট হয়েছে!`);
+          } catch {
+            showToast(
+              `আগে চাওয়া @${pendingHandle} নেওয়া হয়ে গেছে — প্রোফাইল থেকে নতুন ইউজারনেম সেট করুন।`,
+            );
           }
-          if (isOwnerAdmin(nextUser)) {
-            const [cfg, existingCloud] = await Promise.all([
-              fetchAdminConfig(),
-              fetchCloudQuestions().catch(() => [] as Question[]),
-            ]);
-            if (userRef.current?.uid === nextUser.uid) {
-              setStaleCloudIds(existingCloud.map((q) => q.id));
-            }
-            if (cfg && cfg.sheetUrl) {
-              persistDB((prev) => ({
-                ...prev,
-                sync: {
-                  ...prev.sync,
-                  url: cfg.sheetUrl,
-                  mirror: cfg.mirror,
-                },
-              }));
-            }
-            if (cfg && cfg.editSheetUrl) {
-              setEditSheetUrl(cfg.editSheetUrl);
-              try {
-                localStorage.setItem(EDIT_SHEET_URL_KEY, cfg.editSheetUrl);
-              } catch {
-                // ignore
-              }
-            }
-          }
-        } catch (err) {
-          console.error('Auth sync error:', err);
-        } finally {
-          setCloudLoading(false);
         }
+        if (userRef.current?.uid === nextUser.uid) {
+          setUserUsername(resolvedUsername);
+          userUsernameRef.current = resolvedUsername;
+          setCloudHistory(sessions);
+          setMyFeedback(userMessages);
+          if (sessions.length > 0) {
+            void syncUserLeaderboard(sessions, nextUser, undefined, resolvedUsername || undefined);
+          }
+        }
+        if (isOwnerAdmin(nextUser)) {
+          const [cfg, existingCloud, inboxItems] = await Promise.all([
+            fetchAdminConfig(),
+            fetchCloudQuestions().catch(() => [] as Question[]),
+            fetchAllFeedbackAdmin().catch(() => [] as FeedbackMessage[]),
+          ]);
+          if (userRef.current?.uid === nextUser.uid) {
+            setStaleCloudIds(existingCloud.map((q) => q.id));
+            setAdminFeedback(inboxItems);
+          }
+          if (cfg && cfg.sheetUrl) {
+            persistDB((prev) => ({
+              ...prev,
+              sync: {
+                ...prev.sync,
+                url: cfg.sheetUrl,
+                mirror: cfg.mirror,
+              },
+            }));
+          }
+          if (cfg && cfg.editSheetUrl) {
+            setEditSheetUrl(cfg.editSheetUrl);
+            try {
+              localStorage.setItem(EDIT_SHEET_URL_KEY, cfg.editSheetUrl);
+            } catch {
+              // ignore
+            }
+          }
+        }
+      } catch (err) {
+        console.error('Auth sync error:', err);
+      } finally {
+        setCloudLoading(false);
       }
     });
     return unsub;
-  }, [persistDB, syncUserLeaderboard]);
+  }, [persistDB, showToast, syncUserLeaderboard]);
 
   // Clear #admin URL hash if accessed by anyone who is not the verified owner
   useEffect(() => {
@@ -418,15 +567,24 @@ export default function App() {
     email: string,
     password: string,
     displayName: string,
+    username?: string,
   ) => {
     setAuthBusy(true);
     setAuthError('');
     setAuthNotice('');
     try {
-      await signUpWithEmail(email, password, displayName);
+      const { claimedUsername } = await signUpWithEmail(email, password, displayName, username);
+      if (claimedUsername) {
+        setUserUsername(claimedUsername);
+        userUsernameRef.current = claimedUsername;
+      }
       setLoginModalOpen(false);
       setTab('profile');
-      showToast('একাউন্ট তৈরি হয়েছে! ইমেইলে পাঠানো ভেরিফিকেশন লিংক নিশ্চিত করুন।');
+      showToast(
+        claimedUsername
+          ? `স্বাগতম! আপনার @${claimedUsername} একাউন্ট তৈরি ও সিঙ্ক সম্পন্ন হয়েছে।`
+          : 'স্বাগতম! আপনার নতুন একাউন্ট তৈরি ও সিঙ্ক সম্পন্ন হয়েছে।',
+      );
     } catch (err) {
       const msg = formatAuthError(err);
       setAuthError(msg);
@@ -504,10 +662,31 @@ export default function App() {
         setAuthVersion((v) => v + 1);
         if (refreshed.emailVerified) {
           await upsertUserProfile(refreshed);
-          const sessions = await fetchCloudSessions(refreshed.uid);
+          const [privateData, sessions] = await Promise.all([
+            fetchUserPrivateData(refreshed.uid).catch(() => null),
+            fetchCloudSessions(refreshed.uid),
+          ]);
+          let resolvedUsername = privateData?.username || '';
+          const pendingHandle = consumePendingUsername(refreshed.uid);
+          if (pendingHandle && !resolvedUsername) {
+            try {
+              resolvedUsername = await claimUsername(
+                refreshed,
+                pendingHandle,
+                undefined,
+                sessions.length > 0 ? computeUserStats(sessions) : undefined,
+              );
+            } catch {
+              showToast(
+                `আগে চাওয়া @${pendingHandle} নেওয়া হয়ে গেছে — প্রোফাইল থেকে নতুন ইউজারনেম সেট করুন।`,
+              );
+            }
+          }
+          setUserUsername(resolvedUsername);
+          userUsernameRef.current = resolvedUsername;
           setCloudHistory(sessions);
           if (sessions.length > 0) {
-            void syncUserLeaderboard(sessions, refreshed);
+            void syncUserLeaderboard(sessions, refreshed, undefined, resolvedUsername || undefined);
           }
           showToast('ইমেইল ভেরিফাই সম্পন্ন হয়েছে!');
         } else {
@@ -532,6 +711,28 @@ export default function App() {
     } catch (err) {
       showToast(formatAuthError(err));
     }
+  };
+
+  const handleClaimUsername = async (rawUsername: string) => {
+    const active = userRef.current;
+    if (!active) return;
+    const computed = computeUserStats(cloudHistory);
+    const claimed = await claimUsername(
+      active,
+      rawUsername,
+      userUsernameRef.current || undefined,
+      {
+        xp: computed.xp,
+        streak: computed.streak,
+        accuracy: computed.accuracy,
+        sessionsCount: computed.sessionsCount,
+        correctTotal: computed.correctTotal,
+      },
+    );
+    setUserUsername(claimed);
+    userUsernameRef.current = claimed;
+    void refreshLeaderboard();
+    showToast(`ইউজারনেম @${claimed} সেট হয়েছে!`);
   };
 
   const handleUnlockAdminPanel = async (password: string) => {
@@ -596,11 +797,16 @@ export default function App() {
     try {
       await signOutUser();
       clearSheetsAccessToken();
+      setUserUsername('');
+      setAppPasswordDismissed(false);
+      setAutoOpenPasswordForm(false);
       setAdminPanelUnlocked(false);
       setSheetsMeta(null);
       setSheetsError('');
       setSheetAddFeedback(null);
       setCloudHistory([]);
+      setMyFeedback([]);
+      setAdminFeedback([]);
       setTab('lib');
       if (window.location.hash === '#admin') {
         window.history.replaceState(
@@ -634,7 +840,11 @@ export default function App() {
       const url = current.sync.url;
       if (!url || syncingRef.current) return;
 
-      if (!forceBypassHold && current.sync.holdUntil > Date.now()) {
+      if (
+        !forceBypassHold &&
+        current.questions.length > 0 &&
+        current.sync.holdUntil > Date.now()
+      ) {
         if (!silent) {
           setConfirmState({
             message:
@@ -839,7 +1049,7 @@ export default function App() {
         cm,
       };
       const activeUser = userRef.current;
-      if (activeUser && activeUser.emailVerified) {
+      if (activeUser) {
         setCloudHistory((prev) => {
           const nextList = [entry, ...prev].slice(0, 100);
           void syncUserLeaderboard(nextList, activeUser);
@@ -1324,14 +1534,23 @@ export default function App() {
               showToast('বাতিল: প্রশ্নটি আগে থেকেই Google Sheet-এ আছে!');
               return;
             }
-            persistDB((prev) => ({
-              ...prev,
-              questions: [...res.addedQuestions, ...prev.questions],
-              sync: {
-                ...prev.sync,
-                holdUntil: Date.now() + 6 * 60000,
-              },
-            }));
+            const hadExisting = dbRef.current.questions.length > 0;
+            persistDB((prev) => {
+              const nextQuestions = [...res.addedQuestions, ...prev.questions];
+              return {
+                ...prev,
+                questions: nextQuestions,
+                sync: {
+                  ...prev.sync,
+                  last: Date.now(),
+                  msg: `ok|Sheet থেকে ${nextQuestions.length}টি প্রশ্ন লোড হয়েছে`,
+                  holdUntil: prev.questions.length > 0 ? Date.now() + 3 * 60000 : 0,
+                },
+              };
+            });
+            if (!hadExisting && dbRef.current.sync.url) {
+              void runSync(true, true);
+            }
             const okText = `সফল: Google Sheet (${res.sheetTitle})-এ ${res.updatedRows}টি প্রশ্ন যোগ হয়েছে।${
               res.skippedDuplicates > 0
                 ? ` (${res.skippedDuplicates}টি duplicate বাতিল করা হয়েছে।)`
@@ -1499,6 +1718,10 @@ export default function App() {
   ];
 
   const activeTab: TabId = tab === 'up' && !isAdmin ? 'lib' : tab;
+  const unreadFeedbackCount = useMemo(
+    () => adminFeedback.filter((m) => m.status === 'new').length,
+    [adminFeedback],
+  );
 
   return (
     <div className="min-h-screen bg-canvas text-ink pb-24 lg:pb-10">
@@ -1507,8 +1730,8 @@ export default function App() {
           {/* Sidebar (Desktop) / Compact Top Header (Mobile & Tablet) */}
           <aside className="no-print lg:sticky lg:top-8 space-y-4 pt-4 lg:pt-0">
             {/* Brand Card */}
-            <header className="hero-surface flex items-center justify-between lg:block rounded-2xl px-5 py-4 lg:p-6 text-white">
-              <div className="flex items-center gap-3.5">
+            <header className="hero-surface flex items-center justify-between gap-2 lg:block rounded-2xl px-5 py-4 lg:p-6 text-white">
+              <div className="flex items-center gap-3.5 min-w-0">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brass text-[#11221c] font-bold text-sm shadow-[inset_0_1px_0_rgba(255,248,224,0.6),0_3px_10px_rgba(0,0,0,0.2)]">
                   BCS
                 </div>
@@ -1521,6 +1744,16 @@ export default function App() {
                   </p>
                 </div>
               </div>
+
+              {/* Mobile / Tablet Quick Contact & Feedback Trigger */}
+              <button
+                type="button"
+                onClick={openFeedbackModal}
+                className="flex lg:hidden shrink-0 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20 transition-colors cursor-pointer"
+              >
+                <MessageSquare className="h-3.5 w-3.5 text-[#f0d07a]" />
+                <span>মতামত</span>
+              </button>
 
               {/* Compact Summary Stats */}
               <div className="hidden lg:grid grid-cols-3 gap-2 mt-6 pt-5 border-t border-white/15 text-center">
@@ -1573,9 +1806,14 @@ export default function App() {
                     >
                       <Icon className="h-[17px] w-[17px]" />
                     </span>
-                    <span className="min-w-0">
-                      <span className="block text-[14px] font-semibold leading-tight">
-                        {item.label}
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5 text-[14px] font-semibold leading-tight">
+                        <span>{item.label}</span>
+                        {item.id === 'up' && unreadFeedbackCount > 0 && (
+                          <span className="rounded-md bg-brass px-1.5 py-0.5 text-[10px] font-bold text-[#11221c] tabular-nums">
+                            {unreadFeedbackCount}
+                          </span>
+                        )}
                       </span>
                       <span
                         className={`hidden lg:block text-[11.5px] leading-normal mt-0.5 ${
@@ -1679,10 +1917,77 @@ export default function App() {
                 )}
               </div>
             </div>
+
+            {/* Desktop Contact & Feedback Card */}
+            <button
+              type="button"
+              onClick={openFeedbackModal}
+              className="surface-card hidden lg:flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left transition-all hover:border-emerald-brand/50 hover:shadow-sm cursor-pointer"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-tint text-emerald-deep">
+                <MessageSquare className="h-4 w-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-bold text-ink">
+                  যোগাযোগ ও মতামত
+                </span>
+                <span className="block text-[11px] text-ink-soft truncate mt-0.5">
+                  পরামর্শ, ভুল সংশোধন বা বার্তা
+                </span>
+              </span>
+              {isAdmin && unreadFeedbackCount > 0 && (
+                <span className="rounded-md bg-warn-bg border border-warn-line px-1.5 py-0.5 text-[10.5px] font-bold text-warn tabular-nums">
+                  {unreadFeedbackCount}
+                </span>
+              )}
+            </button>
           </aside>
 
           {/* Main Workspace */}
           <main className="app-zoom-target mt-5 lg:mt-0 min-w-0">
+            {user &&
+              hasGoogleProvider(user) &&
+              !hasPasswordProvider(user) &&
+              !appPasswordDismissed &&
+              activeTab !== 'profile' && (
+                <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-ok-line bg-emerald-tint/70 px-4 py-3 text-emerald-deep shadow-sm">
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-deep text-[#f0d07a]">
+                      <ShieldCheck className="h-4 w-4" />
+                    </span>
+                    <div className="text-xs leading-relaxed">
+                      <p className="font-bold text-emerald-deep">
+                        অন্য ডিভাইসে সহজে লগইনের জন্য App Password সেট করুন
+                      </p>
+                      <p className="text-ink-muted">
+                        এতে অন্য ব্রাউজার বা ফোনে আপনার Gmail লগইন না করেই শুধু ইমেইল + আলাদা App Password দিয়ে ঢুকতে পারবেন।
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAutoOpenPasswordForm(true);
+                        goTab('profile');
+                      }}
+                      className="btn-primary h-8 px-3 text-xs"
+                    >
+                      <KeyRound className="h-3.5 w-3.5" />
+                      এখনই সেট করুন
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAppPasswordDismissed(true)}
+                      aria-label="পরে করব"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-ok-line bg-white/70 text-ink-muted hover:bg-white hover:text-ink cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
             {activeTab === 'lib' && (
               <LibraryView
                 questions={db.questions}
@@ -1791,7 +2096,7 @@ export default function App() {
                 loading={leaderboardLoading}
                 currentUserId={user?.uid}
                 currentUserXp={userStats.xp}
-                isVerifiedUser={Boolean(user?.emailVerified)}
+                isSignedIn={Boolean(user)}
                 onRefresh={() => void refreshLeaderboard()}
                 onOpenLogin={() => openLoginModal('login')}
               />
@@ -1800,9 +2105,12 @@ export default function App() {
             {activeTab === 'profile' && (
               <ProfileView
                 user={user}
+                username={userUsername || undefined}
                 stats={userStats}
                 userRank={userRank}
                 avatarFailed={avatarFailed}
+                autoOpenPasswordForm={autoOpenPasswordForm}
+                onConsumeAutoOpenPasswordForm={() => setAutoOpenPasswordForm(false)}
                 onAvatarError={() => setAvatarFailed(true)}
                 onOpenLogin={() => openLoginModal('login')}
                 onSignOut={() => {
@@ -1814,6 +2122,10 @@ export default function App() {
                   });
                 }}
                 onUpdateDisplayName={handleUpdateDisplayName}
+                onClaimUsername={handleClaimUsername}
+                onCheckUsernameAvailability={(raw) =>
+                  isUsernameAvailable(raw, user?.uid)
+                }
                 onSendPasswordReset={handleSendResetDirect}
                 onChangePasswordWithGoogle={handleProfilePasswordWithGoogle}
                 onChangePasswordWithCurrent={handleProfilePasswordWithCurrent}
@@ -1821,6 +2133,7 @@ export default function App() {
                 onRefreshVerification={handleRefreshVerification}
                 onGoLeaderboard={() => goTab('rank')}
                 onGoExam={() => goTab('exam')}
+                onOpenFeedback={openFeedbackModal}
               />
             )}
 
@@ -1916,6 +2229,11 @@ export default function App() {
                 onConnectSheets={(url) => void handleConnectSheets(url)}
                 onDisconnectSheets={handleDisconnectSheets}
                 onClearCloudQuestions={handleClearCloudQuestions}
+                feedbackItems={adminFeedback}
+                feedbackLoading={adminFeedbackLoading}
+                onRefreshFeedback={() => void loadAdminFeedback()}
+                onUpdateFeedback={handleAdminUpdateFeedback}
+                onDeleteFeedback={handleAdminDeleteFeedback}
                 onConfirm={setConfirmState}
                 onToast={showToast}
               />
@@ -1985,6 +2303,9 @@ export default function App() {
                     active ? 'text-emerald-brand scale-[1.06]' : 'text-ink-soft'
                   }`}
                 />
+                {item.id === 'up' && unreadFeedbackCount > 0 && (
+                  <span className="absolute top-1.5 right-3 h-2 w-2 rounded-full bg-amber-500" />
+                )}
                 <span className="truncate max-w-full px-0.5">{item.bn}</span>
               </button>
             );
@@ -2008,9 +2329,10 @@ export default function App() {
         }}
         onGoogleSignIn={() => void handleGoogleSignIn()}
         onEmailSignIn={(email, password) => void handleEmailSignIn(email, password)}
-        onEmailSignUp={(email, password, displayName) =>
-          void handleEmailSignUp(email, password, displayName)
+        onEmailSignUp={(email, password, displayName, username) =>
+          void handleEmailSignUp(email, password, displayName, username)
         }
+        onCheckUsernameAvailability={(raw) => isUsernameAvailable(raw)}
         onPasswordReset={(email) => handlePasswordReset(email)}
         onApplyResetCode={(linkOrCode, newPassword) =>
           handleApplyResetCode(linkOrCode, newPassword)
@@ -2023,6 +2345,18 @@ export default function App() {
         questions={db.questions}
         onClose={() => setGuideOpen(false)}
         onToast={showToast}
+      />
+
+      <FeedbackModal
+        open={feedbackOpen}
+        user={user}
+        username={userUsername || undefined}
+        myMessages={myFeedback}
+        loadingMessages={myFeedbackLoading}
+        onClose={() => setFeedbackOpen(false)}
+        onOpenLogin={() => openLoginModal('login')}
+        onSubmit={handleSubmitFeedback}
+        onDeleteMine={handleDeleteMyFeedback}
       />
 
       <ResetPasswordModal

@@ -222,8 +222,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 এখনো কোনো প্রশ্ন লোড হয়নি
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-ink-muted">
-                {syncMessage ||
-                  'Google Sheet থেকে প্রশ্ন আনতে নিচের বাটনে চাপুন অথবা Admin প্যানেল থেকে সংযোগ পরীক্ষা করুন।'}
+                {(syncStatus === 'er' && syncMessage) ||
+                  'Google Sheet থেকে প্রশ্ন আনতে নিচের বাটনে চাপুন অথবা কিছুক্ষণ পর আবার চেষ্টা করুন।'}
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <button
