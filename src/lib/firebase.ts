@@ -41,15 +41,21 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 import {
   normalizeUsername,
+  sanitizeArchivedStats,
   sanitizePublicDisplayName,
   validateUsername,
 } from './gamification';
 import type {
+  ArchivedStats,
   FeedbackCategory,
   FeedbackMessage,
   FeedbackStatus,
   HistoryEntry,
   LeaderboardEntry,
+  MistakeReport,
+  MistakeReportSource,
+  MistakeReportStatus,
+  MistakeReportType,
   Question,
   TicketReply,
 } from '../types';
@@ -481,18 +487,40 @@ export async function upsertUserProfile(
 
 export async function fetchUserPrivateData(
   userId: string,
-): Promise<{ username?: string } | null> {
+): Promise<{ username?: string; archivedStats?: ArchivedStats } | null> {
   const path = `users/${userId}`;
   try {
     const snap = await getDoc(doc(db, 'users', userId));
     if (!snap.exists()) return null;
     const data = snap.data();
     const raw = typeof data.username === 'string' ? normalizeUsername(data.username) : '';
+    const archivedStats =
+      data.archivedStats && typeof data.archivedStats === 'object'
+        ? sanitizeArchivedStats(data.archivedStats as Partial<ArchivedStats>)
+        : undefined;
     return {
       username: raw && !validateUsername(raw) ? raw : undefined,
+      archivedStats,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function saveArchivedStats(
+  userId: string,
+  stats: ArchivedStats,
+): Promise<ArchivedStats> {
+  const path = `users/${userId}`;
+  const clean = sanitizeArchivedStats(stats);
+  try {
+    await updateDoc(doc(db, 'users', userId), {
+      archivedStats: clean,
+      updatedAt: serverTimestamp(),
+    });
+    return clean;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
@@ -1640,4 +1668,198 @@ export async function respondToDeletionRequestUser(
     }
   }
 }
+
+// ---------- Question Mistake Reports (/mistakeReports/{reportId}) ----------
+
+function mapMistakeReportDoc(id: string, data: Record<string, unknown>): MistakeReport {
+  const createdTs = data.createdAt as { toMillis?: () => number } | undefined;
+  const updatedTs = data.updatedAt as { toMillis?: () => number } | undefined;
+  const resolvedTs = data.resolvedAt as { toMillis?: () => number } | undefined;
+  const rawType = String(data.mistakeType || 'other');
+  const mistakeType: MistakeReportType =
+    rawType === 'wrong_answer' ||
+    rawType === 'typo' ||
+    rawType === 'explanation' ||
+    rawType === 'options'
+      ? rawType
+      : 'other';
+  const rawSource = String(data.source || 'library');
+  const source: MistakeReportSource =
+    rawSource === 'practice' || rawSource === 'exam' || rawSource === 'review'
+      ? rawSource
+      : 'library';
+  const rawStatus = String(data.status || 'open');
+  const status: MistakeReportStatus = rawStatus === 'resolved' ? 'resolved' : 'open';
+  const rawUsername =
+    typeof data.reporterUsername === 'string'
+      ? normalizeUsername(data.reporterUsername)
+      : '';
+
+  return {
+    id,
+    reporterUid: String(data.reporterUid || ''),
+    reporterName: sanitizePublicDisplayName(String(data.reporterName || ''), 'শিক্ষার্থী'),
+    reporterUsername: rawUsername && !validateUsername(rawUsername) ? rawUsername : undefined,
+    questionId: String(data.questionId || ''),
+    questionCat: String(data.questionCat || ''),
+    questionText: String(data.questionText || ''),
+    questionRef: String(data.questionRef || ''),
+    mistakeType,
+    comment: String(data.comment || ''),
+    source,
+    status,
+    adminNote: typeof data.adminNote === 'string' ? data.adminNote : undefined,
+    resolvedAtMs: typeof resolvedTs?.toMillis === 'function' ? resolvedTs.toMillis() : undefined,
+    createdAtMs: typeof createdTs?.toMillis === 'function' ? createdTs.toMillis() : undefined,
+    updatedAtMs: typeof updatedTs?.toMillis === 'function' ? updatedTs.toMillis() : undefined,
+  };
+}
+
+export async function submitMistakeReport(
+  user: User,
+  input: {
+    questionId: string;
+    questionCat: string;
+    questionText: string;
+    questionRef: string;
+    mistakeType: MistakeReportType;
+    comment: string;
+    source: MistakeReportSource;
+  },
+  username?: string,
+): Promise<MistakeReport> {
+  const cleanComment = input.comment.trim().slice(0, 1500);
+  if (cleanComment.length < 5) {
+    throw new Error('ভুলের বিবরণ অন্তত ৫ অক্ষরের হতে হবে।');
+  }
+  const cleanName = sanitizePublicDisplayName(user.displayName || '', 'শিক্ষার্থী').slice(0, 80);
+  const cleanUsername = username ? normalizeUsername(username) : '';
+  const hasValidUsername = Boolean(cleanUsername && !validateUsername(cleanUsername));
+  const cleanQuestionId = (input.questionId || 'unknown').trim().slice(0, 128);
+  const cleanQuestionCat = (input.questionCat || 'Uncategorized').trim().slice(0, 120);
+  const cleanQuestionText = (input.questionText || '').trim().slice(0, 1000);
+  const cleanQuestionRef = (input.questionRef || cleanQuestionCat).trim().slice(0, 200);
+
+  if (!cleanQuestionText) {
+    throw new Error('প্রশ্নের তথ্য পাওয়া যায়নি।');
+  }
+
+  const ref = doc(collection(db, 'mistakeReports'));
+  const path = `mistakeReports/${ref.id}`;
+  const payload: Record<string, unknown> = {
+    reporterUid: user.uid,
+    reporterName: cleanName,
+    questionId: cleanQuestionId,
+    questionCat: cleanQuestionCat,
+    questionText: cleanQuestionText,
+    questionRef: cleanQuestionRef,
+    mistakeType: input.mistakeType,
+    comment: cleanComment,
+    source: input.source,
+    status: 'open',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (hasValidUsername) {
+    payload.reporterUsername = cleanUsername;
+  }
+
+  try {
+    await setDoc(ref, payload);
+    const now = Date.now();
+    return {
+      id: ref.id,
+      reporterUid: user.uid,
+      reporterName: cleanName,
+      reporterUsername: hasValidUsername ? cleanUsername : undefined,
+      questionId: cleanQuestionId,
+      questionCat: cleanQuestionCat,
+      questionText: cleanQuestionText,
+      questionRef: cleanQuestionRef,
+      mistakeType: input.mistakeType,
+      comment: cleanComment,
+      source: input.source,
+      status: 'open',
+      createdAtMs: now,
+      updatedAtMs: now,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchAdminMistakeReports(): Promise<MistakeReport[]> {
+  const path = 'mistakeReports';
+  try {
+    const q = query(
+      collection(db, path),
+      orderBy('createdAt', 'desc'),
+      limit(200),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) =>
+      mapMistakeReportDoc(d.id, d.data() as Record<string, unknown>),
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export function subscribeAdminMistakeReports(
+  onData: (reports: MistakeReport[]) => void,
+  onError?: (err: unknown) => void,
+): () => void {
+  const path = 'mistakeReports';
+  const q = query(
+    collection(db, path),
+    orderBy('createdAt', 'desc'),
+    limit(200),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(
+        snap.docs.map((d) =>
+          mapMistakeReportDoc(d.id, d.data() as Record<string, unknown>),
+        ),
+      );
+    },
+    (error) => {
+      if (onError) onError(error);
+      else console.error('Mistake reports subscription error:', error);
+    },
+  );
+}
+
+export async function updateMistakeReportStatusAdmin(
+  user: User,
+  report: MistakeReport,
+  status: MistakeReportStatus,
+  adminNote?: string,
+): Promise<void> {
+  if (!isOwnerAdmin(user)) {
+    throw new Error('শুধুমাত্র অনুমোদিত Admin রিপোর্টের অবস্থা পরিবর্তন করতে পারেন।');
+  }
+  const safeId = report.id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const path = `mistakeReports/${safeId}`;
+  const payload: Record<string, unknown> = {
+    status,
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof adminNote === 'string') {
+    const trimmed = adminNote.trim().slice(0, 500);
+    payload.adminNote = trimmed;
+  }
+  if (status === 'resolved') {
+    payload.resolvedAt = serverTimestamp();
+  } else {
+    payload.resolvedAt = deleteField();
+  }
+  try {
+    await updateDoc(doc(db, 'mistakeReports', safeId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 

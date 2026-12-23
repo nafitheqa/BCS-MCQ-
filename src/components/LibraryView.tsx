@@ -17,6 +17,8 @@ import {
   Pencil,
   AlertCircle,
   CheckCircle2,
+  Flag,
+  FilePlus2,
 } from 'lucide-react';
 import { OPTION_LETTERS } from '../lib/constants';
 import {
@@ -28,7 +30,12 @@ import {
 } from '../lib/parser';
 import { parseSyncMessage } from '../lib/sync';
 import { MathText } from './MathText';
-import type { ConfirmModalState, Question, SyncState } from '../types';
+import type {
+  ConfirmModalState,
+  Question,
+  ReportMistakeTarget,
+  SyncState,
+} from '../types';
 
 interface LibraryViewProps {
   questions: Question[];
@@ -57,6 +64,9 @@ interface LibraryViewProps {
   onConfirm: (state: ConfirmModalState) => void;
   onToast: (msg: string) => void;
   onGoAdmin: () => void;
+  onReportMistake?: (target: ReportMistakeTarget) => void;
+  onOpenSubmitQuestion?: () => void;
+  highlightQuestionRequest?: { questionId: string; nonce: number } | null;
 }
 
 const PAGE_STEP = 60;
@@ -88,10 +98,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onConfirm,
   onToast,
   onGoAdmin,
+  onReportMistake,
+  onOpenSubmitQuestion,
+  highlightQuestionRequest,
 }) => {
   const [visibleLimit, setVisibleLimit] = useState(PAGE_STEP);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
 
   // Edit form controlled state
   const [editCat, setEditCat] = useState('');
@@ -120,6 +134,30 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       return normText(q.q + ' ' + q.opts.join(' ') + ' ' + q.cat).includes(nq);
     });
   }, [questions, effectiveCat, libQ]);
+
+  React.useEffect(() => {
+    if (!highlightQuestionRequest?.questionId) return;
+    const targetId = highlightQuestionRequest.questionId;
+    const idx = filteredQuestions.findIndex((q) => q.id === targetId);
+    if (idx >= 0 && idx >= visibleLimit) {
+      setVisibleLimit(idx + PAGE_STEP);
+    }
+    setHighlightedId(targetId);
+    setExpandedIds((prev) => ({ ...prev, [targetId]: true }));
+    const scrollTimer = window.setTimeout(() => {
+      const el = document.getElementById(`lib-q-${targetId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 120);
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedId((prev) => (prev === targetId ? null : prev));
+    }, 4500);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [highlightQuestionRequest, filteredQuestions, visibleLimit]);
 
   const [syncStatus, syncMessage] = parseSyncMessage(sync.msg);
 
@@ -352,7 +390,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             <span className="font-semibold text-bad shrink-0">· সমস্যা</span>
           )}
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onOpenSubmitQuestion && (
+            <button
+              type="button"
+              onClick={onOpenSubmitQuestion}
+              className="btn-secondary h-9 px-3.5 text-xs"
+            >
+              <FilePlus2 className="h-3.5 w-3.5 text-brass" />
+              প্রশ্ন জমা দিন
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenGuide}
@@ -656,10 +704,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             const isMath = /গণিত|math/i.test(q.cat);
             const isExpOpen = Boolean(expandedIds[q.id]);
 
+            const isHighlighted = highlightedId === q.id;
             return (
               <article
+                id={`lib-q-${q.id}`}
                 key={q.id}
-                className="surface-card surface-card-interactive flex flex-col rounded-2xl p-5"
+                className={`surface-card surface-card-interactive flex flex-col rounded-2xl p-5 transition-all ${
+                  isHighlighted
+                    ? 'ring-2 ring-brass border-brass shadow-[0_0_0_4px_rgba(223,176,75,0.22)]'
+                    : ''
+                }`}
               >
                 <div className="flex items-center justify-between gap-2 text-[13px] text-ink-muted">
                   <div className="flex items-center gap-1.5 min-w-0">
@@ -674,6 +728,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       <>
                         <span aria-hidden="true">·</span>
                         <span className="text-ink-soft">auto</span>
+                      </>
+                    )}
+                    {q.submittedBy && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-semibold text-emerald-brand">
+                          Submitted by @{q.submittedBy}
+                        </span>
                       </>
                     )}
                   </div>
@@ -734,28 +796,54 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   })}
                 </ul>
 
-                {q.exp && (
-                  <div className="mt-3.5 pt-3 border-t border-line/70">
-                    <button
-                      type="button"
-                      onClick={() => toggleExp(q.id)}
-                      className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-emerald-brand hover:text-emerald-deep transition-colors"
-                    >
-                      {isExpOpen ? (
-                        <ChevronUp className="h-3.5 w-3.5" />
+                {(q.exp || onReportMistake) && (
+                  <div className="mt-3.5 pt-3 border-t border-line/70 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {q.exp ? (
+                        <button
+                          type="button"
+                          onClick={() => toggleExp(q.id)}
+                          className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-emerald-brand hover:text-emerald-deep transition-colors cursor-pointer"
+                        >
+                          {isExpOpen ? (
+                            <ChevronUp className="h-3.5 w-3.5" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5" />
+                          )}
+                          {isMath
+                            ? isExpOpen
+                              ? 'সমাধান লুকান'
+                              : 'সমাধান দেখুন'
+                            : isExpOpen
+                              ? 'ব্যাখ্যা লুকান'
+                              : 'ব্যাখ্যা দেখুন'}
+                        </button>
                       ) : (
-                        <ChevronDown className="h-3.5 w-3.5" />
+                        <span />
                       )}
-                      {isMath
-                        ? isExpOpen
-                          ? 'সমাধান লুকান'
-                          : 'সমাধান দেখুন'
-                        : isExpOpen
-                          ? 'ব্যাখ্যা লুকান'
-                          : 'ব্যাখ্যা দেখুন'}
-                    </button>
-                    {isExpOpen && (
-                      <div className="mt-2.5 rounded-xl border border-brass-line bg-brass-tint px-3.5 py-2.5 text-[14px] leading-relaxed text-ink whitespace-pre-wrap">
+
+                      {onReportMistake && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onReportMistake({
+                              questionId: q.id,
+                              questionCat: q.cat,
+                              questionText: q.q,
+                              questionRef: `প্রশ্নব্যাংক · ${q.cat} · #${idx + 1}`,
+                              source: 'library',
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-ink-soft hover:bg-bad-bg hover:text-bad transition-colors cursor-pointer"
+                        >
+                          <Flag className="h-3 w-3" />
+                          <span>ভুল রিপোর্ট</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {q.exp && isExpOpen && (
+                      <div className="rounded-xl border border-brass-line bg-brass-tint px-3.5 py-2.5 text-[14px] leading-relaxed text-ink whitespace-pre-wrap">
                         <MathText text={q.exp} cat={q.cat} />
                       </div>
                     )}

@@ -43,34 +43,185 @@ function drawCornerFlourish(
   ctx.translate(cx, cy);
   ctx.scale(sx, sy);
 
-  // Outer brass L-bracket
-  ctx.strokeStyle = '#b9892d';
-  ctx.lineWidth = 4;
+  // Soft gold corner fan accent
+  ctx.fillStyle = 'rgba(196, 150, 53, 0.10)';
   ctx.beginPath();
-  ctx.moveTo(0, 74);
-  ctx.lineTo(0, 14);
-  ctx.quadraticCurveTo(0, 0, 14, 0);
-  ctx.lineTo(74, 0);
-  ctx.stroke();
-
-  // Inner filigree diamond & curve
-  ctx.strokeStyle = '#064e3b';
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.moveTo(18, 56);
-  ctx.lineTo(18, 22);
-  ctx.quadraticCurveTo(18, 18, 22, 18);
-  ctx.lineTo(56, 18);
-  ctx.stroke();
-
-  ctx.fillStyle = '#c99b3b';
-  ctx.beginPath();
-  ctx.moveTo(18, 8);
-  ctx.lineTo(25, 18);
-  ctx.lineTo(18, 28);
-  ctx.lineTo(11, 18);
+  ctx.moveTo(0, 0);
+  ctx.lineTo(138, 0);
+  ctx.lineTo(0, 138);
   ctx.closePath();
   ctx.fill();
+
+  // Outer antique gold L-bracket
+  ctx.strokeStyle = '#b9892d';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(0, 118);
+  ctx.lineTo(0, 18);
+  ctx.quadraticCurveTo(0, 0, 18, 0);
+  ctx.lineTo(118, 0);
+  ctx.stroke();
+
+  // Inner deep emerald filigree bracket
+  ctx.strokeStyle = '#064e3b';
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.moveTo(22, 92);
+  ctx.lineTo(22, 30);
+  ctx.quadraticCurveTo(22, 22, 30, 22);
+  ctx.lineTo(92, 22);
+  ctx.stroke();
+
+  // Curved leaf scroll flourish
+  ctx.strokeStyle = '#c99b3b';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(38, 62);
+  ctx.quadraticCurveTo(38, 38, 62, 38);
+  ctx.stroke();
+
+  // Corner diamond rosette
+  ctx.fillStyle = '#c99b3b';
+  ctx.beginPath();
+  ctx.moveTo(34, 18);
+  ctx.lineTo(48, 34);
+  ctx.lineTo(34, 50);
+  ctx.lineTo(20, 34);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#053b2c';
+  ctx.beginPath();
+  ctx.arc(34, 34, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Side pearl accents
+  ctx.fillStyle = '#c99b3b';
+  ctx.beginPath();
+  ctx.arc(82, 22, 4.5, 0, Math.PI * 2);
+  ctx.arc(22, 82, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawMidEdgeDiamond(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  horizontal: boolean,
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (!horizontal) ctx.rotate(Math.PI / 2);
+
+  // Small backdrop clear so line doesn't cut awkwardly
+  ctx.fillStyle = '#fcf8ee';
+  ctx.fillRect(-26, -10, 52, 20);
+
+  ctx.fillStyle = '#c49635';
+  ctx.beginPath();
+  ctx.moveTo(0, -10);
+  ctx.lineTo(14, 0);
+  ctx.lineTo(0, 10);
+  ctx.lineTo(-14, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#064e3b';
+  ctx.beginPath();
+  ctx.arc(-20, 0, 3.5, 0, Math.PI * 2);
+  ctx.arc(20, 0, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawOrnamentalDivider(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  y: number,
+  halfSpan: number,
+  alpha = 1,
+) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const gradL = ctx.createLinearGradient(cx - halfSpan, y, cx - 22, y);
+  gradL.addColorStop(0, 'rgba(196, 150, 53, 0)');
+  gradL.addColorStop(0.45, 'rgba(196, 150, 53, 0.85)');
+  gradL.addColorStop(1, '#c49635');
+  ctx.strokeStyle = gradL;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(cx - halfSpan, y);
+  ctx.lineTo(cx - 24, y);
+  ctx.stroke();
+
+  const gradR = ctx.createLinearGradient(cx + 22, y, cx + halfSpan, y);
+  gradR.addColorStop(0, '#c49635');
+  gradR.addColorStop(0.55, 'rgba(196, 150, 53, 0.85)');
+  gradR.addColorStop(1, 'rgba(196, 150, 53, 0)');
+  ctx.strokeStyle = gradR;
+  ctx.beginPath();
+  ctx.moveTo(cx + 24, y);
+  ctx.lineTo(cx + halfSpan, y);
+  ctx.stroke();
+
+  // Center diamond + flanking dots
+  ctx.fillStyle = '#c49635';
+  ctx.beginPath();
+  ctx.moveTo(cx, y - 10);
+  ctx.lineTo(cx + 12, y);
+  ctx.lineTo(cx, y + 10);
+  ctx.lineTo(cx - 12, y);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#064e3b';
+  ctx.beginPath();
+  ctx.arc(cx, y, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawCrestEmblem(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // Subtle gold star above open book (inspired by Proggachorcha icon)
+  ctx.fillStyle = '#f8e3a1';
+  ctx.beginPath();
+  ctx.moveTo(0, -24);
+  ctx.lineTo(4, -14);
+  ctx.lineTo(14, -10);
+  ctx.lineTo(4, -6);
+  ctx.lineTo(0, 4);
+  ctx.lineTo(-4, -6);
+  ctx.lineTo(-14, -10);
+  ctx.lineTo(-4, -14);
+  ctx.closePath();
+  ctx.fill();
+
+  // Stylized open book
+  ctx.strokeStyle = '#f0cb72';
+  ctx.lineWidth = 3.2;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-24, 4);
+  ctx.quadraticCurveTo(-12, 1, 0, 7);
+  ctx.lineTo(0, 24);
+  ctx.quadraticCurveTo(-12, 19, -24, 21);
+  ctx.closePath();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(24, 4);
+  ctx.quadraticCurveTo(12, 1, 0, 7);
+  ctx.lineTo(0, 24);
+  ctx.quadraticCurveTo(12, 19, 24, 21);
+  ctx.closePath();
+  ctx.stroke();
 
   ctx.restore();
 }
@@ -79,35 +230,54 @@ function drawOfficialSeal(ctx: CanvasRenderingContext2D, cx: number, cy: number)
   ctx.save();
   ctx.translate(cx, cy);
 
-  // Ribbon tails
-  ctx.fillStyle = '#064e3b';
+  // Soft elevation shadow under seal
+  ctx.save();
+  ctx.shadowColor = 'rgba(5, 43, 32, 0.24)';
+  ctx.shadowBlur = 22;
+  ctx.shadowOffsetY = 8;
+
+  // Satin ribbon tails (emerald + antique gold edge)
+  const leftRibbon = ctx.createLinearGradient(-56, 60, -8, 168);
+  leftRibbon.addColorStop(0, '#043829');
+  leftRibbon.addColorStop(1, '#086348');
+  ctx.fillStyle = leftRibbon;
   ctx.beginPath();
-  ctx.moveTo(-34, 54);
-  ctx.lineTo(-52, 134);
-  ctx.lineTo(-24, 114);
-  ctx.lineTo(-4, 136);
-  ctx.lineTo(-4, 56);
+  ctx.moveTo(-42, 68);
+  ctx.lineTo(-68, 168);
+  ctx.lineTo(-34, 146);
+  ctx.lineTo(-6, 170);
+  ctx.lineTo(-6, 68);
   ctx.closePath();
   ctx.fill();
+  ctx.strokeStyle = '#d4a33d';
+  ctx.lineWidth = 2;
+  ctx.stroke();
 
-  ctx.fillStyle = '#046c4e';
+  const rightRibbon = ctx.createLinearGradient(6, 60, 68, 168);
+  rightRibbon.addColorStop(0, '#054433');
+  rightRibbon.addColorStop(1, '#097355');
+  ctx.fillStyle = rightRibbon;
   ctx.beginPath();
-  ctx.moveTo(34, 54);
-  ctx.lineTo(52, 134);
-  ctx.lineTo(24, 114);
-  ctx.lineTo(4, 136);
-  ctx.lineTo(4, 56);
+  ctx.moveTo(42, 68);
+  ctx.lineTo(68, 168);
+  ctx.lineTo(34, 146);
+  ctx.lineTo(6, 170);
+  ctx.lineTo(6, 68);
   ctx.closePath();
   ctx.fill();
+  ctx.strokeStyle = '#d4a33d';
+  ctx.lineWidth = 2;
+  ctx.stroke();
 
-  // Scalloped gold foil rosette
-  const points = 24;
-  const outerR = 82;
-  const innerR = 72;
-  const goldGrad = ctx.createRadialGradient(-18, -20, 8, 0, 0, outerR);
-  goldGrad.addColorStop(0, '#f8e3a1');
-  goldGrad.addColorStop(0.55, '#d4a33d');
-  goldGrad.addColorStop(1, '#9b6e18');
+  // Scalloped metallic gold foil rosette
+  const points = 28;
+  const outerR = 104;
+  const innerR = 92;
+  const goldGrad = ctx.createRadialGradient(-26, -26, 10, 0, 0, outerR);
+  goldGrad.addColorStop(0, '#fff0bb');
+  goldGrad.addColorStop(0.45, '#dfb04b');
+  goldGrad.addColorStop(0.8, '#b98622');
+  goldGrad.addColorStop(1, '#845b0e');
 
   ctx.fillStyle = goldGrad;
   ctx.beginPath();
@@ -121,33 +291,55 @@ function drawOfficialSeal(ctx: CanvasRenderingContext2D, cx: number, cy: number)
   }
   ctx.closePath();
   ctx.fill();
+  ctx.restore();
 
-  ctx.strokeStyle = '#7c550f';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#6f4b0c';
+  ctx.lineWidth = 2.4;
   ctx.stroke();
 
-  // Inner dark emerald medallion
-  ctx.fillStyle = '#053b2c';
+  // Inner embossed gold bevel ring
+  ctx.strokeStyle = '#f8e5a4';
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(0, 0, 58, 0, Math.PI * 2);
+  ctx.arc(0, 0, 81, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Deep royal emerald medallion core
+  const medGrad = ctx.createRadialGradient(-16, -20, 6, 0, 0, 74);
+  medGrad.addColorStop(0, '#09634a');
+  medGrad.addColorStop(1, '#042e22');
+  ctx.fillStyle = medGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, 74, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.strokeStyle = '#f0d07a';
-  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#f2d37c';
+  ctx.lineWidth = 2.8;
   ctx.beginPath();
-  ctx.arc(0, 0, 51, 0, Math.PI * 2);
+  ctx.arc(0, 0, 65, 0, Math.PI * 2);
   ctx.stroke();
+
+  // Subtle dashed ring inside medallion
+  ctx.save();
+  ctx.setLineDash([4, 5]);
+  ctx.strokeStyle = 'rgba(242, 211, 124, 0.5)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(0, 0, 56, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#f4d987';
-  ctx.font = '700 20px "Kohinoor Bangla", "Noto Sans Bengali", sans-serif';
-  ctx.fillText('প্রজ্ঞা', 0, -10);
+  ctx.fillStyle = '#f7df94';
+  ctx.font = '700 26px "Noto Sans Bengali", sans-serif';
+  ctx.fillText('প্রজ্ঞা', 0, -14);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '600 11px "Plus Jakarta Sans", sans-serif';
+  ctx.font = '700 15px "Cinzel", Georgia, serif';
   ctx.fillText('VERIFIED', 0, 14);
-  ctx.fillText('MEMBER', 0, 28);
+  ctx.font = '600 14px "Cinzel", Georgia, serif';
+  ctx.fillText('MEMBER', 0, 32);
 
   ctx.restore();
 }
@@ -155,13 +347,16 @@ function drawOfficialSeal(ctx: CanvasRenderingContext2D, cx: number, cy: number)
 async function ensureCertificateFontsLoaded() {
   if (!document.fonts) return;
   await Promise.allSettled([
-    document.fonts.load('700 72px "Cinzel"'),
-    document.fonts.load('600 24px "Cinzel"'),
-    document.fonts.load('700 84px "Cormorant Garamond"'),
-    document.fonts.load('italic 500 36px "Cormorant Garamond"'),
-    document.fonts.load('400 62px "Great Vibes"'),
-    document.fonts.load('600 34px "Noto Sans Bengali"'),
-    document.fonts.load('600 24px "Plus Jakarta Sans"'),
+    document.fonts.load('700 76px "Cinzel"'),
+    document.fonts.load('600 28px "Cinzel"'),
+    document.fonts.load('700 96px "Cormorant Garamond"'),
+    document.fonts.load('600 48px "Cormorant Garamond"'),
+    document.fonts.load('italic 600 50px "Cormorant Garamond"'),
+    document.fonts.load('400 128px "Great Vibes"'),
+    document.fonts.load('700 42px "Noto Sans Bengali"'),
+    document.fonts.load('600 30px "Noto Sans Bengali"'),
+    document.fonts.load('600 30px "IBM Plex Mono"'),
+    document.fonts.load('600 22px "Plus Jakarta Sans"'),
   ]);
   await document.fonts.ready;
 }
@@ -180,150 +375,196 @@ async function buildCertificateDataUrl(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas unavailable');
 
-  // 1. Warm archival parchment backdrop
-  ctx.fillStyle = '#fcf8ee';
+  // 1. Warm archival ivory parchment backdrop
+  ctx.fillStyle = '#fdfaf2';
   ctx.fillRect(0, 0, W, H);
 
-  const bgGlow = ctx.createRadialGradient(W / 2, H / 2 - 40, 120, W / 2, H / 2, 1180);
-  bgGlow.addColorStop(0, 'rgba(255, 255, 255, 0.78)');
-  bgGlow.addColorStop(0.6, 'rgba(248, 240, 218, 0.36)');
-  bgGlow.addColorStop(1, 'rgba(229, 216, 184, 0.32)');
+  const bgGlow = ctx.createRadialGradient(W / 2, H * 0.44, 140, W / 2, H / 2, 1260);
+  bgGlow.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
+  bgGlow.addColorStop(0.55, 'rgba(249, 241, 220, 0.48)');
+  bgGlow.addColorStop(1, 'rgba(227, 212, 174, 0.42)');
   ctx.fillStyle = bgGlow;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle corner emerald geometric accent bands
-  ctx.fillStyle = '#053b2c';
-  ctx.fillRect(0, 0, W, 24);
-  ctx.fillRect(0, H - 24, W, 24);
-  ctx.fillRect(0, 0, 24, H);
-  ctx.fillRect(W - 24, 0, 24, H);
-
-  // Outer brass double frame
-  ctx.strokeStyle = '#c49635';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(56, 56, W - 112, H - 112);
-
-  ctx.strokeStyle = '#064e3b';
-  ctx.lineWidth = 2.5;
-  ctx.strokeRect(74, 74, W - 148, H - 148);
-
-  ctx.strokeStyle = 'rgba(196, 150, 53, 0.55)';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(88, 88, W - 176, H - 176);
-
-  // 4 Corner flourishes
-  drawCornerFlourish(ctx, 110, 110, 1, 1);
-  drawCornerFlourish(ctx, W - 110, 110, -1, 1);
-  drawCornerFlourish(ctx, 110, H - 110, 1, -1);
-  drawCornerFlourish(ctx, W - 110, H - 110, -1, -1);
-
-  // Subtle central circular emblem watermark
+  // Subtle royal side diagonal sheen (top-left & bottom-right)
   ctx.save();
-  ctx.translate(W / 2, H / 2 - 20);
-  ctx.strokeStyle = 'rgba(6, 78, 59, 0.045)';
-  ctx.lineWidth = 14;
+  ctx.fillStyle = 'rgba(6, 78, 59, 0.045)';
   ctx.beginPath();
-  ctx.arc(0, 0, 360, 0, Math.PI * 2);
+  ctx.moveTo(0, 0);
+  ctx.lineTo(420, 0);
+  ctx.lineTo(0, 420);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(W, H);
+  ctx.lineTo(W - 420, H);
+  ctx.lineTo(W, H - 420);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Outer royal emerald border band with fine inner gold edge
+  ctx.fillStyle = '#053b2c';
+  ctx.fillRect(0, 0, W, 28);
+  ctx.fillRect(0, H - 28, W, 28);
+  ctx.fillRect(0, 0, 28, H);
+  ctx.fillRect(W - 28, 0, 28, H);
+
+  // Beveled antique gold outer frame
+  ctx.strokeStyle = '#c49635';
+  ctx.lineWidth = 7;
+  ctx.strokeRect(52, 52, W - 104, H - 104);
+
+  // Inner deep emerald frame
+  ctx.strokeStyle = '#064e3b';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(72, 72, W - 144, H - 144);
+
+  // Delicate inner antique gold hairline
+  ctx.strokeStyle = 'rgba(196, 150, 53, 0.65)';
+  ctx.lineWidth = 1.8;
+  ctx.strokeRect(86, 86, W - 172, H - 172);
+
+  // Mid-edge diamond clasps
+  drawMidEdgeDiamond(ctx, W / 2, 72, true);
+  drawMidEdgeDiamond(ctx, W / 2, H - 72, true);
+  drawMidEdgeDiamond(ctx, 72, H / 2, false);
+  drawMidEdgeDiamond(ctx, W - 72, H / 2, false);
+
+  // 4 Ornate corner flourishes
+  drawCornerFlourish(ctx, 98, 98, 1, 1);
+  drawCornerFlourish(ctx, W - 98, 98, -1, 1);
+  drawCornerFlourish(ctx, 98, H - 98, 1, -1);
+  drawCornerFlourish(ctx, W - 98, H - 98, -1, -1);
+
+  // Subtle guilloché concentric watermark rings
+  ctx.save();
+  ctx.translate(W / 2, H * 0.49);
+  ctx.strokeStyle = 'rgba(6, 78, 59, 0.042)';
+  ctx.lineWidth = 16;
+  ctx.beginPath();
+  ctx.arc(0, 0, 410, 0, Math.PI * 2);
   ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(196, 150, 53, 0.065)';
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.arc(0, 0, 325, 0, Math.PI * 2);
+  ctx.arc(0, 0, 368, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.setLineDash([8, 14]);
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, 0, 336, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 
-  // 2. Top Academy Crest Badge
+  // 2. Top Royal Academy Crest Badge with Emblem
   ctx.save();
-  drawRoundedRectPath(ctx, W / 2 - 110, 158, 220, 66, 16);
-  const crestGrad = ctx.createLinearGradient(W / 2 - 110, 158, W / 2 + 110, 224);
-  crestGrad.addColorStop(0, '#053e2f');
-  crestGrad.addColorStop(1, '#076349');
+  const crestW = 350;
+  const crestH = 78;
+  const crestX = W / 2 - crestW / 2;
+  const crestY = 148;
+  drawRoundedRectPath(ctx, crestX, crestY, crestW, crestH, 20);
+  const crestGrad = ctx.createLinearGradient(crestX, crestY, crestX + crestW, crestY + crestH);
+  crestGrad.addColorStop(0, '#04382a');
+  crestGrad.addColorStop(0.5, '#075e45');
+  crestGrad.addColorStop(1, '#04382a');
   ctx.fillStyle = crestGrad;
   ctx.fill();
-  ctx.strokeStyle = '#d4a33d';
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#d9ac4b';
+  ctx.lineWidth = 3.5;
   ctx.stroke();
 
-  ctx.textAlign = 'center';
+  // Fine inner border on crest
+  drawRoundedRectPath(ctx, crestX + 6, crestY + 6, crestW - 12, crestH - 12, 15);
+  ctx.strokeStyle = 'rgba(248, 227, 161, 0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  drawCrestEmblem(ctx, crestX + 66, crestY + 37);
+
+  ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#f2d37c';
-  ctx.font = '700 28px "Kohinoor Bangla", "Noto Sans Bengali", sans-serif';
-  ctx.fillText('প্রজ্ঞাচর্চা', W / 2, 193);
+  ctx.fillStyle = '#f6dc8d';
+  ctx.font = '700 38px "Noto Sans Bengali", sans-serif';
+  ctx.fillText('প্রজ্ঞাচর্চা', crestX + 114, crestY + 41);
   ctx.restore();
 
-  // 3. Header Titles
+  // 3. Header Titles (Refined, balanced, clearly readable)
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
 
   ctx.fillStyle = '#064e3b';
-  ctx.font = '600 22px "Cinzel", Georgia, serif';
-  ctx.fillText('PROGGACHORCHA  ·  OFFICIAL MEMBER CREDENTIAL', W / 2, 276);
+  ctx.font = '600 28px "Cinzel", Georgia, serif';
+  ctx.fillText('PROGGACHORCHA  ·  OFFICIAL MEMBER CREDENTIAL', W / 2, 286);
 
+  // Main Diploma Title (auto-fitted safely inside the frame)
+  let titleSize = 74;
+  ctx.font = `700 ${titleSize}px "Cinzel", Georgia, serif`;
+  while (ctx.measureText('CERTIFICATE OF MEMBERSHIP').width > 1940 && titleSize > 52) {
+    titleSize -= 2;
+    ctx.font = `700 ${titleSize}px "Cinzel", Georgia, serif`;
+  }
   ctx.fillStyle = '#072c22';
-  ctx.font = '700 76px "Cinzel", Georgia, serif';
-  ctx.fillText('CERTIFICATE OF MEMBERSHIP', W / 2, 374);
+  ctx.fillText('CERTIFICATE OF MEMBERSHIP', W / 2, 384);
 
-  // Thin ornamental divider under title
-  ctx.strokeStyle = '#c49635';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(W / 2 - 360, 408);
-  ctx.lineTo(W / 2 - 30, 408);
-  ctx.moveTo(W / 2 + 30, 408);
-  ctx.lineTo(W / 2 + 360, 408);
-  ctx.stroke();
+  drawOrnamentalDivider(ctx, W / 2, 418, 460);
 
-  ctx.fillStyle = '#c49635';
-  ctx.beginPath();
-  ctx.moveTo(W / 2, 398);
-  ctx.lineTo(W / 2 + 12, 408);
-  ctx.lineTo(W / 2, 418);
-  ctx.lineTo(W / 2 - 12, 408);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = '#8b6114';
-  ctx.font = '600 34px "Kohinoor Bangla", "Noto Sans Bengali", sans-serif';
-  ctx.fillText('সদস্যপদ সনদ', W / 2, 472);
+  ctx.fillStyle = '#8b5e0f';
+  ctx.font = '700 42px "Noto Sans Bengali", sans-serif';
+  ctx.fillText('সদস্যপদ সনদপত্র', W / 2, 486);
 
   // 4. Presentation & Recipient Name
-  ctx.fillStyle = '#4e5e57';
-  ctx.font = 'italic 500 40px "Cormorant Garamond", Georgia, serif';
-  ctx.fillText('This distinguished certificate is proudly presented to', W / 2, 606);
+  ctx.fillStyle = '#364840';
+  ctx.font = 'italic 600 50px "Cormorant Garamond", Georgia, serif';
+  ctx.fillText('This distinguished certificate is proudly presented to', W / 2, 588);
 
   const rawDisplay = sanitizePublicDisplayName(
     user.displayName || user.email?.split('@')[0],
     'Proggachorcha Member',
   );
-  let nameSize = 104;
-  ctx.font = `700 ${nameSize}px "Cormorant Garamond", "Kohinoor Bangla", "Noto Sans Bengali", Georgia, serif`;
-  while (ctx.measureText(rawDisplay).width > 1680 && nameSize > 52) {
+  let nameSize = 98;
+  ctx.font = `700 ${nameSize}px "Cormorant Garamond", "Noto Sans Bengali", Georgia, serif`;
+  while (ctx.measureText(rawDisplay).width > 1760 && nameSize > 54) {
     nameSize -= 4;
-    ctx.font = `700 ${nameSize}px "Cormorant Garamond", "Kohinoor Bangla", "Noto Sans Bengali", Georgia, serif`;
+    ctx.font = `700 ${nameSize}px "Cormorant Garamond", "Noto Sans Bengali", Georgia, serif`;
   }
-  ctx.fillStyle = '#053b2c';
-  ctx.fillText(rawDisplay, W / 2, 744);
+  ctx.fillStyle = '#05382a';
+  ctx.fillText(rawDisplay, W / 2, 720);
 
-  // Golden underline under member name
-  const nameLineHalf = Math.min(720, Math.max(360, ctx.measureText(rawDisplay).width * 0.56));
-  ctx.strokeStyle = 'rgba(185, 137, 45, 0.72)';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(W / 2 - nameLineHalf, 776);
-  ctx.lineTo(W / 2 + nameLineHalf, 776);
-  ctx.stroke();
+  // Elegant tapered golden flourish underline under member name
+  const nameLineHalf = Math.min(760, Math.max(400, ctx.measureText(rawDisplay).width * 0.56));
+  drawOrnamentalDivider(ctx, W / 2, 756, nameLineHalf, 0.9);
 
-  // Member Handle + ID (strictly zero email PII!)
+  // Member Handle + ID in a crisp beveled credential bar (strictly zero email PII!)
   const memberCode = `PRG-${user.uid.slice(0, 8).toUpperCase()}`;
   const identityLine = username
     ? `@${username}   ·   MEMBER ID: ${memberCode}`
     : `MEMBER ID: ${memberCode}`;
-  ctx.fillStyle = '#046c4e';
-  ctx.font = '600 26px "IBM Plex Mono", "Plus Jakarta Sans", monospace';
-  ctx.fillText(identityLine, W / 2, 838);
+  ctx.font = '600 30px "IBM Plex Mono", "Plus Jakarta Sans", monospace';
+  const idTextW = ctx.measureText(identityLine).width;
+  const barW = Math.min(1680, Math.max(680, idTextW + 104));
+  const barH = 66;
+  const barY = 792;
 
-  // Citation copy
-  ctx.fillStyle = '#2f4039';
-  ctx.font = '500 36px "Cormorant Garamond", Georgia, serif';
+  ctx.save();
+  drawRoundedRectPath(ctx, W / 2 - barW / 2, barY, barW, barH, 16);
+  ctx.fillStyle = 'rgba(6, 78, 59, 0.06)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(185, 137, 45, 0.55)';
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#05513b';
+  ctx.fillText(identityLine, W / 2, barY + barH / 2 + 1);
+  ctx.restore();
+
+  // Citation copy (generous readable Cormorant Garamond + crisp Bangla subtitle)
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#1f332c';
+  ctx.font = '600 48px "Cormorant Garamond", Georgia, serif';
   ctx.fillText(
     'In recognition of verified membership, dedication, and continuous pursuit of excellence',
     W / 2,
@@ -332,30 +573,21 @@ async function buildCertificateDataUrl(
   ctx.fillText(
     'in Bangladesh Civil Service (BCS) Preliminary preparation.',
     W / 2,
-    998,
+    1006,
   );
 
-  // Subtle ornamental rule below citation
-  ctx.strokeStyle = 'rgba(196, 150, 53, 0.55)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(W / 2 - 140, 1068);
-  ctx.lineTo(W / 2 - 18, 1068);
-  ctx.moveTo(W / 2 + 18, 1068);
-  ctx.lineTo(W / 2 + 140, 1068);
-  ctx.stroke();
+  ctx.fillStyle = '#3f524a';
+  ctx.font = '600 30px "Noto Sans Bengali", sans-serif';
+  ctx.fillText(
+    'প্রজ্ঞাচর্চা পরিবারের একজন নিবন্ধিত ও সম্মানিত সদস্য হিসেবে স্বীকৃত।',
+    W / 2,
+    1070,
+  );
 
-  ctx.fillStyle = '#c49635';
-  ctx.beginPath();
-  ctx.moveTo(W / 2, 1060);
-  ctx.lineTo(W / 2 + 8, 1068);
-  ctx.lineTo(W / 2, 1076);
-  ctx.lineTo(W / 2 - 8, 1068);
-  ctx.closePath();
-  ctx.fill();
+  drawOrnamentalDivider(ctx, W / 2, 1122, 220, 0.75);
 
   // 5. Footer: Issue Date | Gold Seal | Founder Signature
-  const footerBaselineY = 1396;
+  const footerBaselineY = 1412;
   const createdTime = user.metadata?.creationTime
     ? new Date(user.metadata.creationTime)
     : new Date();
@@ -373,38 +605,49 @@ async function buildCertificateDataUrl(
 
   // Left: Date
   ctx.fillStyle = '#072c22';
-  ctx.font = '600 32px "Cormorant Garamond", Georgia, serif';
-  ctx.fillText(formattedDate, 480, footerBaselineY - 24);
+  ctx.font = '700 42px "Cormorant Garamond", Georgia, serif';
+  ctx.fillText(formattedDate, 490, footerBaselineY - 26);
 
-  ctx.strokeStyle = 'rgba(6, 78, 59, 0.45)';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(6, 78, 59, 0.55)';
+  ctx.lineWidth = 2.6;
   ctx.beginPath();
-  ctx.moveTo(290, footerBaselineY);
-  ctx.lineTo(670, footerBaselineY);
+  ctx.moveTo(250, footerBaselineY);
+  ctx.lineTo(730, footerBaselineY);
   ctx.stroke();
 
-  ctx.fillStyle = '#6c7a74';
-  ctx.font = '600 20px "Cinzel", Georgia, serif';
-  ctx.fillText('MEMBER SINCE', 480, footerBaselineY + 38);
+  ctx.fillStyle = '#3f524a';
+  ctx.font = '700 26px "Cinzel", Georgia, serif';
+  ctx.fillText('MEMBER SINCE', 490, footerBaselineY + 44);
+  ctx.fillStyle = '#60726b';
+  ctx.font = '600 22px "Noto Sans Bengali", sans-serif';
+  ctx.fillText('যোগদানের তারিখ', 490, footerBaselineY + 80);
 
-  // Center Seal
-  drawOfficialSeal(ctx, W / 2, 1326);
+  // Center Gold Foil Seal
+  drawOfficialSeal(ctx, W / 2, 1344);
 
-  // Right: Signature
-  ctx.fillStyle = '#053b2c';
-  ctx.font = '400 72px "Great Vibes", cursive';
-  ctx.fillText('Nafi', W - 480, footerBaselineY - 22);
+  // Right: Executive Signature ("Nafi" strictly in Great Vibes)
+  ctx.fillStyle = '#05382a';
+  ctx.font = '400 128px "Great Vibes", cursive';
+  ctx.fillText('Nafi', W - 490, footerBaselineY - 22);
 
-  ctx.strokeStyle = 'rgba(6, 78, 59, 0.45)';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(6, 78, 59, 0.55)';
+  ctx.lineWidth = 2.6;
   ctx.beginPath();
-  ctx.moveTo(W - 670, footerBaselineY);
-  ctx.lineTo(W - 290, footerBaselineY);
+  ctx.moveTo(W - 730, footerBaselineY);
+  ctx.lineTo(W - 250, footerBaselineY);
   ctx.stroke();
 
-  ctx.fillStyle = '#6c7a74';
-  ctx.font = '600 20px "Cinzel", Georgia, serif';
-  ctx.fillText('FOUNDER & ADMIN · PROGGACHORCHA', W - 480, footerBaselineY + 38);
+  ctx.fillStyle = '#3f524a';
+  ctx.font = '700 26px "Cinzel", Georgia, serif';
+  ctx.fillText('FOUNDER & ADMIN', W - 490, footerBaselineY + 44);
+  ctx.fillStyle = '#60726b';
+  ctx.font = '600 24px "Noto Sans Bengali", sans-serif';
+  ctx.fillText('প্রজ্ঞাচর্চা', W - 490, footerBaselineY + 80);
+
+  // Bottom verification domain line
+  ctx.fillStyle = '#53665e';
+  ctx.font = '600 22px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText('proggachorcha.github.io/BCS-MCQ-', W / 2, 1574);
 
   return canvas.toDataURL('image/png');
 }

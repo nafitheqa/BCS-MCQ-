@@ -291,7 +291,26 @@ export function formatRelativeTime(timestamp?: number | null): string {
   if (mins < 1) return 'এইমাত্র';
   if (mins < 60) return `${mins} মিনিট আগে`;
   if (mins < 1440) return `${Math.round(mins / 60)} ঘণ্টা আগে`;
-  return new Date(timestamp).toLocaleDateString('bn-BD');
+  return new Date(timestamp).toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka' });
+}
+
+export function formatBangladeshDateTime(timestamp?: number | null): string {
+  if (!timestamp || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+    return 'সময় অজানা';
+  }
+  try {
+    return new Intl.DateTimeFormat('bn-BD', {
+      timeZone: 'Asia/Dhaka',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    }).format(new Date(timestamp));
+  } catch {
+    return new Date(timestamp).toLocaleString('bn-BD');
+  }
 }
 
 export function shuffleArray<T>(arr: T[]): T[] {

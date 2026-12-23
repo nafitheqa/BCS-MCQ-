@@ -1,4 +1,4 @@
-import type { HistoryEntry } from '../types';
+import type { ArchivedStats, HistoryEntry } from '../types';
 
 export interface DayActivity {
   key: string;
@@ -37,6 +37,8 @@ export interface UserStats {
   attemptedTotal: number;
   sessionsCount: number;
   examSessions: number;
+  totalQuestions: number;
+  bestPct: number;
   totalTimeSecs: number;
   last7Days: DayActivity[];
   subjectMastery: SubjectMastery[];
@@ -131,6 +133,15 @@ function toLocalDayKey(ms: number): string {
   return `${y}-${m}-${d}`;
 }
 
+function dayKeyDiffDays(fromKey: string, toKey: string): number | null {
+  const m1 = fromKey.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const m2 = toKey.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m1 || !m2) return null;
+  const ms1 = new Date(Number(m1[1]), Number(m1[2]) - 1, Number(m1[3]), 12, 0, 0, 0).getTime();
+  const ms2 = new Date(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3]), 12, 0, 0, 0).getTime();
+  return Math.round((ms2 - ms1) / 86400000);
+}
+
 export function formatDurationCompact(totalSecs: number): string {
   const secs = Math.max(0, Math.round(totalSecs));
   const hours = Math.floor(secs / 3600);
@@ -140,17 +151,144 @@ export function formatDurationCompact(totalSecs: number): string {
   return `${secs}সে`;
 }
 
-export function computeUserStats(history: HistoryEntry[]): UserStats {
-  let correctTotal = 0;
-  let wrongTotal = 0;
-  let examSessions = 0;
-  let totalTimeSecs = 0;
+/**
+ * Sanitizes an ArchivedStats snapshot so it strictly matches Firestore schema bounds.
+ */
+export function sanitizeArchivedStats(raw?: Partial<ArchivedStats> | null): ArchivedStats {
+  const subjectTotals: Record<string, [number, number]> = {};
+  if (raw?.subjectTotals && typeof raw.subjectTotals === 'object') {
+    Object.entries(raw.subjectTotals)
+      .slice(0, 30)
+      .forEach(([k, pair]) => {
+        const key = String(k).trim().slice(0, 80);
+        if (!key || !Array.isArray(pair) || pair.length !== 2) return;
+        const c = Math.max(0, Math.min(1000000, Math.round(Number(pair[0]) || 0)));
+        const t = Math.max(0, Math.min(2000000, Math.round(Number(pair[1]) || 0)));
+        subjectTotals[key] = [c, t];
+      });
+  }
+
+  const lastActiveDay =
+    typeof raw?.lastActiveDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.lastActiveDay)
+      ? raw.lastActiveDay
+      : '';
+
+  return {
+    sessionsCount: Math.max(0, Math.min(100000, Math.round(Number(raw?.sessionsCount) || 0))),
+    examSessions: Math.max(0, Math.min(100000, Math.round(Number(raw?.examSessions) || 0))),
+    correctTotal: Math.max(0, Math.min(1000000, Math.round(Number(raw?.correctTotal) || 0))),
+    wrongTotal: Math.max(0, Math.min(1000000, Math.round(Number(raw?.wrongTotal) || 0))),
+    totalQuestions: Math.max(0, Math.min(2000000, Math.round(Number(raw?.totalQuestions) || 0))),
+    totalTimeSecs: Math.max(0, Math.min(100000000, Math.round(Number(raw?.totalTimeSecs) || 0))),
+    bestPct: Math.max(0, Math.min(100, Math.round(Number(raw?.bestPct) || 0))),
+    bestStreak: Math.max(0, Math.min(3650, Math.round(Number(raw?.bestStreak) || 0))),
+    lastStreak: Math.max(0, Math.min(3650, Math.round(Number(raw?.lastStreak) || 0))),
+    lastActiveDay,
+    subjectTotals,
+  };
+}
+
+/**
+ * Folds a list of history entries into the existing ArchivedStats baseline before
+ * clearing the raw history list, preserving lifetime counts, XP, rank, streaks & mastery.
+ */
+export function mergeHistoryIntoArchived(
+  archived: ArchivedStats | null | undefined,
+  history: HistoryEntry[],
+): ArchivedStats {
+  const base = sanitizeArchivedStats(archived);
+  if (!history.length) return base;
+
+  const computed = computeUserStats(history, archived);
+  const subjectTotals: Record<string, [number, number]> = { ...base.subjectTotals };
+
+  let addedTotalQuestions = 0;
+  let latestDay = base.lastActiveDay;
+  let maxPct = base.bestPct;
+
+  history.forEach((entry) => {
+    const t = Math.max(0, Math.round(entry.total || 0));
+    const c = Math.max(0, Math.round(entry.c || 0));
+    addedTotalQuestions += t;
+    if (t > 0) {
+      const pct = Math.min(100, Math.round((c / t) * 100));
+      if (pct > maxPct) maxPct = pct;
+    }
+    if (entry.d) {
+      const dk = toLocalDayKey(entry.d);
+      if (!latestDay || dk > latestDay) latestDay = dk;
+    }
+    if (entry.cm && typeof entry.cm === 'object') {
+      Object.entries(entry.cm).forEach(([subject, pair]) => {
+        if (!Array.isArray(pair) || pair.length !== 2) return;
+        const key = String(subject).trim().slice(0, 80);
+        if (!key) return;
+        const prev = subjectTotals[key] || [0, 0];
+        subjectTotals[key] = [
+          Math.max(0, prev[0] + Math.round(Number(pair[0]) || 0)),
+          Math.max(0, prev[1] + Math.round(Number(pair[1]) || 0)),
+        ];
+      });
+    }
+  });
+
+  // Cap subject map to top 30 most-practiced subjects for compact Firestore storage
+  const cappedSubjects: Record<string, [number, number]> = {};
+  Object.entries(subjectTotals)
+    .sort((a, b) => b[1][1] - a[1][1])
+    .slice(0, 30)
+    .forEach(([k, v]) => {
+      cappedSubjects[k] = v;
+    });
+
+  return sanitizeArchivedStats({
+    sessionsCount: computed.sessionsCount,
+    examSessions: computed.examSessions,
+    correctTotal: computed.correctTotal,
+    wrongTotal: computed.wrongTotal,
+    totalQuestions: base.totalQuestions + addedTotalQuestions,
+    totalTimeSecs: computed.totalTimeSecs,
+    bestPct: maxPct,
+    bestStreak: computed.bestStreak,
+    lastStreak: computed.streak,
+    lastActiveDay: latestDay,
+    subjectTotals: cappedSubjects,
+  });
+}
+
+export function computeUserStats(
+  history: HistoryEntry[],
+  archived?: ArchivedStats | null,
+): UserStats {
+  const base = sanitizeArchivedStats(archived);
+
+  let correctTotal = base.correctTotal;
+  let wrongTotal = base.wrongTotal;
+  let examSessions = base.examSessions;
+  let totalQuestions = base.totalQuestions;
+  let totalTimeSecs = base.totalTimeSecs;
+  let bestPct = base.bestPct;
   const dayCounts = new Map<string, number>();
   const subjectTotals = new Map<string, { correct: number; total: number }>();
 
+  Object.entries(base.subjectTotals).forEach(([subject, pair]) => {
+    subjectTotals.set(subject, {
+      correct: Math.max(0, Number(pair[0]) || 0),
+      total: Math.max(0, Number(pair[1]) || 0),
+    });
+  });
+
   history.forEach((entry) => {
-    correctTotal += Math.max(0, Math.round(entry.c || 0));
-    wrongTotal += Math.max(0, Math.round(entry.w || 0));
+    const c = Math.max(0, Math.round(entry.c || 0));
+    const w = Math.max(0, Math.round(entry.w || 0));
+    const t = Math.max(0, Math.round(entry.total || 0));
+    correctTotal += c;
+    wrongTotal += w;
+    totalQuestions += t;
+    if (t > 0) {
+      const pct = Math.min(100, Math.round((c / t) * 100));
+      if (pct > bestPct) bestPct = pct;
+    }
     if (entry.mode === 'exam') examSessions++;
     totalTimeSecs += Math.max(0, Math.round(entry.secs || 0));
 
@@ -170,7 +308,7 @@ export function computeUserStats(history: HistoryEntry[]): UserStats {
     }
   });
 
-  const sessionsCount = history.length;
+  const sessionsCount = base.sessionsCount + history.length;
   const attemptedTotal = correctTotal + wrongTotal;
   const accuracy =
     attemptedTotal > 0 ? Math.min(100, Math.round((correctTotal / attemptedTotal) * 100)) : 0;
@@ -198,7 +336,7 @@ export function computeUserStats(history: HistoryEntry[]): UserStats {
       )
     : 100;
 
-  // Compute current & best streak in local calendar days
+  // Compute current & best streak in local calendar days, seamlessly continuing archived streak
   const today = new Date();
   today.setHours(12, 0, 0, 0);
   const todayKey = toLocalDayKey(today.getTime());
@@ -212,15 +350,32 @@ export function computeUserStats(history: HistoryEntry[]): UserStats {
   } else if (dayCounts.has(yesterdayKey)) {
     cursor = new Date(yesterday.getTime());
   }
+
   if (cursor) {
+    let lastCheckedKey = '';
     while (dayCounts.has(toLocalDayKey(cursor.getTime()))) {
+      lastCheckedKey = toLocalDayKey(cursor.getTime());
       streak++;
       cursor = new Date(cursor.getTime() - 86400000);
+    }
+    // Bridge onto archived streak if the archived last active day immediately preceded our run
+    if (base.lastStreak > 0 && base.lastActiveDay && lastCheckedKey) {
+      const gap = dayKeyDiffDays(base.lastActiveDay, lastCheckedKey);
+      if (gap === 1) {
+        streak += base.lastStreak;
+      } else if (gap === 0 && base.lastStreak > 1) {
+        streak += base.lastStreak - 1;
+      }
+    }
+  } else if (base.lastStreak > 0 && base.lastActiveDay) {
+    const gapToToday = dayKeyDiffDays(base.lastActiveDay, todayKey);
+    if (gapToToday === 0 || gapToToday === 1) {
+      streak = base.lastStreak;
     }
   }
 
   const sortedDayKeys = Array.from(dayCounts.keys()).sort();
-  let bestStreak = 0;
+  let bestStreak = Math.max(base.bestStreak, streak);
   let running = 0;
   let prevMs: number | null = null;
   sortedDayKeys.forEach((key) => {
@@ -332,6 +487,8 @@ export function computeUserStats(history: HistoryEntry[]): UserStats {
     attemptedTotal,
     sessionsCount,
     examSessions,
+    totalQuestions,
+    bestPct,
     totalTimeSecs,
     last7Days,
     subjectMastery,

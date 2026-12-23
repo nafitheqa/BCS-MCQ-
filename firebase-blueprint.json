@@ -28,6 +28,10 @@
           "maxLength": 24,
           "pattern": "^[a-z0-9_]{3,24}$"
         },
+        "archivedStats": {
+          "type": "object",
+          "description": "Compact lifetime snapshot folded from cleared history sessions so rank, XP, session count, and streaks survive storage cleanup."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -411,6 +415,293 @@
         }
       },
       "required": ["feedbackId", "senderUid", "senderRole", "senderName", "message", "createdAt"]
+    },
+    "MistakeReport": {
+      "title": "MistakeReport",
+      "description": "User-submitted report flagging a mistake in an MCQ question. Contains zero email/PII fields and never stores answers.",
+      "type": "object",
+      "properties": {
+        "reporterUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the reporting learner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reporterName": {
+          "type": "string",
+          "description": "Public display name of the reporter (never an email).",
+          "maxLength": 80
+        },
+        "reporterUsername": {
+          "type": "string",
+          "description": "Optional lowercase @username handle of the reporter.",
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_]{3,24}$"
+        },
+        "questionId": {
+          "type": "string",
+          "description": "Identifier of the reported question.",
+          "maxLength": 128
+        },
+        "questionCat": {
+          "type": "string",
+          "description": "Category/subject of the reported question.",
+          "maxLength": 120
+        },
+        "questionText": {
+          "type": "string",
+          "description": "Question prompt text (never includes the correct answer or explanation).",
+          "maxLength": 1000
+        },
+        "questionRef": {
+          "type": "string",
+          "description": "Human-readable pre-filled question reference label.",
+          "maxLength": 200
+        },
+        "mistakeType": {
+          "type": "string",
+          "enum": ["wrong_answer", "typo", "explanation", "options", "other"],
+          "description": "Type of mistake flagged."
+        },
+        "comment": {
+          "type": "string",
+          "description": "Detailed comment describing the suspected mistake.",
+          "maxLength": 1500
+        },
+        "source": {
+          "type": "string",
+          "enum": ["library", "practice", "exam", "review"],
+          "description": "Screen from which the report was submitted."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "resolved"],
+          "description": "Resolution status managed by owner admin."
+        },
+        "adminNote": {
+          "type": "string",
+          "description": "Optional note recorded by admin when resolving the report.",
+          "maxLength": 500
+        },
+        "resolvedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when marked resolved."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the report was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": [
+        "reporterUid",
+        "reporterName",
+        "questionId",
+        "questionCat",
+        "questionText",
+        "questionRef",
+        "mistakeType",
+        "comment",
+        "source",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SubmissionQuota": {
+      "title": "SubmissionQuota",
+      "description": "Per-user daily BST submission counter enforcing maximum 5 submitted questions per day.",
+      "type": "object",
+      "properties": {
+        "count": { "type": "number", "description": "Count of questions submitted today (1..5)." },
+        "dateKey": { "type": "string", "description": "Bangladesh calendar date key (YYYY-MM-DD).", "maxLength": 10 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["count", "dateKey", "updatedAt"]
+    },
+    "SubmittedQuestion": {
+      "title": "SubmittedQuestion",
+      "description": "User-submitted MCQ question pending admin moderation; approved ones join the question bank as Submitted by @username and never enter contests.",
+      "type": "object",
+      "properties": {
+        "submitterUid": { "type": "string", "maxLength": 128 },
+        "submitterName": { "type": "string", "maxLength": 80 },
+        "submitterUsername": { "type": "string", "maxLength": 24 },
+        "dhakaDate": { "type": "string", "maxLength": 10 },
+        "cat": { "type": "string", "maxLength": 120 },
+        "q": { "type": "string", "maxLength": 2000 },
+        "opts": { "type": "array", "items": { "type": "string" } },
+        "ans": { "type": "number" },
+        "exp": { "type": "string", "maxLength": 4000 },
+        "source": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "approvedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "submitterUid", "submitterName", "submitterUsername", "dhakaDate",
+        "cat", "q", "opts", "ans", "exp", "source", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "ContestRollProfile": {
+      "title": "ContestRollProfile",
+      "description": "Permanent unique 6-digit contest roll profile assigned to a learner.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "maxLength": 100 },
+        "username": { "type": "string", "maxLength": 24 },
+        "roll": { "type": "string", "maxLength": 6 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "roll", "createdAt", "updatedAt"]
+    },
+    "RollRegistryEntry": {
+      "title": "RollRegistryEntry",
+      "description": "Global uniqueness claim mapping a 6-digit roll to a UID with zero PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "Contest": {
+      "title": "Contest",
+      "description": "Scheduled MCQ contest with registration deadline, exam window, marks, negative marking, and result publishing.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 150 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "type": { "type": "string", "enum": ["weekly", "monthly", "special", "model"] },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "questionCount": { "type": "number" },
+        "marksPerQuestion": { "type": "number" },
+        "negativeMark": { "type": "number" },
+        "startAt": { "type": "string", "format": "date-time" },
+        "endAt": { "type": "string", "format": "date-time" },
+        "resultAt": { "type": "string", "format": "date-time" },
+        "regDeadline": { "type": "string", "format": "date-time" },
+        "resultsPublished": { "type": "boolean" },
+        "resultsPublishedAt": { "type": "string", "format": "date-time" },
+        "autoRepeatWeekly": { "type": "boolean" },
+        "secretCount": { "type": "number" },
+        "bankCount": { "type": "number" },
+        "copiedFromId": { "type": "string", "maxLength": 128 },
+        "nextRepeatCreated": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "type", "status", "questionCount", "marksPerQuestion",
+        "negativeMark", "startAt", "endAt", "resultAt", "regDeadline",
+        "resultsPublished", "autoRepeatWeekly", "secretCount", "bankCount",
+        "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "ContestBundle": {
+      "title": "ContestBundle",
+      "description": "Bundled contest questions (public without answers), full admin paper, or post-publish answer key.",
+      "type": "object",
+      "properties": {
+        "items": { "type": "array", "items": { "type": "object" } },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["items", "updatedAt"]
+    },
+    "ContestRegistration": {
+      "title": "ContestRegistration",
+      "description": "Contest registration record for a learner with permanent 6-digit roll and approval status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "contestId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "maxLength": 100 },
+        "username": { "type": "string", "maxLength": 24 },
+        "roll": { "type": "string", "maxLength": 6 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "addedByAdmin": { "type": "boolean" },
+        "registeredAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "contestId", "fullName", "roll", "status", "addedByAdmin", "registeredAt", "updatedAt"]
+    },
+    "ContestAttempt": {
+      "title": "ContestAttempt",
+      "description": "Live single-attempt contest exam session with instant answer saves, anti-cheat warning log, and retry support.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "contestId": { "type": "string", "maxLength": 128 },
+        "roll": { "type": "string", "maxLength": 6 },
+        "fullName": { "type": "string", "maxLength": 100 },
+        "username": { "type": "string", "maxLength": 24 },
+        "setCode": { "type": "string", "maxLength": 4 },
+        "answers": { "type": "object" },
+        "agreedToRules": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["in_progress", "submitted"] },
+        "tabWarnings": { "type": "number" },
+        "submitReason": { "type": "string", "enum": ["manual", "auto_timeout", "auto_tab_leave"] },
+        "retryCount": { "type": "number" },
+        "lastRetryNote": { "type": "string", "maxLength": 300 },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "contestId", "roll", "fullName", "setCode", "answers",
+        "agreedToRules", "status", "tabWarnings", "retryCount", "startedAt", "updatedAt"
+      ]
+    },
+    "ContestResult": {
+      "title": "ContestResult",
+      "description": "Published merit list entry for a contest participant.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "contestId": { "type": "string", "maxLength": 128 },
+        "roll": { "type": "string", "maxLength": 6 },
+        "fullName": { "type": "string", "maxLength": 100 },
+        "username": { "type": "string", "maxLength": 24 },
+        "setCode": { "type": "string", "maxLength": 4 },
+        "score": { "type": "number" },
+        "fullMarks": { "type": "number" },
+        "correct": { "type": "number" },
+        "wrong": { "type": "number" },
+        "skipped": { "type": "number" },
+        "secsTaken": { "type": "number" },
+        "rank": { "type": "number" },
+        "certSerial": { "type": "string", "maxLength": 60 },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "publishedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "contestId", "roll", "fullName", "setCode", "score", "fullMarks",
+        "correct", "wrong", "skipped", "secsTaken", "rank", "certSerial", "publishedAt"
+      ]
+    },
+    "CertificateVerification": {
+      "title": "CertificateVerification",
+      "description": "Public QR verification payload exposing strictly name, contest title, rank, serial, and issued date.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "contestTitle": { "type": "string", "maxLength": 150 },
+        "rank": { "type": "number" },
+        "serial": { "type": "string", "maxLength": 60 },
+        "issuedDate": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "contestTitle", "rank", "serial", "issuedDate"]
     }
   },
   "firestore": {
@@ -421,6 +712,14 @@
     "/users/{userId}/sessions/{sessionId}": {
       "schema": { "$ref": "#/entities/ExamSession" },
       "description": "Strictly private exam and practice history records belonging exclusively to userId."
+    },
+    "/users/{userId}/submissionQuota/{dateKey}": {
+      "schema": { "$ref": "#/entities/SubmissionQuota" },
+      "description": "Daily BST question submission counter enforcing max 5/day atomically."
+    },
+    "/users/{userId}/contestProfile/{docId}": {
+      "schema": { "$ref": "#/entities/ContestRollProfile" },
+      "description": "Permanent unique 6-digit roll profile belonging to userId."
     },
     "/leaderboard/{userId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },
@@ -437,6 +736,50 @@
     "/feedback/{feedbackId}/replies/{replyId}": {
       "schema": { "$ref": "#/entities/TicketReply" },
       "description": "Immutable reply thread belonging to a support ticket; blocked once parent ticket is closed."
+    },
+    "/mistakeReports/{reportId}": {
+      "schema": { "$ref": "#/entities/MistakeReport" },
+      "description": "Question mistake reports readable only by their reporter and verified owner admin."
+    },
+    "/submittedQuestions/{subId}": {
+      "schema": { "$ref": "#/entities/SubmittedQuestion" },
+      "description": "User-submitted MCQs; approved ones are publicly readable and merged into the bank."
+    },
+    "/rollRegistry/{roll}": {
+      "schema": { "$ref": "#/entities/RollRegistryEntry" },
+      "description": "Global unique 6-digit roll claims containing zero PII."
+    },
+    "/contests/{contestId}": {
+      "schema": { "$ref": "#/entities/Contest" },
+      "description": "Contests; drafts admin-only, published readable by all."
+    },
+    "/contests/{contestId}/examBundle/{docId}": {
+      "schema": { "$ref": "#/entities/ContestBundle" },
+      "description": "Live contest questions without answers; readable only by approved users during live window or after results."
+    },
+    "/contests/{contestId}/paper/{docId}": {
+      "schema": { "$ref": "#/entities/ContestBundle" },
+      "description": "Strictly admin-only full question paper with secret questions, answers, and explanations."
+    },
+    "/contests/{contestId}/answerKey/{docId}": {
+      "schema": { "$ref": "#/entities/ContestBundle" },
+      "description": "Answer key locked until resultsPublished or scheduled resultAt."
+    },
+    "/contests/{contestId}/registrations/{userId}": {
+      "schema": { "$ref": "#/entities/ContestRegistration" },
+      "description": "Contest registrations with permanent 6-digit roll and approval status."
+    },
+    "/contests/{contestId}/attempts/{userId}": {
+      "schema": { "$ref": "#/entities/ContestAttempt" },
+      "description": "Single-attempt contest exam sessions with instant saves and anti-cheat logs."
+    },
+    "/contests/{contestId}/results/{userId}": {
+      "schema": { "$ref": "#/entities/ContestResult" },
+      "description": "Contest merit list hidden until resultsPublished or scheduled resultAt."
+    },
+    "/certificateVerifications/{certId}": {
+      "schema": { "$ref": "#/entities/CertificateVerification" },
+      "description": "Public QR verification lookup containing only name, contest title, rank, serial, and issued date."
     },
     "/appConfig/{configId}": {
       "schema": { "$ref": "#/entities/AdminAppConfig" },

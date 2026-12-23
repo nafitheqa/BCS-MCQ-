@@ -60,15 +60,41 @@ service cloud.firestore {
     }
 
     // ---------- Entity Validation Blueprints ----------
+    function isValidArchivedStats(s) {
+      return s is map
+        && s.keys().hasAll([
+          'sessionsCount', 'examSessions', 'correctTotal', 'wrongTotal',
+          'totalQuestions', 'totalTimeSecs', 'bestPct', 'bestStreak',
+          'lastStreak', 'lastActiveDay', 'subjectTotals'
+        ])
+        && s.keys().hasOnly([
+          'sessionsCount', 'examSessions', 'correctTotal', 'wrongTotal',
+          'totalQuestions', 'totalTimeSecs', 'bestPct', 'bestStreak',
+          'lastStreak', 'lastActiveDay', 'subjectTotals'
+        ])
+        && s.sessionsCount is number && s.sessionsCount >= 0 && s.sessionsCount <= 100000
+        && s.examSessions is number && s.examSessions >= 0 && s.examSessions <= 100000
+        && s.correctTotal is number && s.correctTotal >= 0 && s.correctTotal <= 1000000
+        && s.wrongTotal is number && s.wrongTotal >= 0 && s.wrongTotal <= 1000000
+        && s.totalQuestions is number && s.totalQuestions >= 0 && s.totalQuestions <= 2000000
+        && s.totalTimeSecs is number && s.totalTimeSecs >= 0 && s.totalTimeSecs <= 100000000
+        && s.bestPct is number && s.bestPct >= 0 && s.bestPct <= 100
+        && s.bestStreak is number && s.bestStreak >= 0 && s.bestStreak <= 3650
+        && s.lastStreak is number && s.lastStreak >= 0 && s.lastStreak <= 3650
+        && s.lastActiveDay is string && s.lastActiveDay.size() <= 10
+        && s.subjectTotals is map && s.subjectTotals.size() <= 30;
+    }
+
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'username', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'username', 'archivedStats', 'createdAt', 'updatedAt'])
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
         && data.uid.matches('^[a-zA-Z0-9_\\-]+$') && data.uid == userId
         && data.displayName is string && data.displayName.size() <= 120
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
         && data.email == request.auth.token.email
         && (!('username' in data) || isValidUsername(data.username))
+        && (!('archivedStats' in data) || isValidArchivedStats(data.archivedStats))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -176,6 +202,232 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidMistakeReport(data) {
+      return data.keys().hasAll([
+          'reporterUid', 'reporterName', 'questionId', 'questionCat',
+          'questionText', 'questionRef', 'mistakeType', 'comment',
+          'source', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'reporterUid', 'reporterName', 'reporterUsername', 'questionId',
+          'questionCat', 'questionText', 'questionRef', 'mistakeType',
+          'comment', 'source', 'status', 'adminNote', 'resolvedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.reporterUid is string && isValidId(data.reporterUid)
+        && data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 80
+        && !data.reporterName.matches('.*@.*')
+        && (!('reporterUsername' in data) || isValidUsername(data.reporterUsername))
+        && data.questionId is string && data.questionId.size() >= 1 && data.questionId.size() <= 128
+        && data.questionCat is string && data.questionCat.size() >= 1 && data.questionCat.size() <= 120
+        && data.questionText is string && data.questionText.size() >= 1 && data.questionText.size() <= 1000
+        && data.questionRef is string && data.questionRef.size() >= 1 && data.questionRef.size() <= 200
+        && data.mistakeType is string && (data.mistakeType in ['wrong_answer', 'typo', 'explanation', 'options', 'other'])
+        && data.comment is string && data.comment.size() >= 5 && data.comment.size() <= 1500
+        && data.source is string && (data.source in ['library', 'practice', 'exam', 'review'])
+        && data.status is string && (data.status in ['open', 'resolved'])
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 500))
+        && (!('resolvedAt' in data) || data.resolvedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoll(roll) {
+      return roll is string && roll.size() == 6 && roll.matches('^[0-9]{6}$');
+    }
+
+    function isValidDateKey(key) {
+      return key is string && key.size() == 10 && key.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidSubmissionQuota(data, dateKey) {
+      return data.keys().hasAll(['count', 'dateKey', 'updatedAt'])
+        && data.keys().hasOnly(['count', 'dateKey', 'updatedAt'])
+        && data.count is number && data.count >= 1 && data.count <= 5
+        && data.dateKey is string && isValidDateKey(data.dateKey) && data.dateKey == dateKey
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubmittedQuestion(data) {
+      return data.keys().hasAll([
+          'submitterUid', 'submitterName', 'submitterUsername', 'dhakaDate',
+          'cat', 'q', 'opts', 'ans', 'exp', 'source', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'submitterUid', 'submitterName', 'submitterUsername', 'dhakaDate',
+          'cat', 'q', 'opts', 'ans', 'exp', 'source', 'status', 'adminNote',
+          'approvedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.submitterUid is string && isValidId(data.submitterUid)
+        && data.submitterName is string && data.submitterName.size() >= 1 && data.submitterName.size() <= 80
+        && !data.submitterName.matches('.*@.*')
+        && isValidUsername(data.submitterUsername)
+        && isValidDateKey(data.dhakaDate)
+        && data.cat is string && data.cat.size() >= 1 && data.cat.size() <= 120
+        && data.q is string && data.q.size() >= 5 && data.q.size() <= 2000
+        && data.opts is list && data.opts.size() == 4
+        && data.opts[0] is string && data.opts[0].size() >= 1 && data.opts[0].size() <= 400
+        && data.opts[1] is string && data.opts[1].size() >= 1 && data.opts[1].size() <= 400
+        && data.opts[2] is string && data.opts[2].size() >= 1 && data.opts[2].size() <= 400
+        && data.opts[3] is string && data.opts[3].size() >= 1 && data.opts[3].size() <= 400
+        && data.ans is number && data.ans >= 0 && data.ans <= 3
+        && data.exp is string && data.exp.size() <= 4000
+        && data.source is string && data.source.size() >= 2 && data.source.size() <= 300
+        && data.status is string && (data.status in ['pending', 'approved', 'rejected'])
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 500))
+        && (!('approvedAt' in data) || data.approvedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContestRollProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'fullName', 'roll', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'username', 'roll', 'createdAt', 'updatedAt'])
+        && data.uid is string && isValidId(data.uid) && data.uid == userId
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && !data.fullName.matches('.*@.*')
+        && (!('username' in data) || isValidUsername(data.username))
+        && isValidRoll(data.roll)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRollRegistryEntry(data) {
+      return data.keys().hasAll(['uid', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'createdAt'])
+        && data.uid is string && isValidId(data.uid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidContest(data) {
+      return data.keys().hasAll([
+          'title', 'type', 'status', 'questionCount', 'marksPerQuestion',
+          'negativeMark', 'startAt', 'endAt', 'resultAt', 'regDeadline',
+          'resultsPublished', 'autoRepeatWeekly', 'secretCount', 'bankCount',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'description', 'type', 'status', 'questionCount', 'marksPerQuestion',
+          'negativeMark', 'startAt', 'endAt', 'resultAt', 'regDeadline',
+          'resultsPublished', 'resultsPublishedAt', 'autoRepeatWeekly',
+          'secretCount', 'bankCount', 'copiedFromId', 'nextRepeatCreated',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 150
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
+        && data.type is string && (data.type in ['weekly', 'monthly', 'special', 'model'])
+        && data.status is string && (data.status in ['draft', 'published'])
+        && data.questionCount is number && (data.questionCount == 30 || data.questionCount == 50)
+        && data.marksPerQuestion is number && data.marksPerQuestion > 0 && data.marksPerQuestion <= 10
+        && data.negativeMark is number && data.negativeMark >= 0 && data.negativeMark <= 5
+        && data.startAt is timestamp
+        && data.endAt is timestamp && data.endAt > data.startAt
+        && data.resultAt is timestamp
+        && data.regDeadline is timestamp
+        && data.resultsPublished is bool
+        && (!('resultsPublishedAt' in data) || data.resultsPublishedAt is timestamp)
+        && data.autoRepeatWeekly is bool
+        && data.secretCount is number && data.secretCount >= 0 && data.secretCount <= 50
+        && data.bankCount is number && data.bankCount >= 0 && data.bankCount <= 50
+        && (!('copiedFromId' in data) || isValidId(data.copiedFromId))
+        && (!('nextRepeatCreated' in data) || data.nextRepeatCreated is bool)
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContestBundle(data) {
+      return data.keys().hasAll(['items', 'updatedAt'])
+        && data.keys().hasOnly(['items', 'updatedAt'])
+        && data.items is list && data.items.size() <= 50
+        && (data.items.size() == 0 || data.items[0] is map)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContestRegistration(data, contestId, userId) {
+      return data.keys().hasAll(['uid', 'contestId', 'fullName', 'roll', 'status', 'addedByAdmin', 'registeredAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'contestId', 'fullName', 'username', 'roll', 'status', 'addedByAdmin', 'registeredAt', 'updatedAt'])
+        && data.uid is string && isValidId(data.uid) && data.uid == userId
+        && data.contestId is string && isValidId(data.contestId) && data.contestId == contestId
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && !data.fullName.matches('.*@.*')
+        && (!('username' in data) || isValidUsername(data.username))
+        && isValidRoll(data.roll)
+        && data.status is string && (data.status in ['pending', 'approved', 'rejected'])
+        && data.addedByAdmin is bool
+        && data.registeredAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContestAttempt(data, contestId, userId) {
+      return data.keys().hasAll([
+          'uid', 'contestId', 'roll', 'fullName', 'setCode', 'answers',
+          'agreedToRules', 'status', 'tabWarnings', 'retryCount', 'startedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'contestId', 'roll', 'fullName', 'username', 'setCode', 'answers',
+          'agreedToRules', 'status', 'tabWarnings', 'submitReason', 'retryCount',
+          'lastRetryNote', 'startedAt', 'submittedAt', 'updatedAt'
+        ])
+        && data.uid is string && isValidId(data.uid) && data.uid == userId
+        && data.contestId is string && isValidId(data.contestId) && data.contestId == contestId
+        && isValidRoll(data.roll)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && !data.fullName.matches('.*@.*')
+        && (!('username' in data) || isValidUsername(data.username))
+        && data.setCode is string && data.setCode.size() >= 1 && data.setCode.size() <= 4
+        && data.answers is map && data.answers.size() <= 50
+        && data.agreedToRules is bool
+        && data.status is string && (data.status in ['in_progress', 'submitted'])
+        && data.tabWarnings is number && data.tabWarnings >= 0 && data.tabWarnings <= 5
+        && (!('submitReason' in data) || (data.submitReason is string && data.submitReason in ['manual', 'auto_timeout', 'auto_tab_leave']))
+        && data.retryCount is number && data.retryCount >= 0 && data.retryCount <= 20
+        && (!('lastRetryNote' in data) || (data.lastRetryNote is string && data.lastRetryNote.size() <= 300))
+        && data.startedAt is timestamp
+        && (!('submittedAt' in data) || data.submittedAt is timestamp)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContestResult(data, contestId, userId) {
+      return data.keys().hasAll([
+          'uid', 'contestId', 'roll', 'fullName', 'setCode', 'score', 'fullMarks',
+          'correct', 'wrong', 'skipped', 'secsTaken', 'rank', 'certSerial', 'publishedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'contestId', 'roll', 'fullName', 'username', 'setCode', 'score', 'fullMarks',
+          'correct', 'wrong', 'skipped', 'secsTaken', 'rank', 'certSerial',
+          'submittedAt', 'publishedAt'
+        ])
+        && data.uid is string && isValidId(data.uid) && data.uid == userId
+        && data.contestId is string && isValidId(data.contestId) && data.contestId == contestId
+        && isValidRoll(data.roll)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && !data.fullName.matches('.*@.*')
+        && (!('username' in data) || isValidUsername(data.username))
+        && data.setCode is string && data.setCode.size() >= 1 && data.setCode.size() <= 4
+        && data.score is number && data.score >= -500 && data.score <= 1000
+        && data.fullMarks is number && data.fullMarks > 0 && data.fullMarks <= 1000
+        && data.correct is number && data.correct >= 0 && data.correct <= 50
+        && data.wrong is number && data.wrong >= 0 && data.wrong <= 50
+        && data.skipped is number && data.skipped >= 0 && data.skipped <= 50
+        && data.secsTaken is number && data.secsTaken >= 0 && data.secsTaken <= 86400
+        && data.rank is number && data.rank >= 1 && data.rank <= 100000
+        && data.certSerial is string && data.certSerial.size() >= 4 && data.certSerial.size() <= 60
+        && (!('submittedAt' in data) || data.submittedAt is timestamp)
+        && data.publishedAt is timestamp;
+    }
+
+    function isValidCertificateVerification(data) {
+      return data.keys().hasAll(['name', 'contestTitle', 'rank', 'serial', 'issuedDate'])
+        && data.keys().hasOnly(['name', 'contestTitle', 'rank', 'serial', 'issuedDate'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && !data.name.matches('.*@.*')
+        && data.contestTitle is string && data.contestTitle.size() >= 2 && data.contestTitle.size() <= 150
+        && data.rank is number && data.rank >= 1 && data.rank <= 100000
+        && data.serial is string && data.serial.size() >= 4 && data.serial.size() <= 60
+        && data.issuedDate is timestamp;
+    }
+
     // ---------- /users/{userId} (Strict PII Isolation) ----------
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -191,7 +443,7 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'username', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'username', 'archivedStats', 'updatedAt']);
       allow delete: if false;
 
       // ---------- /users/{userId}/sessions/{sessionId} (Strictly Private Per-User History) ----------
@@ -206,6 +458,51 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/users/$(userId));
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+      }
+
+      // ---------- /users/{userId}/submissionQuota/{dateKey} (Atomic max 5/day BST) ----------
+      match /submissionQuota/{dateKey} {
+        allow get: if isValidId(userId) && isValidDateKey(dateKey) && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && isValidDateKey(dateKey)
+          && isOwner(userId)
+          && isValidSubmissionQuota(incoming(), dateKey)
+          && incoming().count == 1
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidDateKey(dateKey)
+          && isOwner(userId)
+          && isValidSubmissionQuota(incoming(), dateKey)
+          && existing().count < 5
+          && incoming().count == existing().count + 1
+          && incoming().dateKey == existing().dateKey
+          && incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt'])
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      // ---------- /users/{userId}/contestProfile/{docId} (Permanent Unique 6-digit Roll) ----------
+      match /contestProfile/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isAdmin();
+        allow create: if isValidId(userId)
+          && docId == 'main'
+          && (isOwner(userId) || isAdmin())
+          && isValidContestRollProfile(incoming(), userId)
+          && existsAfter(/databases/$(database)/documents/rollRegistry/$(incoming().roll))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && docId == 'main'
+          && (isOwner(userId) || isAdmin())
+          && isValidContestRollProfile(incoming(), userId)
+          && incoming().roll == existing().roll
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'username', 'updatedAt'])
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
       }
     }
 
@@ -430,6 +727,289 @@ service cloud.firestore {
           && isSignedIn()
           && get(/databases/$(database)/documents/feedback/$(feedbackId)).data.senderUid == request.auth.uid;
       }
+    }
+
+    // ---------- /mistakeReports/{reportId} (Question Mistake Reports, Zero Email PII) ----------
+    match /mistakeReports/{reportId} {
+      allow get: if isValidId(reportId)
+        && (isAdmin() || (isSignedIn() && existing().reporterUid == request.auth.uid));
+      allow list: if isAdmin()
+        || (isSignedIn() && resource.data.reporterUid == request.auth.uid);
+      allow create: if isValidId(reportId)
+        && isSignedIn()
+        && isValidMistakeReport(incoming())
+        && incoming().reporterUid == request.auth.uid
+        && incoming().status == 'open'
+        && !('adminNote' in incoming())
+        && !('resolvedAt' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId)
+        && isValidMistakeReport(incoming())
+        && isAdmin()
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().questionId == existing().questionId
+        && incoming().questionCat == existing().questionCat
+        && incoming().questionText == existing().questionText
+        && incoming().questionRef == existing().questionRef
+        && incoming().mistakeType == existing().mistakeType
+        && incoming().comment == existing().comment
+        && incoming().source == existing().source
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'resolvedAt', 'updatedAt'])
+        && (
+          (incoming().status == 'resolved' && incoming().resolvedAt == request.time)
+          || (incoming().status == 'open' && !('resolvedAt' in incoming()))
+        );
+      allow delete: if isValidId(reportId)
+        && (isAdmin() || (isSignedIn() && existing().reporterUid == request.auth.uid));
+    }
+
+    // ---------- /submittedQuestions/{subId} (Feature 2: User-submitted MCQs, max 5/day) ----------
+    match /submittedQuestions/{subId} {
+      allow get: if isValidId(subId)
+        && (isAdmin()
+            || existing().status == 'approved'
+            || (isSignedIn() && existing().submitterUid == request.auth.uid));
+      allow list: if isAdmin()
+        || resource.data.status == 'approved'
+        || (isSignedIn() && resource.data.submitterUid == request.auth.uid);
+      allow create: if isValidId(subId)
+        && isSignedIn()
+        && isValidSubmittedQuestion(incoming())
+        && incoming().submitterUid == request.auth.uid
+        && incoming().status == 'pending'
+        && !('adminNote' in incoming())
+        && !('approvedAt' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/submissionQuota/$(incoming().dhakaDate))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/submissionQuota/$(incoming().dhakaDate)).data.count <= 5;
+      allow update: if isValidId(subId)
+        && isAdmin()
+        && isValidSubmittedQuestion(incoming())
+        && incoming().submitterUid == existing().submitterUid
+        && incoming().submitterUsername == existing().submitterUsername
+        && incoming().dhakaDate == existing().dhakaDate
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['cat', 'q', 'opts', 'ans', 'exp', 'source', 'status', 'adminNote', 'approvedAt', 'updatedAt']);
+      allow delete: if isValidId(subId)
+        && (isAdmin() || (isSignedIn() && existing().submitterUid == request.auth.uid && existing().status == 'pending'));
+    }
+
+    // ---------- /rollRegistry/{roll} (Unique Global 6-digit Roll Claims, Zero PII) ----------
+    match /rollRegistry/{roll} {
+      allow get: if isValidRoll(roll) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidRoll(roll)
+        && isSignedIn()
+        && isValidRollRegistryEntry(incoming())
+        && (incoming().uid == request.auth.uid || isAdmin())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // ---------- /contests/{contestId} (Features 3–9) ----------
+    match /contests/{contestId} {
+      allow get: if isValidId(contestId)
+        && (isAdmin() || existing().status == 'published');
+      allow list: if isAdmin() || resource.data.status == 'published';
+      allow create: if isValidId(contestId)
+        && isAdmin()
+        && isValidContest(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(contestId)
+        && isAdmin()
+        && isValidContest(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'type', 'status', 'questionCount', 'marksPerQuestion',
+          'negativeMark', 'startAt', 'endAt', 'resultAt', 'regDeadline',
+          'resultsPublished', 'resultsPublishedAt', 'autoRepeatWeekly',
+          'secretCount', 'bankCount', 'nextRepeatCreated', 'updatedAt'
+        ]);
+      allow delete: if isValidId(contestId) && isAdmin();
+
+      // Exam questions WITHOUT answers/explanations (approved users strictly during live window or after results)
+      match /examBundle/{docId} {
+        allow get: if isValidId(contestId)
+          && docId == 'questions'
+          && (
+            isAdmin()
+            || (
+              isSignedIn()
+              && (
+                get(/databases/$(database)/documents/contests/$(contestId)).data.resultsPublished == true
+                || request.time >= get(/databases/$(database)/documents/contests/$(contestId)).data.resultAt
+                || (
+                  get(/databases/$(database)/documents/contests/$(contestId)).data.status == 'published'
+                  && exists(/databases/$(database)/documents/contests/$(contestId)/registrations/$(request.auth.uid))
+                  && get(/databases/$(database)/documents/contests/$(contestId)/registrations/$(request.auth.uid)).data.status == 'approved'
+                  && request.time >= get(/databases/$(database)/documents/contests/$(contestId)).data.startAt
+                  && request.time <= get(/databases/$(database)/documents/contests/$(contestId)).data.endAt + duration.value(5, 'm')
+                )
+              )
+            )
+          );
+        allow list: if false;
+        allow create, update: if isValidId(contestId) && docId == 'questions' && isAdmin() && isValidContestBundle(incoming()) && incoming().updatedAt == request.time;
+        allow delete: if isValidId(contestId) && isAdmin();
+      }
+
+      // Admin-only full Question Paper (secret + bank + answers + explanations)
+      match /paper/{docId} {
+        allow get, list: if isValidId(contestId) && isAdmin();
+        allow create, update: if isValidId(contestId) && docId == 'full' && isAdmin() && isValidContestBundle(incoming()) && incoming().updatedAt == request.time;
+        allow delete: if isValidId(contestId) && isAdmin();
+      }
+
+      // Answer Key & explanations (strictly locked until published OR scheduled resultAt)
+      match /answerKey/{docId} {
+        allow get: if isValidId(contestId)
+          && docId == 'key'
+          && (
+            isAdmin()
+            || (
+              isSignedIn()
+              && (
+                get(/databases/$(database)/documents/contests/$(contestId)).data.resultsPublished == true
+                || request.time >= get(/databases/$(database)/documents/contests/$(contestId)).data.resultAt
+              )
+            )
+          );
+        allow list: if false;
+        allow create, update: if isValidId(contestId) && docId == 'key' && isAdmin() && isValidContestBundle(incoming()) && incoming().updatedAt == request.time;
+        allow delete: if isValidId(contestId) && isAdmin();
+      }
+
+      // Contest Registrations
+      match /registrations/{userId} {
+        allow get: if isValidId(contestId) && isValidId(userId) && (isAdmin() || isOwner(userId));
+        allow list: if isValidId(contestId) && isAdmin();
+        allow create: if isValidId(contestId)
+          && isValidId(userId)
+          && isValidContestRegistration(incoming(), contestId, userId)
+          && incoming().registeredAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || (
+              isOwner(userId)
+              && incoming().status == 'pending'
+              && incoming().addedByAdmin == false
+              && get(/databases/$(database)/documents/contests/$(contestId)).data.status == 'published'
+              && request.time <= get(/databases/$(database)/documents/contests/$(contestId)).data.regDeadline
+            )
+          );
+        allow update: if isValidId(contestId)
+          && isValidId(userId)
+          && isAdmin()
+          && isValidContestRegistration(incoming(), contestId, userId)
+          && incoming().uid == existing().uid
+          && incoming().contestId == existing().contestId
+          && incoming().registeredAt == existing().registeredAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'username', 'roll', 'status', 'updatedAt']);
+        allow delete: if isValidId(contestId) && isValidId(userId) && isAdmin();
+      }
+
+      // Contest Exam Attempts (instant save, single attempt, anti-cheat warn/auto-submit, admin retry)
+      match /attempts/{userId} {
+        allow get: if isValidId(contestId) && isValidId(userId) && (isAdmin() || isOwner(userId));
+        allow list: if isValidId(contestId) && isAdmin();
+        allow create: if isValidId(contestId)
+          && isValidId(userId)
+          && isOwner(userId)
+          && isValidContestAttempt(incoming(), contestId, userId)
+          && incoming().agreedToRules == true
+          && incoming().status == 'in_progress'
+          && incoming().tabWarnings == 0
+          && incoming().retryCount == 0
+          && !('submitReason' in incoming())
+          && !('submittedAt' in incoming())
+          && !('lastRetryNote' in incoming())
+          && incoming().startedAt == request.time
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/contests/$(contestId)/registrations/$(userId)).data.status == 'approved'
+          && request.time >= get(/databases/$(database)/documents/contests/$(contestId)).data.startAt
+          && request.time <= get(/databases/$(database)/documents/contests/$(contestId)).data.endAt;
+        allow update: if isValidId(contestId)
+          && isValidId(userId)
+          && isValidContestAttempt(incoming(), contestId, userId)
+          && incoming().uid == existing().uid
+          && incoming().contestId == existing().contestId
+          && incoming().updatedAt == request.time
+          && (
+            (
+              isAdmin()
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'answers', 'status', 'tabWarnings', 'submitReason', 'retryCount',
+                'lastRetryNote', 'startedAt', 'submittedAt', 'updatedAt'
+              ])
+            )
+            || (
+              isOwner(userId)
+              && existing().status == 'in_progress'
+              && incoming().roll == existing().roll
+              && incoming().fullName == existing().fullName
+              && incoming().setCode == existing().setCode
+              && incoming().agreedToRules == existing().agreedToRules
+              && incoming().retryCount == existing().retryCount
+              && incoming().startedAt == existing().startedAt
+              && incoming().tabWarnings >= existing().tabWarnings
+              && request.time <= get(/databases/$(database)/documents/contests/$(contestId)).data.endAt + duration.value(5, 'm')
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'answers', 'status', 'tabWarnings', 'submitReason', 'submittedAt', 'updatedAt'
+              ])
+              && (
+                (incoming().status == 'in_progress' && !('submittedAt' in incoming()) && !('submitReason' in incoming()))
+                || (incoming().status == 'submitted' && incoming().submittedAt == request.time && ('submitReason' in incoming()))
+              )
+            )
+          );
+        allow delete: if isValidId(contestId) && isValidId(userId) && isAdmin();
+      }
+
+      // Public Merit List Results (strictly hidden until published OR scheduled resultAt)
+      match /results/{userId} {
+        allow get: if isValidId(contestId)
+          && isValidId(userId)
+          && (
+            isAdmin()
+            || get(/databases/$(database)/documents/contests/$(contestId)).data.resultsPublished == true
+            || request.time >= get(/databases/$(database)/documents/contests/$(contestId)).data.resultAt
+          );
+        allow list: if isValidId(contestId)
+          && (
+            isAdmin()
+            || get(/databases/$(database)/documents/contests/$(contestId)).data.resultsPublished == true
+            || request.time >= get(/databases/$(database)/documents/contests/$(contestId)).data.resultAt
+          );
+        allow create, update: if isValidId(contestId)
+          && isValidId(userId)
+          && isAdmin()
+          && isValidContestResult(incoming(), contestId, userId)
+          && incoming().publishedAt == request.time;
+        allow delete: if isValidId(contestId) && isValidId(userId) && isAdmin();
+      }
+    }
+
+    // ---------- /certificateVerifications/{certId} (Public QR Lookup: name, contest, rank ONLY) ----------
+    match /certificateVerifications/{certId} {
+      allow get: if isValidId(certId);
+      allow list: if false;
+      allow create, update: if isValidId(certId)
+        && isAdmin()
+        && isValidCertificateVerification(incoming())
+        && incoming().issuedDate == request.time;
+      allow delete: if isValidId(certId) && isAdmin();
     }
   }
 }

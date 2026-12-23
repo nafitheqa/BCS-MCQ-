@@ -58,6 +58,10 @@ export function loadDB(): AppDB {
         return {
           questions: cachedQuestions,
           history: Array.isArray(parsed.history) ? parsed.history : [],
+          archivedStats:
+            parsed.archivedStats && typeof parsed.archivedStats === 'object'
+              ? parsed.archivedStats
+              : undefined,
           sync,
         };
       }

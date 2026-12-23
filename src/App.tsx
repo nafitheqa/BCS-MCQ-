@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Award,
   Bell,
   BookOpen,
   ClipboardCheck,
@@ -31,7 +32,11 @@ import {
   uid,
 } from './lib/parser';
 import { autoCategorize } from './lib/categorizer';
-import { computeUserStats, sanitizePublicDisplayName } from './lib/gamification';
+import {
+  computeUserStats,
+  mergeHistoryIntoArchived,
+  sanitizePublicDisplayName,
+} from './lib/gamification';
 import {
   callAppsScript,
   fetchQuestionsFromSheet,
@@ -69,6 +74,7 @@ import {
   reopenFeedbackTicketAdmin,
   resendVerificationEmail,
   saveAdminConfig,
+  saveArchivedStats,
   saveCloudSession,
   searchFeedbackByTicketIdAdmin,
   sendPasswordReset,
@@ -89,6 +95,10 @@ import {
   requestFeedbackDeletionAdmin,
   cancelFeedbackDeletionAdmin,
   respondToDeletionRequestUser,
+  submitMistakeReport,
+  fetchAdminMistakeReports,
+  subscribeAdminMistakeReports,
+  updateMistakeReportStatusAdmin,
 } from './lib/firebase';
 import {
   appendQuestionsToGoogleSheet,
@@ -113,6 +123,11 @@ import {
 } from './components/AdminNotificationsModal';
 import { GuideBookModal } from './components/GuideBookModal';
 import { FeedbackModal } from './components/FeedbackModal';
+import { ReportMistakeModal } from './components/ReportMistakeModal';
+import { ContestView } from './components/ContestView';
+import { SubmitQuestionModal } from './components/SubmitQuestionModal';
+import { CertificateVerifyView } from './components/CertificateVerifyView';
+import { fetchApprovedSubmissions } from './lib/contestsApi';
 import { ConfirmModal } from './components/ConfirmModal';
 import { BrandMark } from './components/BrandMark';
 import { LoginModal, type LoginMode } from './components/LoginModal';
@@ -121,6 +136,7 @@ import { Toast } from './components/Toast';
 import type {
   ActiveSession,
   AppDB,
+  ArchivedStats,
   ConfirmModalState,
   ExamSetup,
   FeedbackCategory,
@@ -128,7 +144,11 @@ import type {
   FeedbackStatus,
   HistoryEntry,
   LeaderboardEntry,
+  MistakeReport,
+  MistakeReportStatus,
+  MistakeReportType,
   Question,
+  ReportMistakeTarget,
   SyncOp,
   TabId,
   TicketReply,
@@ -175,7 +195,28 @@ export default function App() {
   const dbRef = useRef(db);
   dbRef.current = db;
 
-  const [tab, setTab] = useState<TabId>('lib');
+  const [initialContestId, setInitialContestId] = useState<string | null>(() => {
+    try {
+      const url = new URL(window.location.href);
+      const cVal = url.searchParams.get('contest');
+      if (cVal) return cVal.trim();
+      const hashMatch = window.location.hash.match(/contest=([^&]+)/);
+      return hashMatch ? decodeURIComponent(hashMatch[1]).trim() : null;
+    } catch {
+      return null;
+    }
+  });
+  const [tab, setTab] = useState<TabId>(() => {
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('contest') || /contest=/.test(window.location.hash)) {
+        return 'contest';
+      }
+    } catch {
+      // ignore
+    }
+    return 'lib';
+  });
   const [user, setUser] = useState<User | null>(null);
   const [userUsername, setUserUsername] = useState<string>('');
   const userUsernameRef = useRef(userUsername);
@@ -185,6 +226,11 @@ export default function App() {
   const [, setAuthVersion] = useState(0);
   const [authReady, setAuthReady] = useState(false);
   const [cloudHistory, setCloudHistory] = useState<HistoryEntry[]>([]);
+  const [cloudArchivedStats, setCloudArchivedStats] = useState<ArchivedStats | undefined>(
+    undefined,
+  );
+  const cloudArchivedStatsRef = useRef<ArchivedStats | undefined>(undefined);
+  cloudArchivedStatsRef.current = cloudArchivedStats;
   const [cloudLoading, setCloudLoading] = useState(false);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
@@ -192,6 +238,19 @@ export default function App() {
   const [adminPanelUnlocked, setAdminPanelUnlocked] = useState(false);
   const [staleCloudIds, setStaleCloudIds] = useState<string[]>([]);
   const [cleaningCloud, setCleaningCloud] = useState(false);
+  const [approvedSubmitted, setApprovedSubmitted] = useState<Question[]>([]);
+  const [submitQuestionOpen, setSubmitQuestionOpen] = useState(false);
+  const [verifyCertId, setVerifyCertId] = useState<string | null>(() => {
+    try {
+      const url = new URL(window.location.href);
+      const qVal = url.searchParams.get('verify');
+      if (qVal) return qVal.trim();
+      const hashMatch = window.location.hash.match(/verify=([^&]+)/);
+      return hashMatch ? decodeURIComponent(hashMatch[1]).trim() : null;
+    } catch {
+      return null;
+    }
+  });
   const isAdmin = isOwnerAdmin(user);
   const userRef = useRef<User | null>(null);
   userRef.current = user;
@@ -247,6 +306,13 @@ export default function App() {
   const [focusTicketRequest, setFocusTicketRequest] = useState<{
     id: string;
     seq: number;
+  } | null>(null);
+  const [reportTarget, setReportTarget] = useState<ReportMistakeTarget | null>(null);
+  const [adminMistakeReports, setAdminMistakeReports] = useState<MistakeReport[]>([]);
+  const [adminMistakeReportsLoading, setAdminMistakeReportsLoading] = useState(false);
+  const [highlightQuestionRequest, setHighlightQuestionRequest] = useState<{
+    questionId: string;
+    nonce: number;
   } | null>(null);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [loginMode, setLoginMode] = useState<LoginMode>('login');
@@ -334,10 +400,13 @@ export default function App() {
       targetUser?: User | null,
       overrideName?: string,
       overrideUsername?: string,
+      overrideArchived?: ArchivedStats | null,
     ) => {
       const active = targetUser ?? userRef.current;
       if (!active) return;
-      const computed = computeUserStats(historyList);
+      const archived =
+        overrideArchived !== undefined ? overrideArchived : cloudArchivedStatsRef.current;
+      const computed = computeUserStats(historyList, archived);
       try {
         await upsertLeaderboardEntry(
           active,
@@ -689,6 +758,8 @@ export default function App() {
         setSheetsError('');
         setStaleCloudIds([]);
         setCloudHistory([]);
+        setCloudArchivedStats(undefined);
+        cloudArchivedStatsRef.current = undefined;
         setMyFeedback([]);
         setAdminFeedback([]);
         setRepliesByTicket({});
@@ -708,6 +779,7 @@ export default function App() {
           fetchMyFeedback(nextUser.uid).catch(() => [] as FeedbackMessage[]),
         ]);
         let resolvedUsername = privateData?.username || '';
+        const loadedArchived = privateData?.archivedStats;
         const pendingHandle = consumePendingUsername(nextUser.uid);
         if (pendingHandle && !resolvedUsername) {
           try {
@@ -715,7 +787,9 @@ export default function App() {
               nextUser,
               pendingHandle,
               undefined,
-              sessions.length > 0 ? computeUserStats(sessions) : undefined,
+              sessions.length > 0 || loadedArchived
+                ? computeUserStats(sessions, loadedArchived)
+                : undefined,
             );
             showToast(`ইউজারনেম @${resolvedUsername} সেট হয়েছে!`);
           } catch {
@@ -727,10 +801,18 @@ export default function App() {
         if (userRef.current?.uid === nextUser.uid) {
           setUserUsername(resolvedUsername);
           userUsernameRef.current = resolvedUsername;
+          setCloudArchivedStats(loadedArchived);
+          cloudArchivedStatsRef.current = loadedArchived;
           setCloudHistory(sessions);
           setMyFeedback(userMessages);
-          if (sessions.length > 0) {
-            void syncUserLeaderboard(sessions, nextUser, undefined, resolvedUsername || undefined);
+          if (sessions.length > 0 || loadedArchived) {
+            void syncUserLeaderboard(
+              sessions,
+              nextUser,
+              undefined,
+              resolvedUsername || undefined,
+              loadedArchived,
+            );
           }
         }
         if (isOwnerAdmin(nextUser)) {
@@ -838,8 +920,121 @@ export default function App() {
       },
     );
 
-    return () => unsub();
+    const unsubReports = subscribeAdminMistakeReports(
+      (reports) => {
+        setAdminMistakeReports(reports);
+        setAdminMistakeReportsLoading(false);
+      },
+      () => {
+        setAdminMistakeReportsLoading(false);
+      },
+    );
+
+    return () => {
+      unsub();
+      unsubReports();
+    };
   }, [authReady, isAdmin, loadTicketReplies, showToast]);
+
+  const loadAdminMistakeReports = useCallback(async () => {
+    if (!isAdmin) return;
+    setAdminMistakeReportsLoading(true);
+    try {
+      const items = await fetchAdminMistakeReports();
+      setAdminMistakeReports(items);
+    } catch {
+      showToast('রিপোর্ট লোড করা যায়নি');
+    } finally {
+      setAdminMistakeReportsLoading(false);
+    }
+  }, [isAdmin, showToast]);
+
+  const handleSubmitMistakeReport = useCallback(
+    async (input: {
+      target: ReportMistakeTarget;
+      mistakeType: MistakeReportType;
+      comment: string;
+    }) => {
+      if (!user) throw new Error('রিপোর্ট জমা দিতে লগইন করুন।');
+      const created = await submitMistakeReport(
+        user,
+        {
+          questionId: input.target.questionId,
+          questionCat: input.target.questionCat,
+          questionText: input.target.questionText,
+          questionRef: input.target.questionRef,
+          mistakeType: input.mistakeType,
+          comment: input.comment,
+          source: input.target.source,
+        },
+        userUsername || undefined,
+      );
+      if (isAdmin) {
+        setAdminMistakeReports((prev) => [
+          created,
+          ...prev.filter((r) => r.id !== created.id),
+        ]);
+      }
+      showToast('ভুলের রিপোর্ট জমা হয়েছে');
+    },
+    [user, userUsername, isAdmin, showToast],
+  );
+
+  const handleUpdateMistakeReportStatus = useCallback(
+    async (
+      report: MistakeReport,
+      status: MistakeReportStatus,
+      adminNote?: string,
+    ) => {
+      if (!user) return;
+      await updateMistakeReportStatusAdmin(user, report, status, adminNote);
+      setAdminMistakeReports((prev) =>
+        prev.map((r) =>
+          r.id === report.id
+            ? {
+                ...r,
+                status,
+                adminNote: typeof adminNote === 'string' ? adminNote.trim() : r.adminNote,
+                resolvedAtMs: status === 'resolved' ? Date.now() : undefined,
+              }
+            : r,
+        ),
+      );
+      showToast(
+        status === 'resolved'
+          ? 'রিপোর্ট সমাধান হিসেবে চিহ্নিত হয়েছে'
+          : 'রিপোর্ট পুনরায় খোলা হয়েছে',
+      );
+    },
+    [user, showToast],
+  );
+
+  const handleJumpToReportedQuestion = useCallback(
+    (report: MistakeReport) => {
+      const targetQ =
+        dbRef.current.questions.find((q) => q.id === report.questionId) ||
+        dbRef.current.questions.find(
+          (q) =>
+            normText(q.q) === normText(report.questionText) &&
+            (!report.questionCat || normText(q.cat) === normText(report.questionCat)),
+        ) ||
+        dbRef.current.questions.find(
+          (q) => normText(q.q) === normText(report.questionText),
+        );
+
+      if (!targetQ) {
+        showToast('এই প্রশ্নটি বর্তমান প্রশ্নব্যাংকে খুঁজে পাওয়া যায়নি (হয়তো মুছে ফেলা হয়েছে)');
+        return;
+      }
+
+      setLibCat(targetQ.cat);
+      setLibQ('');
+      setTab('lib');
+      setHighlightQuestionRequest({ questionId: targetQ.id, nonce: Date.now() });
+      showToast('প্রশ্নব্যাংকে প্রশ্নটি হাইলাইট করা হয়েছে');
+    },
+    [showToast],
+  );
 
   const markNotifKeysSeen = useCallback((keysToAdd: string[]) => {
     if (!keysToAdd.length) return;
@@ -1015,6 +1210,7 @@ export default function App() {
             fetchCloudSessions(refreshed.uid),
           ]);
           let resolvedUsername = privateData?.username || '';
+          const loadedArchived = privateData?.archivedStats;
           const pendingHandle = consumePendingUsername(refreshed.uid);
           if (pendingHandle && !resolvedUsername) {
             try {
@@ -1022,7 +1218,9 @@ export default function App() {
                 refreshed,
                 pendingHandle,
                 undefined,
-                sessions.length > 0 ? computeUserStats(sessions) : undefined,
+                sessions.length > 0 || loadedArchived
+                  ? computeUserStats(sessions, loadedArchived)
+                  : undefined,
               );
             } catch {
               showToast(
@@ -1032,9 +1230,17 @@ export default function App() {
           }
           setUserUsername(resolvedUsername);
           userUsernameRef.current = resolvedUsername;
+          setCloudArchivedStats(loadedArchived);
+          cloudArchivedStatsRef.current = loadedArchived;
           setCloudHistory(sessions);
-          if (sessions.length > 0) {
-            void syncUserLeaderboard(sessions, refreshed, undefined, resolvedUsername || undefined);
+          if (sessions.length > 0 || loadedArchived) {
+            void syncUserLeaderboard(
+              sessions,
+              refreshed,
+              undefined,
+              resolvedUsername || undefined,
+              loadedArchived,
+            );
           }
           showToast('ইমেইল ভেরিফাই সম্পন্ন হয়েছে!');
         } else {
@@ -1064,7 +1270,7 @@ export default function App() {
   const handleClaimUsername = async (rawUsername: string) => {
     const active = userRef.current;
     if (!active) return;
-    const computed = computeUserStats(cloudHistory);
+    const computed = computeUserStats(cloudHistory, cloudArchivedStatsRef.current);
     const claimed = await claimUsername(
       active,
       rawUsername,
@@ -1153,6 +1359,8 @@ export default function App() {
       setSheetsError('');
       setSheetAddFeedback(null);
       setCloudHistory([]);
+      setCloudArchivedStats(undefined);
+      cloudArchivedStatsRef.current = undefined;
       setMyFeedback([]);
       setAdminFeedback([]);
       setTab('lib');
@@ -2063,16 +2271,52 @@ export default function App() {
   );
 
   const displayedHistory = user ? cloudHistory : db.history;
-  const userStats = useMemo(() => computeUserStats(displayedHistory), [displayedHistory]);
+  const displayedArchived = user ? cloudArchivedStats : db.archivedStats;
+  const userStats = useMemo(
+    () => computeUserStats(displayedHistory, displayedArchived),
+    [displayedHistory, displayedArchived],
+  );
   const userRank = useMemo(() => {
     if (!user) return null;
     const idx = leaderboard.findIndex((e) => e.uid === user.uid);
     return idx >= 0 ? idx + 1 : null;
   }, [leaderboard, user]);
 
-  const navItems: { id: TabId; label: string; bn: string; icon: typeof BookOpen }[] = [
+  const loadApprovedSubmitted = useCallback(async () => {
+    try {
+      const subs = await fetchApprovedSubmissions();
+      setApprovedSubmitted(
+        subs.map((s) => ({
+          id: `sub_${s.id}`,
+          cat: s.cat,
+          q: s.q,
+          opts: s.opts,
+          ans: s.ans,
+          exp: s.exp,
+          src: 'submitted' as const,
+          submittedBy: s.submitterUsername,
+          submissionSource: s.source,
+          excludeFromContests: true,
+        })),
+      );
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadApprovedSubmitted();
+  }, [loadApprovedSubmitted]);
+
+  const allQuestions = useMemo(
+    () => [...db.questions, ...approvedSubmitted],
+    [db.questions, approvedSubmitted],
+  );
+
+  const navItems: { id: TabId; label: string; bn: string; mobileBn?: string; icon: typeof BookOpen }[] = [
     { id: 'lib', label: 'Library', bn: 'প্রশ্নব্যাংক', icon: BookOpen },
     { id: 'exam', label: 'Exam', bn: 'পরীক্ষা', icon: ClipboardCheck },
+    { id: 'contest', label: 'Contest', bn: 'প্রতিযোগিতা', mobileBn: 'কনটেস্ট', icon: Award },
     { id: 'hist', label: 'History', bn: 'ইতিহাস', icon: History },
     { id: 'rank', label: 'Leaderboard', bn: 'র‍্যাংকিং', icon: Trophy },
     { id: 'profile', label: 'Profile', bn: 'প্রোফাইল', icon: UserIcon },
@@ -2094,13 +2338,35 @@ export default function App() {
     () => adminFeedback.filter(isActionableAdminTicket),
     [adminFeedback],
   );
-  const unreadFeedbackCount = adminActionableTickets.length;
+  const openMistakeReportCount = useMemo(
+    () => adminMistakeReports.filter((r) => r.status === 'open').length,
+    [adminMistakeReports],
+  );
+  const unreadFeedbackCount = adminActionableTickets.length + openMistakeReportCount;
   const unseenAdminNotifCount = useMemo(() => {
     const seenSet = new Set(seenNotifKeys);
     return adminActionableTickets.filter(
       (item) => !seenSet.has(getAdminNotificationKey(item)),
     ).length;
   }, [adminActionableTickets, seenNotifKeys]);
+
+  if (verifyCertId) {
+    return (
+      <CertificateVerifyView
+        certId={verifyCertId}
+        onGoHome={() => {
+          setVerifyCertId(null);
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('verify');
+            window.history.replaceState(null, '', url.pathname + url.search);
+          } catch {
+            // ignore
+          }
+        }}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-canvas text-ink pb-24 lg:pb-10">
@@ -2380,7 +2646,7 @@ export default function App() {
 
             {activeTab === 'lib' && (
               <LibraryView
-                questions={db.questions}
+                questions={allQuestions}
                 sync={db.sync}
                 syncing={syncing}
                 isAdmin={isAdmin}
@@ -2388,7 +2654,7 @@ export default function App() {
                 sheetsConnected={Boolean(sheetsMeta && getSheetsAccessToken())}
                 hasEditSheet={Boolean(extractSpreadsheetId(editSheetUrl))}
                 onConnectSheets={() => void handleConnectSheets(editSheetUrl)}
-                sessionCount={displayedHistory.length}
+                sessionCount={userStats.sessionsCount}
                 libCat={libCat}
                 onLibCatChange={setLibCat}
                 libQ={libQ}
@@ -2406,12 +2672,38 @@ export default function App() {
                 onConfirm={setConfirmState}
                 onToast={showToast}
                 onGoAdmin={() => goTab('up')}
+                onReportMistake={setReportTarget}
+                onOpenSubmitQuestion={() => setSubmitQuestionOpen(true)}
+                highlightQuestionRequest={highlightQuestionRequest}
+              />
+            )}
+
+            {activeTab === 'contest' && (
+              <ContestView
+                user={user}
+                username={userUsername}
+                isAdmin={isAdmin}
+                bankQuestions={db.questions}
+                initialContestId={initialContestId}
+                onClearInitialContest={() => {
+                  setInitialContestId(null);
+                  try {
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete('contest');
+                    window.history.replaceState(null, '', url.pathname + url.search);
+                  } catch {
+                    // ignore
+                  }
+                }}
+                onRequireLogin={() => openLoginModal('login')}
+                onReportMistake={setReportTarget}
+                onToast={showToast}
               />
             )}
 
             {activeTab === 'exam' && (
               <ExamView
-                questions={db.questions}
+                questions={allQuestions}
                 setup={setup}
                 onSetupChange={setSetup}
                 session={session}
@@ -2448,33 +2740,61 @@ export default function App() {
                   startSession(missed, retryCfg);
                 }}
                 onGoLibrary={() => goTab('lib')}
+                onReportMistake={setReportTarget}
               />
             )}
 
             {activeTab === 'hist' && (
               <HistoryView
                 history={displayedHistory}
+                lifetimeStats={userStats}
                 signedIn={Boolean(user)}
                 userEmail={user?.email}
                 cloudLoading={cloudLoading}
                 onClearHistory={() =>
                   setConfirmState({
-                    message: 'সব সেশনের ইতিহাস মুছে ফেলবেন?',
-                    confirmLabel: 'মুছুন',
+                    message:
+                      'শুধুমাত্র ইতিহাস তালিকার সেশনগুলো মুছে ফেলা হবে (স্টোরেজ বাঁচাতে)। আপনার মোট সেশন কাউন্ট, XP, পদ, স্ট্রিক ও অর্জনগুলো সুরক্ষিত থাকবে। নিশ্চিত?',
+                    confirmLabel: 'তালিকা মুছুন',
                     destructive: true,
                     onConfirm: () => {
                       if (user) {
-                        void clearCloudSessions(user.uid)
-                          .then(() => {
+                        const snapshot = mergeHistoryIntoArchived(
+                          cloudArchivedStatsRef.current,
+                          cloudHistory,
+                        );
+                        void saveArchivedStats(user.uid, snapshot)
+                          .then(async (savedSnapshot) => {
+                            await clearCloudSessions(user.uid);
+                            setCloudArchivedStats(savedSnapshot);
+                            cloudArchivedStatsRef.current = savedSnapshot;
                             setCloudHistory([]);
-                            showToast('ক্লাউড ইতিহাস মুছে ফেলা হয়েছে');
+                            void syncUserLeaderboard(
+                              [],
+                              user,
+                              undefined,
+                              undefined,
+                              savedSnapshot,
+                            );
+                            showToast(
+                              'ইতিহাসের তালিকা মুছে ফেলা হয়েছে — সেশন কাউন্ট, পদ ও XP সংরক্ষিত আছে!',
+                            );
                           })
                           .catch(() => {
                             showToast('ইতিহাস মুছতে সমস্যা হয়েছে');
                           });
                       } else {
-                        persistDB((prev) => ({ ...prev, history: [] }));
-                        showToast('ইতিহাস মুছে ফেলা হয়েছে');
+                        persistDB((prev) => ({
+                          ...prev,
+                          archivedStats: mergeHistoryIntoArchived(
+                            prev.archivedStats,
+                            prev.history,
+                          ),
+                          history: [],
+                        }));
+                        showToast(
+                          'ইতিহাসের তালিকা মুছে ফেলা হয়েছে — সেশন কাউন্ট, পদ ও XP সংরক্ষিত আছে!',
+                        );
                       }
                     },
                   })
@@ -2638,8 +2958,14 @@ export default function App() {
                 onSearchTicketById={handleAdminSearchTicketById}
                 onRequestDeletion={handleAdminRequestDeletion}
                 onCancelDeletionRequest={handleAdminCancelDeletionRequest}
+                mistakeReports={adminMistakeReports}
+                mistakeReportsLoading={adminMistakeReportsLoading}
+                onRefreshMistakeReports={() => void loadAdminMistakeReports()}
+                onJumpToReportedQuestion={handleJumpToReportedQuestion}
+                onUpdateMistakeReportStatus={handleUpdateMistakeReportStatus}
                 onConfirm={setConfirmState}
                 onToast={showToast}
+                onApprovedSubmissionsChanged={() => void loadApprovedSubmitted()}
               />
             )}
 
@@ -2692,25 +3018,25 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => goTab(item.id)}
-                className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 py-2.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                className={`relative flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 py-2 px-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
                   active ? 'text-emerald-deep' : 'text-ink-soft hover:text-ink-muted'
                 }`}
               >
                 {active && (
                   <span
                     aria-hidden="true"
-                    className="absolute top-0 h-[2.5px] w-8 rounded-b-full bg-emerald-brand"
+                    className="absolute top-0 h-[2.5px] w-7 rounded-b-full bg-emerald-brand"
                   />
                 )}
                 <Icon
-                  className={`h-5 w-5 transition-transform duration-150 ${
+                  className={`h-[19px] w-[19px] transition-transform duration-150 ${
                     active ? 'text-emerald-brand scale-[1.06]' : 'text-ink-soft'
                   }`}
                 />
                 {item.id === 'up' && unreadFeedbackCount > 0 && (
-                  <span className="absolute top-1.5 right-3 h-2 w-2 rounded-full bg-amber-500" />
+                  <span className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-amber-500" />
                 )}
-                <span className="truncate max-w-full px-0.5">{item.bn}</span>
+                <span className="truncate max-w-full leading-tight">{item.mobileBn || item.bn}</span>
               </button>
             );
           })}
@@ -2746,7 +3072,7 @@ export default function App() {
       <GuideBookModal
         open={guideOpen}
         initialCategory={libCat}
-        questions={db.questions}
+        questions={allQuestions}
         onClose={() => setGuideOpen(false)}
         onToast={showToast}
       />
@@ -2766,6 +3092,26 @@ export default function App() {
         onSendReply={(ticket, msg) => handleSendTicketReply(ticket, msg, 'user')}
         onRespondDeletionRequest={handleUserRespondDeletionRequest}
         onDeleteMine={handleDeleteMyFeedback}
+        onToast={showToast}
+      />
+
+      <ReportMistakeModal
+        target={reportTarget}
+        user={user}
+        username={userUsername || undefined}
+        onClose={() => setReportTarget(null)}
+        onOpenLogin={() => openLoginModal('login')}
+        onSubmit={handleSubmitMistakeReport}
+      />
+
+      <SubmitQuestionModal
+        open={submitQuestionOpen}
+        onClose={() => setSubmitQuestionOpen(false)}
+        user={user}
+        username={userUsername}
+        categories={Object.keys(countCategories(allQuestions))}
+        onRequireLogin={() => openLoginModal('login')}
+        onRequireUsername={() => goTab('profile')}
         onToast={showToast}
       />
 

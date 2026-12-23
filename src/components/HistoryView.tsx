@@ -2,9 +2,11 @@ import React, { useMemo } from 'react';
 import { Cloud, Clock, History, Trash2 } from 'lucide-react';
 import { formatDuration } from '../lib/parser';
 import type { HistoryEntry } from '../types';
+import type { UserStats } from '../lib/gamification';
 
 interface HistoryViewProps {
   history: HistoryEntry[];
+  lifetimeStats?: UserStats;
   signedIn: boolean;
   userEmail?: string | null;
   cloudLoading?: boolean;
@@ -14,6 +16,7 @@ interface HistoryViewProps {
 
 export const HistoryView: React.FC<HistoryViewProps> = ({
   history,
+  lifetimeStats,
   signedIn,
   userEmail,
   cloudLoading,
@@ -21,6 +24,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   onStartExam,
 }) => {
   const stats = useMemo(() => {
+    if (lifetimeStats && lifetimeStats.sessionsCount > 0) {
+      return {
+        sessions: lifetimeStats.sessionsCount,
+        totalQuestions: lifetimeStats.totalQuestions,
+        avgPct: lifetimeStats.accuracy,
+        bestPct: lifetimeStats.bestPct,
+      };
+    }
     if (!history.length) return null;
     const totalQuestions = history.reduce((acc, h) => acc + h.total, 0);
     const totalCorrect = history.reduce((acc, h) => acc + h.c, 0);
@@ -36,7 +47,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       avgPct,
       bestPct,
     };
-  }, [history]);
+  }, [history, lifetimeStats]);
 
   const syncNotice = signedIn ? (
     <div className="flex items-center justify-between gap-3 rounded-2xl border border-ok-line bg-ok-bg px-4 py-3 text-[13px] text-ok">
@@ -58,16 +69,49 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   }
 
   if (!history.length) {
+    const hasPreserved = Boolean(lifetimeStats && lifetimeStats.sessionsCount > 0);
     return (
       <div className="animate-soft-enter space-y-4">
         {syncNotice}
+        {stats && hasPreserved && (
+          <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+              <div className="text-xs font-medium text-ink-muted">মোট সেশন</div>
+              <div className="mt-1 text-3xl font-bold text-ink tabular-nums">
+                {stats.sessions}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+              <div className="text-xs font-medium text-ink-muted">গড় নির্ভুলতা</div>
+              <div className="mt-1 text-3xl font-bold text-emerald-deep tabular-nums">
+                {stats.avgPct}%
+              </div>
+            </div>
+            <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+              <div className="text-xs font-medium text-ink-muted">সর্বোচ্চ নির্ভুলতা</div>
+              <div className="mt-1 text-3xl font-bold text-brass tabular-nums">
+                {stats.bestPct}%
+              </div>
+            </div>
+            <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+              <div className="text-xs font-medium text-ink-muted">মোট প্রশ্ন চর্চা</div>
+              <div className="mt-1 text-3xl font-bold text-ink tabular-nums">
+                {stats.totalQuestions}
+              </div>
+            </div>
+          </section>
+        )}
         <div className="surface-card rounded-2xl p-10 text-center">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-tint text-emerald-brand">
             <History className="h-6 w-6" />
           </div>
-          <h2 className="text-xl font-bold text-ink">ইতিহাস এখনো খালি</h2>
+          <h2 className="text-xl font-bold text-ink">
+            {hasPreserved ? 'ইতিহাসের তালিকা খালি রাখা হয়েছে' : 'ইতিহাস এখনো খালি'}
+          </h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-ink-muted">
-            পরীক্ষা বা অনুশীলন শেষ করলে আপনার প্রতিটি সেশনের স্কোর, সময় ও বিষয়ভিত্তিক ফলাফল এখানে সংরক্ষিত থাকবে।
+            {hasPreserved && lifetimeStats
+              ? `স্টোরেজ বাঁচাতে পুরোনো সেশন তালিকা মুছে ফেলা হলেও আপনার মোট ${lifetimeStats.sessionsCount}টি সেশন, ${lifetimeStats.xp} XP ও পদ (${lifetimeStats.levelTitle}) সম্পূর্ণ সুরক্ষিত আছে।`
+              : 'পরীক্ষা বা অনুশীলন শেষ করলে আপনার প্রতিটি সেশনের স্কোর, সময় ও বিষয়ভিত্তিক ফলাফল এখানে সংরক্ষিত থাকবে।'}
           </p>
           <button
             type="button"

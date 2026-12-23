@@ -18,7 +18,12 @@ import {
 import { OPTION_LETTERS } from '../lib/constants';
 import { countCategories, formatDuration } from '../lib/parser';
 import { MathText } from './MathText';
-import type { ActiveSession, ExamSetup, Question } from '../types';
+import type {
+  ActiveSession,
+  ExamSetup,
+  Question,
+  ReportMistakeTarget,
+} from '../types';
 
 interface ExamViewProps {
   questions: Question[];
@@ -36,6 +41,7 @@ interface ExamViewProps {
   onResetToSetup: () => void;
   onRetryMissed: () => void;
   onGoLibrary: () => void;
+  onReportMistake?: (target: ReportMistakeTarget) => void;
 }
 
 type ReviewFilter = 'all' | 'wrong' | 'skipped' | 'correct';
@@ -56,6 +62,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
   onResetToSetup,
   onRetryMissed,
   onGoLibrary,
+  onReportMistake,
 }) => {
   const [setupError, setSetupError] = useState('');
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('all');
@@ -286,16 +293,39 @@ export const ExamView: React.FC<ExamViewProps> = ({
             </div>
           )}
 
-          {/* Clear Selection in Exam Mode */}
-          {session.exam && picked >= 0 && (
-            <div className="mt-3">
-              <button
-                type="button"
-                onClick={() => onPickOption(-1)}
-                className="text-xs font-semibold text-ink-soft hover:text-bad transition-colors"
-              >
-                উত্তর মুছুন
-              </button>
+          {/* Clear Selection (Exam) & Report Mistake Button (No answers revealed in live exam) */}
+          {((session.exam && picked >= 0) || onReportMistake) && (
+            <div className="mt-4 pt-3 border-t border-line/60 flex flex-wrap items-center justify-between gap-2">
+              {session.exam && picked >= 0 ? (
+                <button
+                  type="button"
+                  onClick={() => onPickOption(-1)}
+                  className="text-xs font-semibold text-ink-soft hover:text-bad transition-colors cursor-pointer"
+                >
+                  উত্তর মুছুন
+                </button>
+              ) : (
+                <span />
+              )}
+
+              {onReportMistake && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onReportMistake({
+                      questionId: q.id,
+                      questionCat: q.cat,
+                      questionText: q.q,
+                      questionRef: `${session.exam ? 'চলমান পরীক্ষা' : 'অনুশীলন'} · ${q.cat} · প্রশ্ন #${session.i + 1}`,
+                      source: session.exam ? 'exam' : 'practice',
+                    })
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink-muted hover:border-bad-line hover:bg-bad-bg hover:text-bad transition-colors cursor-pointer"
+                >
+                  <Flag className="h-3 w-3" />
+                  <span>ভুল রিপোর্ট</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -673,27 +703,52 @@ export const ExamView: React.FC<ExamViewProps> = ({
                       })}
                     </ul>
 
-                    {q.exp && (
-                      <div className="mt-3">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setOpenReviewExp((prev) => ({
-                              ...prev,
-                              [q.id]: !prev[q.id],
-                            }))
-                          }
-                          className="inline-flex items-center gap-1 text-[13.5px] font-semibold text-emerald-brand hover:underline"
-                        >
-                          {isExpOpen ? (
-                            <ChevronUp className="h-3.5 w-3.5" />
+                    {(q.exp || onReportMistake) && (
+                      <div className="mt-3 pt-2.5 border-t border-line/60 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          {q.exp ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOpenReviewExp((prev) => ({
+                                  ...prev,
+                                  [q.id]: !prev[q.id],
+                                }))
+                              }
+                              className="inline-flex items-center gap-1 text-[13.5px] font-semibold text-emerald-brand hover:underline cursor-pointer"
+                            >
+                              {isExpOpen ? (
+                                <ChevronUp className="h-3.5 w-3.5" />
+                              ) : (
+                                <ChevronDown className="h-3.5 w-3.5" />
+                              )}
+                              {isMath ? 'সমাধান দেখুন' : 'ব্যাখ্যা দেখুন'}
+                            </button>
                           ) : (
-                            <ChevronDown className="h-3.5 w-3.5" />
+                            <span />
                           )}
-                          {isMath ? 'সমাধান দেখুন' : 'ব্যাখ্যা দেখুন'}
-                        </button>
-                        {isExpOpen && (
-                          <div className="mt-2 rounded-xl border border-brass-line bg-brass-tint px-3.5 py-2.5 text-sm leading-relaxed text-ink whitespace-pre-wrap">
+
+                          {onReportMistake && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onReportMistake({
+                                  questionId: q.id,
+                                  questionCat: q.cat,
+                                  questionText: q.q,
+                                  questionRef: `ফলাফল রিভিউ · ${q.cat} · প্রশ্ন #${idx + 1}`,
+                                  source: 'review',
+                                })
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-ink-soft hover:bg-bad-bg hover:text-bad transition-colors cursor-pointer"
+                            >
+                              <Flag className="h-3 w-3" />
+                              <span>ভুল রিপোর্ট</span>
+                            </button>
+                          )}
+                        </div>
+                        {q.exp && isExpOpen && (
+                          <div className="rounded-xl border border-brass-line bg-brass-tint px-3.5 py-2.5 text-sm leading-relaxed text-ink whitespace-pre-wrap">
                             <MathText text={q.exp} cat={q.cat} />
                           </div>
                         )}

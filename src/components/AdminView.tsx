@@ -48,11 +48,15 @@ import {
 } from '../lib/sheetsApi';
 import { normalizeTicketCode } from '../lib/firebase';
 import { isActionableAdminTicket } from './AdminNotificationsModal';
+import { AdminMistakeReportsSection } from './AdminMistakeReportsSection';
+import { AdminSubmittedQuestionsSection } from './AdminSubmittedQuestionsSection';
 import type {
   ConfirmModalState,
   FeedbackCategory,
   FeedbackMessage,
   FeedbackStatus,
+  MistakeReport,
+  MistakeReportStatus,
   Question,
   SyncState,
   TicketReply,
@@ -125,8 +129,18 @@ interface AdminViewProps {
   onSearchTicketById: (code: string) => Promise<FeedbackMessage[]>;
   onRequestDeletion: (ticket: FeedbackMessage, reason: string) => Promise<void>;
   onCancelDeletionRequest: (ticket: FeedbackMessage) => Promise<void>;
+  mistakeReports: MistakeReport[];
+  mistakeReportsLoading: boolean;
+  onRefreshMistakeReports: () => void;
+  onJumpToReportedQuestion: (report: MistakeReport) => void;
+  onUpdateMistakeReportStatus: (
+    report: MistakeReport,
+    status: MistakeReportStatus,
+    adminNote?: string,
+  ) => Promise<void>;
   onConfirm: (state: ConfirmModalState) => void;
   onToast: (msg: string) => void;
+  onApprovedSubmissionsChanged?: () => void;
 }
 
 export const AdminView: React.FC<AdminViewProps> = ({
@@ -170,8 +184,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onSearchTicketById,
   onRequestDeletion,
   onCancelDeletionRequest,
+  mistakeReports,
+  mistakeReportsLoading,
+  onRefreshMistakeReports,
+  onJumpToReportedQuestion,
+  onUpdateMistakeReportStatus,
   onConfirm,
   onToast,
+  onApprovedSubmissionsChanged,
 }) => {
   const [deleteReqTicket, setDeleteReqTicket] = useState<FeedbackMessage | null>(null);
   const [deleteReqReason, setDeleteReqReason] = useState('');
@@ -658,6 +678,22 @@ export const AdminView: React.FC<AdminViewProps> = ({
           </p>
         )}
       </section>
+
+      {/* Question Mistake Reports Inbox */}
+      <AdminMistakeReportsSection
+        reports={mistakeReports}
+        loading={mistakeReportsLoading}
+        onRefresh={onRefreshMistakeReports}
+        onJumpToQuestion={onJumpToReportedQuestion}
+        onUpdateStatus={onUpdateMistakeReportStatus}
+      />
+
+      {/* Feature 2: User Submitted Questions Moderation */}
+      <AdminSubmittedQuestionsSection
+        bankQuestions={questions}
+        onApprovedChanged={() => onApprovedSubmissionsChanged?.()}
+        onToast={onToast}
+      />
 
       {/* User Support Ticket & Feedback Inbox (Closed tickets hidden by default; revealed on search) */}
       <section className="surface-card rounded-2xl overflow-hidden">
