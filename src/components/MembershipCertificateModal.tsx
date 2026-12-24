@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Award, Download, Loader2, Printer, ShieldCheck, X } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import type { User } from 'firebase/auth';
-import { triggerBlobDownload } from '../lib/bangladesh';
+import { ensureAppFontsLoaded, triggerBlobDownload } from '../lib/bangladesh';
 import { sanitizePublicDisplayName } from '../lib/gamification';
 
 interface MembershipCertificateModalProps {
@@ -232,11 +232,12 @@ function drawOfficialSeal(ctx: CanvasRenderingContext2D, cx: number, cy: number)
   ctx.save();
   ctx.translate(cx, cy);
 
-  // Soft elevation shadow under seal
+  // Subtle flat elevation ring under seal (avoids heavy mobile Gaussian shadowBlur)
   ctx.save();
-  ctx.shadowColor = 'rgba(5, 43, 32, 0.24)';
-  ctx.shadowBlur = 22;
-  ctx.shadowOffsetY = 8;
+  ctx.fillStyle = 'rgba(5, 43, 32, 0.14)';
+  ctx.beginPath();
+  ctx.arc(0, 6, 106, 0, Math.PI * 2);
+  ctx.fill();
 
   // Satin ribbon tails (emerald + antique gold edge)
   const leftRibbon = ctx.createLinearGradient(-56, 60, -8, 168);
@@ -346,28 +347,11 @@ function drawOfficialSeal(ctx: CanvasRenderingContext2D, cx: number, cy: number)
   ctx.restore();
 }
 
-async function ensureCertificateFontsLoaded() {
-  if (!document.fonts) return;
-  await Promise.allSettled([
-    document.fonts.load('700 76px "Cinzel"'),
-    document.fonts.load('600 28px "Cinzel"'),
-    document.fonts.load('700 96px "Cormorant Garamond"'),
-    document.fonts.load('600 48px "Cormorant Garamond"'),
-    document.fonts.load('italic 600 50px "Cormorant Garamond"'),
-    document.fonts.load('400 128px "Great Vibes"'),
-    document.fonts.load('700 42px "Noto Sans Bengali"'),
-    document.fonts.load('600 30px "Noto Sans Bengali"'),
-    document.fonts.load('600 30px "IBM Plex Mono"'),
-    document.fonts.load('600 22px "Plus Jakarta Sans"'),
-  ]);
-  await document.fonts.ready;
-}
-
 async function buildCertificateDataUrl(
   user: User,
   username: string | undefined,
 ): Promise<string> {
-  await ensureCertificateFontsLoaded();
+  await ensureAppFontsLoaded(true);
 
   const W = 2400;
   const H = 1700;
@@ -651,7 +635,7 @@ async function buildCertificateDataUrl(
   ctx.font = '600 22px "Plus Jakarta Sans", sans-serif';
   ctx.fillText('proggachorcha.github.io/BCS-MCQ-', W / 2, 1574);
 
-  return canvas.toDataURL('image/png');
+  return canvas.toDataURL('image/jpeg', 0.93);
 }
 
 export const MembershipCertificateModal: React.FC<MembershipCertificateModalProps> = ({
@@ -699,11 +683,11 @@ export const MembershipCertificateModal: React.FC<MembershipCertificateModalProp
     .replace(/[^a-z0-9_-]+/g, '-')
     .replace(/^-|-$/g, '') || 'member';
 
-  const handleDownloadPng = () => {
+  const handleDownloadImage = () => {
     if (!certDataUrl) return;
     const a = document.createElement('a');
     a.href = certDataUrl;
-    a.download = `Proggachorcha-Certificate-${safeSlug}.png`;
+    a.download = `Proggachorcha-Certificate-${safeSlug}.jpg`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -783,11 +767,11 @@ export const MembershipCertificateModal: React.FC<MembershipCertificateModalProp
             <button
               type="button"
               disabled={!certDataUrl || rendering}
-              onClick={handleDownloadPng}
+              onClick={handleDownloadImage}
               className="btn-secondary !min-h-0 h-8 px-3 text-xs"
             >
               <Download className="h-3.5 w-3.5" />
-              PNG
+              ছবি (JPG)
             </button>
             <button
               type="button"

@@ -289,7 +289,7 @@ export const AdminSubmittedQuestionsSection: React.FC<
                       className={`rounded-lg border px-2.5 py-1.5 ${
                         idx === item.ans
                           ? 'border-[var(--color-ok-line)] bg-[var(--color-ok-bg)] font-bold text-[var(--color-ok)]'
-                          : 'border-[var(--color-line)] bg-white text-[var(--color-ink)]'
+                          : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)]'
                       }`}
                     >
                       {BN_OPTION_LABELS[idx]}) {opt}

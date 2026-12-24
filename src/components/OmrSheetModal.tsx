@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, Loader2, Printer, X } from 'lucide-react';
 import type {
   Contest,
@@ -7,12 +7,11 @@ import type {
   ContestResultEntry,
 } from '../types';
 import {
-  canvasToPngBlob,
+  canvasToFastBlob,
   downloadOmrSheetPdf,
-  downloadOmrSheetPng,
   renderOmrSheetCanvas,
 } from '../lib/printAssets';
-import { toBanglaDigits } from '../lib/bangladesh';
+import { toBanglaDigits, triggerBlobDownload } from '../lib/bangladesh';
 
 interface OmrSheetModalProps {
   open: boolean;
@@ -38,12 +37,13 @@ export const OmrSheetModal: React.FC<OmrSheetModalProps> = ({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [rendering, setRendering] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
-  const [pngBusy, setPngBusy] = useState(false);
+  const fastBlobRef = useRef<Blob | null>(null);
 
   useEffect(() => {
     if (!open) return;
     let active = true;
     let createdUrl = '';
+    fastBlobRef.current = null;
     setRendering(true);
     renderOmrSheetCanvas({
       contest,
@@ -53,9 +53,10 @@ export const OmrSheetModal: React.FC<OmrSheetModalProps> = ({
       result,
       optionLists,
     })
-      .then((canvas) => canvasToPngBlob(canvas))
+      .then((canvas) => canvasToFastBlob(canvas, 0.93))
       .then((blob) => {
         if (!active) return;
+        fastBlobRef.current = blob;
         createdUrl = URL.createObjectURL(blob);
         setPreviewUrl(createdUrl);
       })
@@ -86,20 +87,12 @@ export const OmrSheetModal: React.FC<OmrSheetModalProps> = ({
     }
   };
 
-  const handleDownloadPng = async () => {
-    setPngBusy(true);
-    try {
-      await downloadOmrSheetPng({
-        contest,
-        attempt,
-        revealResults,
-        answerKey,
-        result,
-        optionLists,
-      });
-    } finally {
-      setPngBusy(false);
-    }
+  const handleDownloadImage = () => {
+    if (!fastBlobRef.current) return;
+    triggerBlobDownload(
+      fastBlobRef.current,
+      `OMR-${contest.id.slice(-6)}-${attempt.roll}.jpg`,
+    );
   };
 
   const handlePrint = () => {
@@ -135,12 +128,12 @@ export const OmrSheetModal: React.FC<OmrSheetModalProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => void handleDownloadPng()}
+            onClick={handleDownloadImage}
             className="btn-secondary !min-h-0 h-8 px-3 text-xs"
-            disabled={rendering || pngBusy}
+            disabled={rendering || !previewUrl}
           >
             <Download className="h-3.5 w-3.5" />
-            {pngBusy ? 'হচ্ছে...' : 'PNG'}
+            ছবি (JPG)
           </button>
           <button
             type="button"

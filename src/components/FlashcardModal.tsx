@@ -172,7 +172,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
     >
       <div className="animate-modal-enter flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
         {/* Top Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-white px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-3">
           <div className="flex min-w-0 items-center gap-2">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-tint text-emerald-deep">
               <Layers className="h-4 w-4" />
@@ -194,7 +194,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
               className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
                 shuffled
                   ? 'border-emerald-brand bg-emerald-tint text-emerald-deep'
-                  : 'border-line bg-white text-ink-muted hover:text-ink'
+                  : 'border-line bg-surface text-ink-muted hover:text-ink'
               }`}
               title="কার্ড এলোমেলো করুন"
             >
@@ -237,11 +237,11 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
         {/* Main Card Stage */}
         <div className="flex-1 overflow-auto bg-[#f6f3ea] dark:bg-canvas p-4 sm:p-6">
           {!deck.length ? (
-            <div className="rounded-2xl border border-line bg-white p-10 text-center text-sm text-ink-muted">
+            <div className="rounded-2xl border border-line bg-surface p-10 text-center text-sm text-ink-muted">
               রিভিশনের জন্য কোনো প্রশ্ন পাওয়া যায়নি।
             </div>
           ) : finished ? (
-            <div className="rounded-2xl border border-line bg-white p-6 sm:p-8 text-center shadow-sm space-y-5">
+            <div className="rounded-2xl border border-line bg-surface p-6 sm:p-8 text-center shadow-sm space-y-5">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-tint text-emerald-deep">
                 <CheckCircle2 className="h-7 w-7" />
               </div>
@@ -300,7 +300,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
           ) : currentCard ? (
             <div
               onClick={() => setRevealed((r) => !r)}
-              className="group cursor-pointer rounded-2xl border border-line bg-white p-5 sm:p-7 shadow-[0_12px_30px_-14px_rgba(6,78,59,0.22)] transition hover:border-emerald-brand/50 space-y-5"
+              className="group cursor-pointer rounded-2xl border border-line bg-surface p-5 sm:p-7 shadow-[0_12px_30px_-14px_rgba(6,78,59,0.22)] transition hover:border-emerald-brand/50 space-y-5"
             >
               {/* Card Meta */}
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">

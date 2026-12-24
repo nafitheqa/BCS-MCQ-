@@ -706,7 +706,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                 disabled={isLocked}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="যেমন: সাপ্তাহিক বিসিএস মডেল টেস্ট — পর্ব ০১"
-                className="w-full rounded-xl border border-[var(--color-line-strong)] px-3 py-2 text-sm disabled:bg-[var(--color-surface-subtle)] disabled:opacity-70"
+                className="w-full rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-faint)] disabled:bg-[var(--color-surface-subtle)] disabled:opacity-70"
               />
             </div>
             <div>
@@ -715,7 +715,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                 value={type}
                 disabled={isLocked}
                 onChange={(e) => setType(e.target.value as ContestType)}
-                className="w-full rounded-xl border border-[var(--color-line-strong)] px-3 py-2 text-sm disabled:bg-[var(--color-surface-subtle)] disabled:opacity-70"
+                className="w-full rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)] disabled:bg-[var(--color-surface-subtle)] disabled:opacity-70"
               >
                 <option value="weekly">সাপ্তাহিক</option>
                 <option value="monthly">মাসিক</option>
@@ -729,7 +729,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                 value={questionCount}
                 disabled={isLocked}
                 onChange={(e) => setQuestionCount(Number(e.target.value) === 50 ? 50 : 30)}
-                className="w-full rounded-xl border border-[var(--color-line-strong)] px-3 py-2 text-sm disabled:opacity-60"
+                className="w-full rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)] disabled:opacity-60"
               >
                 <option value={30}>৩০টি প্রশ্ন</option>
                 <option value={50}>৫০টি প্রশ্ন</option>
@@ -744,7 +744,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                 disabled={isLocked}
                 value={marksPerQuestion}
                 onChange={(e) => setMarksPerQuestion(Number(e.target.value))}
-                className="w-full rounded-xl border border-[var(--color-line-strong)] px-3 py-2 text-sm disabled:opacity-60"
+                className="w-full rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)] disabled:opacity-60"
               />
             </div>
             <div>
@@ -756,7 +756,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                 disabled={isLocked}
                 value={negativeMark}
                 onChange={(e) => setNegativeMark(Number(e.target.value))}
-                className="w-full rounded-xl border border-[var(--color-line-strong)] px-3 py-2 text-sm disabled:opacity-60"
+                className="w-full rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)] disabled:opacity-60"
               />
             </div>
             <div>
@@ -766,7 +766,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                 disabled={isLocked}
                 value={regInput}
                 onChange={(e) => setRegInput(e.target.value)}
-                className="w-full rounded-xl border border-[var(--color-line-strong)] px-3 py-2 text-sm disabled:bg-[var(--color-surface-subtle)] disabled:opacity-70"
+                className="w-full rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)] disabled:bg-[var(--color-surface-subtle)] disabled:opacity-70"
               />
             </div>
             <div>
@@ -776,7 +776,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                 disabled={isLocked}
                 value={startInput}
                 onChange={(e) => setStartInput(e.target.value)}
-                className="w-full rounded-xl border border-[var(--color-line-strong)] px-3 py-2 text-sm disabled:bg-[var(--color-surface-subtle)] disabled:opacity-70"
+                className="w-full rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)] disabled:bg-[var(--color-surface-subtle)] disabled:opacity-70"
               />
             </div>
             <div>
@@ -786,7 +786,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                 disabled={isLocked}
                 value={endInput}
                 onChange={(e) => setEndInput(e.target.value)}
-                className="w-full rounded-xl border border-[var(--color-line-strong)] px-3 py-2 text-sm disabled:bg-[var(--color-surface-subtle)] disabled:opacity-70"
+                className="w-full rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)] disabled:bg-[var(--color-surface-subtle)] disabled:opacity-70"
               />
             </div>
             <div>
@@ -796,7 +796,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                 disabled={isLocked}
                 value={resultInput}
                 onChange={(e) => setResultInput(e.target.value)}
-                className="w-full rounded-xl border border-[var(--color-line-strong)] px-3 py-2 text-sm disabled:bg-[var(--color-surface-subtle)] disabled:opacity-70"
+                className="w-full rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)] disabled:bg-[var(--color-surface-subtle)] disabled:opacity-70"
               />
             </div>
             <label className="flex items-center gap-2 text-xs font-semibold sm:col-span-2">
@@ -839,14 +839,14 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                   value={secCat}
                   onChange={(e) => setSecCat(e.target.value)}
                   placeholder="বিষয়"
-                  className="w-full rounded-lg border border-[var(--color-line-strong)] bg-white px-3 py-1.5 text-xs"
+                  className="w-full rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-1.5 text-xs text-[var(--color-ink)] placeholder:text-[var(--color-ink-faint)]"
                 />
                 <textarea
                   rows={2}
                   value={secQ}
                   onChange={(e) => setSecQ(e.target.value)}
                   placeholder="গোপন প্রশ্নটি লিখুন..."
-                  className="w-full rounded-lg border border-[var(--color-line-strong)] bg-white px-3 py-1.5 text-xs"
+                  className="w-full rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-1.5 text-xs text-[var(--color-ink)] placeholder:text-[var(--color-ink-faint)]"
                 />
                 <div className="grid gap-1.5 sm:grid-cols-2">
                   {([0, 1, 2, 3] as const).map((i) => (
@@ -854,8 +854,10 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => setSecAns(i)}
-                        className={`rounded px-2 py-1 text-[10.5px] font-bold ${
-                          secAns === i ? 'bg-[var(--color-emerald-brand)] text-white' : 'bg-white border'
+                        className={`rounded px-2 py-1 text-[10.5px] font-bold cursor-pointer ${
+                          secAns === i
+                            ? 'bg-[var(--color-emerald-brand)] text-white'
+                            : 'border border-[var(--color-line-strong)] bg-[var(--color-surface)] text-[var(--color-ink)]'
                         }`}
                       >
                         {BN_OPTION_LABELS[i]}
@@ -868,7 +870,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                           setSecOpts(next);
                         }}
                         placeholder={`অপশন ${BN_OPTION_LABELS[i]}`}
-                        className="flex-1 rounded-lg border border-[var(--color-line-strong)] bg-white px-2.5 py-1 text-xs"
+                        className="flex-1 rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-2.5 py-1 text-xs text-[var(--color-ink)] placeholder:text-[var(--color-ink-faint)]"
                       />
                     </div>
                   ))}
@@ -877,7 +879,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                   value={secExp}
                   onChange={(e) => setSecExp(e.target.value)}
                   placeholder="ব্যাখ্যা (ঐচ্ছিক)"
-                  className="w-full rounded-lg border border-[var(--color-line-strong)] bg-white px-3 py-1.5 text-xs"
+                  className="w-full rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-1.5 text-xs text-[var(--color-ink)] placeholder:text-[var(--color-ink-faint)]"
                 />
                 <button type="button" onClick={handleAddSecret} className="btn-brass">
                   গোপন প্রশ্ন যুক্ত করুন
@@ -891,12 +893,12 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                     value={bankFilter}
                     onChange={(e) => setBankFilter(e.target.value)}
                     placeholder="প্রশ্নব্যাংক থেকে খুঁজুন..."
-                    className="min-w-[180px] flex-1 rounded-lg border border-[var(--color-line-strong)] bg-white px-3 py-1.5 text-xs"
+                    className="min-w-[180px] flex-1 rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-1.5 text-xs text-[var(--color-ink)] placeholder:text-[var(--color-ink-faint)]"
                   />
                   <select
                     value={bankCat}
                     onChange={(e) => setBankCat(e.target.value)}
-                    className="rounded-lg border border-[var(--color-line-strong)] bg-white px-2.5 py-1.5 text-xs"
+                    className="rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
                   >
                     <option value="all">সব বিষয়</option>
                     {eligibleCats.map((c) => (
@@ -910,7 +912,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                   {filteredBank.map((q) => (
                     <div
                       key={q.id}
-                      className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-xs"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
                     >
                       <span className="truncate">
                         <strong>[{q.cat}]</strong> {q.q}
@@ -918,7 +920,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => handleAddFromBank(q)}
-                        className="shrink-0 rounded bg-[var(--color-emerald-tint)] px-2 py-0.5 font-bold text-[var(--color-emerald-deep)]"
+                        className="shrink-0 rounded bg-[var(--color-emerald-tint)] px-2 py-0.5 font-bold text-[var(--color-emerald-deep)] cursor-pointer"
                       >
                         + যোগ
                       </button>
@@ -1103,7 +1105,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
               </div>
 
               {/* Card 1: Facebook Image Posters & A4 Registration Forms */}
-              <div className="rounded-xl border border-[var(--color-line)] bg-white p-3.5 space-y-3">
+              <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-3.5 space-y-3">
                 <div>
                   <div className="text-xs font-bold text-[var(--color-ink)]">তালিকার ছবি (Facebook পোস্টার)</div>
                   <p className="text-[11px] text-[var(--color-ink-muted)]">
@@ -1187,7 +1189,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                     type="datetime-local"
                     value={deadlineInput}
                     onChange={(e) => setDeadlineInput(e.target.value)}
-                    className="w-full rounded-lg border border-[var(--color-line-strong)] bg-white px-2.5 py-1.5 text-xs sm:max-w-xs"
+                    className="w-full rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs text-[var(--color-ink)] sm:max-w-xs"
                   />
                 </div>
                 <button
@@ -1207,8 +1209,8 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
               </div>
 
               {/* Card 3: Add Late User */}
-              <div className="rounded-xl border border-[var(--color-line)] bg-white p-3.5 space-y-2">
-                <div className="text-xs font-bold">বিলম্বিত (Late) শিক্ষার্থী যুক্ত করুন</div>
+              <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-3.5 space-y-2">
+                <div className="text-xs font-bold text-[var(--color-ink)]">বিলম্বিত (Late) শিক্ষার্থী যুক্ত করুন</div>
                 <div className="grid gap-2 sm:grid-cols-3">
                   <select
                     value={lateUid}
@@ -1221,7 +1223,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                         setLateUsername(found.username || '');
                       }
                     }}
-                    className="rounded-lg border border-[var(--color-line-strong)] bg-white px-2.5 py-1.5 text-xs"
+                    className="rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs text-[var(--color-ink)]"
                   >
                     <option value="">তালিকা থেকে বেছে নিন...</option>
                     {learners.map((l) => (
@@ -1234,7 +1236,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                     value={lateName}
                     onChange={(e) => setLateName(e.target.value)}
                     placeholder="পূর্ণ নাম"
-                    className="rounded-lg border border-[var(--color-line-strong)] px-2.5 py-1.5 text-xs"
+                    className="rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs text-[var(--color-ink)] placeholder:text-[var(--color-ink-faint)]"
                   />
                   <button
                     type="button"
@@ -1271,7 +1273,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                 {registrations.map((r) => (
                   <div
                     key={r.uid}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-line)] bg-white px-3 py-2.5 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2.5 text-xs text-[var(--color-ink)]"
                   >
                     <div>
                       <span className="font-mono font-bold text-[var(--color-emerald-deep)]">
@@ -1295,7 +1297,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => setRegFormState({ contest: selected, registration: r })}
-                        className="inline-flex items-center gap-1 rounded border border-[var(--color-line-strong)] bg-white px-2 py-1 text-[11px] font-bold text-[var(--color-emerald-deep)] hover:bg-[var(--color-emerald-tint)]"
+                        className="inline-flex items-center gap-1 rounded border border-[var(--color-line-strong)] bg-[var(--color-surface-subtle)] px-2 py-1 text-[11px] font-bold text-[var(--color-emerald-deep)] hover:bg-[var(--color-emerald-tint)]"
                         title="নিবন্ধন ফরম ও প্রবেশপত্র"
                       >
                         <FileText className="h-3 w-3" /> ফরম
@@ -1356,7 +1358,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
               {attempts.map((a) => (
                 <div
                   key={a.uid}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-line)] bg-white p-3 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-3 text-xs"
                 >
                   <div>
                     <div className="font-bold text-[var(--color-ink)]">
@@ -1471,14 +1473,14 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                   value={certSearch}
                   onChange={(e) => setCertSearch(e.target.value)}
                   placeholder="নাম বা রোল নম্বর দিয়ে খুঁজুন..."
-                  className="w-full rounded-xl border border-[var(--color-line-strong)] bg-white py-2 pl-8 pr-3 text-xs"
+                  className="w-full rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] py-2 pl-8 pr-3 text-xs text-[var(--color-ink)] placeholder:text-[var(--color-ink-faint)]"
                 />
               </div>
 
               {filteredCertResults.map((r) => (
                 <div
                   key={r.uid}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-line)] bg-white p-3 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-3 text-xs"
                 >
                   <div>
                     <div className="font-bold text-[var(--color-ink)]">

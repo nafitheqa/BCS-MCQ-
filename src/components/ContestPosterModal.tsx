@@ -12,7 +12,7 @@ import {
 import type { Contest, ContestRegistration, ContestResultEntry } from '../types';
 import { toBanglaDigits, triggerBlobDownload } from '../lib/bangladesh';
 import { buildContestShareUrl } from '../lib/contestsApi';
-import { canvasToPngBlob } from '../lib/printAssets';
+import { canvasToFastBlob } from '../lib/printAssets';
 import {
   downloadAllAttendancePostersZip,
   downloadAllMeritPostersZip,
@@ -207,7 +207,7 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
     let cancelled = false;
     setRendering(true);
 
-    // Yield one short tick so the active frame button & spinner paint immediately
+    // Yield one animation frame so the active frame button & spinner paint immediately
     const timerId = window.setTimeout(() => {
       if (cancelled) return;
       const c = contestRef.current;
@@ -234,7 +234,7 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
                 );
 
       task
-        .then((canvas) => canvasToPngBlob(canvas))
+        .then((canvas) => canvasToFastBlob(canvas, 0.93))
         .then((blob) => {
           if (cancelled) return;
           const url = URL.createObjectURL(blob);
@@ -247,7 +247,7 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
         .finally(() => {
           if (!cancelled) setRendering(false);
         });
-    }, 16);
+    }, 0);
 
     return () => {
       cancelled = true;
@@ -283,12 +283,12 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
       const pageSuffix = totalPages > 1 ? `-Page${safePageIndex + 1}` : '';
       const filename =
         mode === 'promo'
-          ? `Contest-Poster-${contest.id.slice(-5)}-${suffix}.png`
+          ? `Contest-Poster-${contest.id.slice(-5)}-${suffix}.jpg`
           : mode === 'scorecard'
-            ? `Scorecard-${scorecardEntry?.roll || 'me'}-${contest.id.slice(-5)}-${suffix}.png`
+            ? `Scorecard-${scorecardEntry?.roll || 'me'}-${contest.id.slice(-5)}-${suffix}.jpg`
             : mode === 'merit'
-              ? `MeritList-${contest.id.slice(-5)}-${suffix}${pageSuffix}.png`
-              : `${ATTENDANCE_SLUGS[mode]}-${contest.id.slice(-5)}-${suffix}${pageSuffix}.png`;
+              ? `MeritList-${contest.id.slice(-5)}-${suffix}${pageSuffix}.jpg`
+              : `${ATTENDANCE_SLUGS[mode]}-${contest.id.slice(-5)}-${suffix}${pageSuffix}.jpg`;
 
       const cached = cacheRef.current.get(currentCacheKey);
       if (cached) {
@@ -313,7 +313,7 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
                     safePageIndex,
                     aspect,
                   );
-        const blob = await canvasToPngBlob(canvas);
+        const blob = await canvasToFastBlob(canvas, 0.93);
         triggerBlobDownload(blob, filename);
       }
       onToastRef.current?.(
@@ -358,7 +358,7 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
     >
       <div className="animate-modal-enter flex max-h-[94vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-white px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-3">
           <div className="flex min-w-0 items-center gap-2">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-tint text-emerald-deep">
               <ImageIcon className="h-4 w-4" />
@@ -427,7 +427,7 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
                 ? 'ডাউনলোড হচ্ছে...'
                 : totalPages > 1
                   ? `পৃষ্ঠা ${toBanglaDigits(safePageIndex + 1)} ডাউনলোড`
-                  : 'PNG ডাউনলোড'}
+                  : 'ছবি ডাউনলোড'}
             </button>
 
             {mode !== 'promo' && mode !== 'scorecard' && totalPages > 1 && (
@@ -462,7 +462,7 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
                 type="button"
                 disabled={safePageIndex === 0}
                 onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
-                className="rounded-lg border border-line bg-white p-1 disabled:opacity-40"
+                className="rounded-lg border border-line bg-surface p-1 text-ink disabled:opacity-40"
                 aria-label="আগের পৃষ্ঠা"
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -474,7 +474,7 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
                 type="button"
                 disabled={safePageIndex >= totalPages - 1}
                 onClick={() => setPageIndex((p) => Math.min(totalPages - 1, p + 1))}
-                className="rounded-lg border border-line bg-white p-1 disabled:opacity-40"
+                className="rounded-lg border border-line bg-surface p-1 text-ink disabled:opacity-40"
                 aria-label="পরের পৃষ্ঠা"
               >
                 <ChevronRight className="h-4 w-4" />

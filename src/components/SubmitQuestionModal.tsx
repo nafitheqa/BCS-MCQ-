@@ -165,7 +165,7 @@ export const SubmitQuestionModal: React.FC<SubmitQuestionModalProps> = ({
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 tab === 'form'
                   ? 'bg-[var(--color-emerald-brand)] text-white shadow-sm'
-                  : 'text-[var(--color-ink-muted)] hover:bg-white'
+                  : 'text-[var(--color-ink-muted)] hover:bg-[var(--color-surface)]'
               }`}
             >
               নতুন প্রশ্ন
@@ -176,7 +176,7 @@ export const SubmitQuestionModal: React.FC<SubmitQuestionModalProps> = ({
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 tab === 'mine'
                   ? 'bg-[var(--color-emerald-brand)] text-white shadow-sm'
-                  : 'text-[var(--color-ink-muted)] hover:bg-white'
+                  : 'text-[var(--color-ink-muted)] hover:bg-[var(--color-surface)]'
               }`}
             >
               আমার জমাকৃত ({toBanglaDigits(mine.length)})
@@ -238,7 +238,7 @@ export const SubmitQuestionModal: React.FC<SubmitQuestionModalProps> = ({
                 <select
                   value={cat}
                   onChange={(e) => setCat(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--color-line-strong)] bg-white px-3 py-2 text-sm text-[var(--color-ink)]"
+                  className="w-full rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)]"
                 >
                   {allCats.map((c) => (
                     <option key={c} value={c}>
@@ -258,7 +258,7 @@ export const SubmitQuestionModal: React.FC<SubmitQuestionModalProps> = ({
                   rows={2}
                   required
                   placeholder="সম্পূর্ণ প্রশ্নটি বাংলায় বা ইংরেজিতে লিখুন..."
-                  className="w-full rounded-xl border border-[var(--color-line-strong)] bg-white px-3 py-2 text-sm text-[var(--color-ink)]"
+                  className="w-full rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)]"
                 />
               </div>
 
@@ -289,10 +289,10 @@ export const SubmitQuestionModal: React.FC<SubmitQuestionModalProps> = ({
                       }}
                       required
                       placeholder={`অপশন ${BN_OPTION_LABELS[idx]}`}
-                      className={`w-full rounded-xl border px-3 py-2 text-sm ${
+                      className={`w-full rounded-xl border px-3 py-2 text-sm text-[var(--color-ink)] ${
                         ans === idx
                           ? 'border-[var(--color-emerald-brand)] bg-[var(--color-emerald-tint)]/40'
-                          : 'border-[var(--color-line-strong)] bg-white'
+                          : 'border-[var(--color-line-strong)] bg-[var(--color-surface)]'
                       }`}
                     />
                   </div>
@@ -308,7 +308,7 @@ export const SubmitQuestionModal: React.FC<SubmitQuestionModalProps> = ({
                   onChange={(e) => setExp(e.target.value)}
                   rows={2}
                   placeholder="উত্তরের সংক্ষিপ্ত ব্যাখ্যা লিখুন (ঐচ্ছিক কিন্তু সুপারিশকৃত)..."
-                  className="w-full rounded-xl border border-[var(--color-line-strong)] bg-white px-3 py-2 text-sm text-[var(--color-ink)]"
+                  className="w-full rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)]"
                 />
               </div>
 
@@ -322,7 +322,7 @@ export const SubmitQuestionModal: React.FC<SubmitQuestionModalProps> = ({
                   onChange={(e) => setSource(e.target.value)}
                   required
                   placeholder="যেমন: ৪৫তম বিসিএস প্রিলিমিনারি / বাংলাপিডিয়া / পাঠ্যবই"
-                  className="w-full rounded-xl border border-[var(--color-line-strong)] bg-white px-3 py-2 text-sm text-[var(--color-ink)]"
+                  className="w-full rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)]"
                 />
               </div>
 
@@ -360,7 +360,7 @@ export const SubmitQuestionModal: React.FC<SubmitQuestionModalProps> = ({
                 mine.map((item) => (
                   <div
                     key={item.id}
-                    className="rounded-xl border border-[var(--color-line)] bg-white p-3.5 shadow-sm"
+                    className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-3.5 shadow-sm"
                   >
                     <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[11.5px] font-bold text-[var(--color-emerald-deep)]">

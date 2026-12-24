@@ -12,7 +12,7 @@ import {
 } from './bangladesh';
 import { buildCertificateVerifyUrl } from './certificateGenerator';
 import { buildContestShareUrl } from './contestsApi';
-import { canvasToPngBlob, drawProggachorchaSeal } from './printAssets';
+import { canvasToFastBlob, drawProggachorchaSeal } from './printAssets';
 
 export type PosterAspect = '4:5' | '1:1' | '16:9';
 
@@ -1034,14 +1034,12 @@ export async function renderMeritListPosterCanvas(
 
     podiumConfigs.forEach((cfg, idx) => {
       const entry = podiumEntries[idx];
-      ctx.save();
-      ctx.shadowColor = 'rgba(6, 45, 34, 0.12)';
-      ctx.shadowBlur = 16;
-      ctx.shadowOffsetY = 6;
+      roundedRect(ctx, cfg.x, cfg.y + 6, cfg.w, cfg.h, 18);
+      ctx.fillStyle = 'rgba(6, 45, 34, 0.12)';
+      ctx.fill();
       roundedRect(ctx, cfg.x, cfg.y, cfg.w, cfg.h, 18);
       ctx.fillStyle = cfg.bg;
       ctx.fill();
-      ctx.restore();
 
       ctx.strokeStyle = cfg.border;
       ctx.lineWidth = cfg.rank === 1 ? 4 : 2.6;
@@ -1223,10 +1221,10 @@ export async function downloadPromoPosterPng(
   aspect: PosterAspect = '4:5',
 ): Promise<void> {
   const canvas = await renderContestPromoPosterCanvas(contest, aspect);
-  const blob = await canvasToPngBlob(canvas);
+  const blob = await canvasToFastBlob(canvas);
   triggerBlobDownload(
     blob,
-    `Contest-Poster-${contest.id.slice(-5)}-${POSTER_ASPECT_META[aspect].suffix}.png`,
+    `Contest-Poster-${contest.id.slice(-5)}-${POSTER_ASPECT_META[aspect].suffix}.jpg`,
   );
 }
 
@@ -1237,12 +1235,12 @@ export async function downloadMeritPosterPng(
   aspect: PosterAspect = '4:5',
 ): Promise<void> {
   const canvas = await renderMeritListPosterCanvas(contest, entries, pageIndex, aspect);
-  const blob = await canvasToPngBlob(canvas);
+  const blob = await canvasToFastBlob(canvas);
   const totalPages = getMeritPosterPageCount(entries.length, aspect);
   const suffix = totalPages > 1 ? `-Page${pageIndex + 1}` : '';
   triggerBlobDownload(
     blob,
-    `MeritList-${contest.id.slice(-5)}-${POSTER_ASPECT_META[aspect].suffix}${suffix}.png`,
+    `MeritList-${contest.id.slice(-5)}-${POSTER_ASPECT_META[aspect].suffix}${suffix}.jpg`,
   );
 }
 
@@ -1255,8 +1253,8 @@ export async function downloadAllMeritPostersZip(
   const zip = new JSZip();
   for (let i = 0; i < total; i++) {
     const canvas = await renderMeritListPosterCanvas(contest, entries, i, aspect);
-    const blob = await canvasToPngBlob(canvas);
-    zip.file(`MeritList_${POSTER_ASPECT_META[aspect].suffix}_Page_${i + 1}.png`, blob);
+    const blob = await canvasToFastBlob(canvas);
+    zip.file(`MeritList_${POSTER_ASPECT_META[aspect].suffix}_Page_${i + 1}.jpg`, blob);
   }
   const zipBlob = await zip.generateAsync({ type: 'blob' });
   triggerBlobDownload(
@@ -1653,12 +1651,12 @@ export async function downloadAttendancePosterPng(
   aspect: PosterAspect = '4:5',
 ): Promise<void> {
   const canvas = await renderAttendancePosterCanvas(contest, kind, entries, pageIndex, aspect);
-  const blob = await canvasToPngBlob(canvas);
+  const blob = await canvasToFastBlob(canvas);
   const totalPages = getAttendancePosterPageCount(entries.length, aspect);
   const suffix = totalPages > 1 ? `-Page${pageIndex + 1}` : '';
   triggerBlobDownload(
     blob,
-    `${ATTENDANCE_META[kind].fileSlug}-${contest.id.slice(-5)}-${POSTER_ASPECT_META[aspect].suffix}${suffix}.png`,
+    `${ATTENDANCE_META[kind].fileSlug}-${contest.id.slice(-5)}-${POSTER_ASPECT_META[aspect].suffix}${suffix}.jpg`,
   );
 }
 
@@ -1673,8 +1671,8 @@ export async function downloadAllAttendancePostersZip(
   const zip = new JSZip();
   for (let i = 0; i < total; i++) {
     const canvas = await renderAttendancePosterCanvas(contest, kind, entries, i, aspect);
-    const blob = await canvasToPngBlob(canvas);
-    zip.file(`${slug}_${POSTER_ASPECT_META[aspect].suffix}_Page_${i + 1}.png`, blob);
+    const blob = await canvasToFastBlob(canvas);
+    zip.file(`${slug}_${POSTER_ASPECT_META[aspect].suffix}_Page_${i + 1}.jpg`, blob);
   }
   const zipBlob = await zip.generateAsync({ type: 'blob' });
   triggerBlobDownload(
@@ -1923,14 +1921,12 @@ export async function renderPersonalScorecardCanvas(
   const bottomCeil = footerY - (isSq ? 24 : 34);
   const cardY = Math.max(topFloor, Math.round((topFloor + bottomCeil - cardH) / 2));
 
-  ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.28)';
-  ctx.shadowBlur = 24;
-  ctx.shadowOffsetY = 10;
+  roundedRect(ctx, cardX, cardY + 10, cardW, cardH, 28);
+  ctx.fillStyle = 'rgba(0,0,0,0.24)';
+  ctx.fill();
   roundedRect(ctx, cardX, cardY, cardW, cardH, 28);
   ctx.fillStyle = '#fcf8ee';
   ctx.fill();
-  ctx.restore();
 
   ctx.strokeStyle = '#d9ac4b';
   ctx.lineWidth = 4;
@@ -2065,10 +2061,10 @@ export async function downloadPersonalScorecardPng(
     totalParticipants,
     aspect,
   );
-  const blob = await canvasToPngBlob(canvas);
+  const blob = await canvasToFastBlob(canvas);
   triggerBlobDownload(
     blob,
-    `Scorecard-${entry.roll}-${contest.id.slice(-5)}-${POSTER_ASPECT_META[aspect].suffix}.png`,
+    `Scorecard-${entry.roll}-${contest.id.slice(-5)}-${POSTER_ASPECT_META[aspect].suffix}.jpg`,
   );
 }
 

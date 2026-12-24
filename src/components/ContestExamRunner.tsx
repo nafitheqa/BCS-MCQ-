@@ -268,7 +268,7 @@ export const ContestExamRunner: React.FC<ContestExamRunnerProps> = ({
               </ul>
             </div>
 
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--color-line-strong)] bg-white p-3 text-xs font-semibold text-[var(--color-ink)]">
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] p-3 text-xs font-semibold text-[var(--color-ink)]">
               <input
                 type="checkbox"
                 checked={agreed}
@@ -390,7 +390,7 @@ export const ContestExamRunner: React.FC<ContestExamRunnerProps> = ({
                         className={`flex items-start gap-2 rounded-xl border px-3 py-2.5 text-left text-sm transition ${
                           selected
                             ? 'border-[var(--color-emerald-brand)] bg-[var(--color-emerald-tint)] font-bold text-[var(--color-emerald-deep)] shadow-sm'
-                            : 'border-[var(--color-line)] bg-white text-[var(--color-ink)] hover:border-[var(--color-line-strong)] hover:bg-[var(--color-canvas)]'
+                            : 'border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-ink)] hover:border-[var(--color-line-strong)] hover:bg-[var(--color-canvas)]'
                         }`}
                       >
                         <span

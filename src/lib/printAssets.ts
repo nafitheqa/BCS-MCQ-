@@ -594,6 +594,22 @@ export async function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> 
   });
 }
 
+export async function canvasToFastBlob(
+  canvas: HTMLCanvasElement,
+  quality = 0.93,
+): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('ছবি তৈরি করা যায়নি।'));
+      },
+      'image/jpeg',
+      quality,
+    );
+  });
+}
+
 export async function downloadOmrSheetPng(opts: OmrRenderOptions): Promise<void> {
   const canvas = await renderOmrSheetCanvas(opts);
   const blob = await canvasToPngBlob(canvas);

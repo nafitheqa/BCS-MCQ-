@@ -235,7 +235,11 @@ export async function ensureAppFontsLoaded(includeSignatureFont = false): Promis
       waitTasks.push(signatureFontsLoadPromise);
     }
 
-    await Promise.allSettled(waitTasks);
+    await Promise.race([
+      Promise.allSettled(waitTasks),
+      new Promise<void>((resolve) => window.setTimeout(resolve, 600)),
+    ]);
+    fontsFullyReady = true;
   } catch {
     // Graceful fallback if Fonts API throws in older browsers
   }

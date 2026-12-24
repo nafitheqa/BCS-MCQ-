@@ -1,11 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Download, FileCheck2, Loader2, Printer, X } from 'lucide-react';
 import type { Contest, ContestRegistration } from '../types';
-import { toBanglaDigits } from '../lib/bangladesh';
-import { canvasToPngBlob } from '../lib/printAssets';
+import { toBanglaDigits, triggerBlobDownload } from '../lib/bangladesh';
+import { canvasToFastBlob } from '../lib/printAssets';
 import {
   downloadRegistrationFormPdf,
-  downloadRegistrationFormPng,
   renderRegistrationFormCanvas,
 } from '../lib/registrationForm';
 
@@ -28,7 +27,7 @@ export const RegistrationFormModal: React.FC<RegistrationFormModalProps> = ({
   const [dataUrl, setDataUrl] = useState('');
   const [rendering, setRendering] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
-  const [pngBusy, setPngBusy] = useState(false);
+  const fastBlobRef = useRef<Blob | null>(null);
 
   const onCloseRef = useRef(onClose);
   const onToastRef = useRef(onToast);
@@ -54,15 +53,17 @@ export const RegistrationFormModal: React.FC<RegistrationFormModalProps> = ({
     if (!open) return;
     let cancelled = false;
     let createdUrl = '';
+    fastBlobRef.current = null;
     setRendering(true);
     setDataUrl('');
 
     const timerId = window.setTimeout(() => {
       if (cancelled) return;
       renderRegistrationFormCanvas(contestRef.current, regRef.current)
-        .then((canvas) => canvasToPngBlob(canvas))
+        .then((canvas) => canvasToFastBlob(canvas, 0.93))
         .then((blob) => {
           if (cancelled) return;
+          fastBlobRef.current = blob;
           createdUrl = URL.createObjectURL(blob);
           setDataUrl(createdUrl);
         })
@@ -72,7 +73,7 @@ export const RegistrationFormModal: React.FC<RegistrationFormModalProps> = ({
         .finally(() => {
           if (!cancelled) setRendering(false);
         });
-    }, 16);
+    }, 0);
 
     return () => {
       cancelled = true;
@@ -95,14 +96,14 @@ export const RegistrationFormModal: React.FC<RegistrationFormModalProps> = ({
     }
   };
 
-  const handleDownloadPng = async () => {
-    setPngBusy(true);
-    try {
-      await downloadRegistrationFormPng(contest, registration);
-      onToast?.('নিবন্ধন ফরম (PNG) ডাউনলোড হয়েছে!');
-    } finally {
-      setPngBusy(false);
-    }
+  const handleDownloadImage = () => {
+    if (!fastBlobRef.current) return;
+    const nameTag = registration ? registration.roll : 'Blank';
+    triggerBlobDownload(
+      fastBlobRef.current,
+      `RegistrationForm-${contest.id.slice(-5)}-${nameTag}.jpg`,
+    );
+    onToast?.('নিবন্ধন ফরম ডাউনলোড হয়েছে!');
   };
 
   return (
@@ -142,12 +143,12 @@ export const RegistrationFormModal: React.FC<RegistrationFormModalProps> = ({
           </button>
           <button
             type="button"
-            disabled={rendering || pngBusy || !dataUrl}
-            onClick={() => void handleDownloadPng()}
+            disabled={rendering || !dataUrl}
+            onClick={handleDownloadImage}
             className="btn-secondary !min-h-0 h-8 px-3 text-xs"
           >
             <Download className="h-3.5 w-3.5" />
-            {pngBusy ? 'হচ্ছে...' : 'PNG'}
+            ছবি (JPG)
           </button>
           <button
             type="button"
