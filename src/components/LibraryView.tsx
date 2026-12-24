@@ -1,14 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
+  Bookmark,
   BookOpenCheck,
   Check,
   ChevronDown,
   ChevronUp,
   Download,
+  Eye,
+  EyeOff,
   FileDown,
   RefreshCw,
   Search,
+  Swords,
   Tags,
   Timer,
   Trash2,
@@ -32,6 +36,14 @@ import {
 } from '../lib/parser';
 import { parseSyncMessage } from '../lib/sync';
 import type { UserStats } from '../lib/gamification';
+import {
+  loadContinueReading,
+  loadLibFontScale,
+  saveContinueReading,
+  saveLibFontScale,
+  type ContinueReadingState,
+  type LibFontScale,
+} from '../lib/studyTools';
 import { ContestCountdownBanner } from './ContestCountdownBanner';
 import { DailyChallengeCard } from './DailyChallengeCard';
 import { FlashcardModal } from './FlashcardModal';
@@ -76,6 +88,17 @@ interface LibraryViewProps {
   userRank: number | null;
   onGoContest: (contestId?: string) => void;
   highlightQuestionRequest?: { questionId: string; nonce: number } | null;
+  bookmarkedIds: string[];
+  onToggleBookmark: (id: string) => void;
+  onStartBookmarkExam?: (mode: 'practice' | 'exam', customQs?: Question[]) => void;
+  mistakeCount: number;
+  onOpenMistakeNotebook: () => void;
+  onOpenChallengeModal: () => void;
+  dailyQuestionGoal: number;
+  todayQuestionCount: number;
+  onChangeDailyGoal: (goal: number) => void;
+  appZoom?: number;
+  onSetAppZoom?: (zoom: number) => void;
 }
 
 const PAGE_STEP = 60;
@@ -113,12 +136,31 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   userRank,
   onGoContest,
   highlightQuestionRequest,
+  bookmarkedIds,
+  onToggleBookmark,
+  onStartBookmarkExam,
+  mistakeCount,
+  onOpenMistakeNotebook,
+  onOpenChallengeModal,
+  dailyQuestionGoal,
+  todayQuestionCount,
+  onChangeDailyGoal,
+  appZoom = 1,
+  onSetAppZoom,
 }) => {
   const [visibleLimit, setVisibleLimit] = useState(PAGE_STEP);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [flashcardsOpen, setFlashcardsOpen] = useState(false);
+  const [onlyBookmarked, setOnlyBookmarked] = useState(false);
+  const [hideAnswers, setHideAnswers] = useState(false);
+  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
+  const [libFontScale, setLibFontScale] = useState<LibFontScale>(() => loadLibFontScale());
+  const [continueState, setContinueState] = useState<ContinueReadingState | null>(() =>
+    loadContinueReading(),
+  );
+  const bookmarkedSet = useMemo(() => new Set(bookmarkedIds), [bookmarkedIds]);
 
   // Edit form controlled state
   const [editCat, setEditCat] = useState('');
@@ -142,11 +184,58 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const filteredQuestions = useMemo(() => {
     const nq = normText(libQ);
     return questions.filter((q) => {
+      if (onlyBookmarked && !bookmarkedSet.has(q.id)) return false;
       if (effectiveCat && q.cat !== effectiveCat) return false;
       if (!nq) return true;
       return normText(q.q + ' ' + q.opts.join(' ') + ' ' + q.cat).includes(nq);
     });
-  }, [questions, effectiveCat, libQ]);
+  }, [questions, effectiveCat, libQ, onlyBookmarked, bookmarkedSet]);
+
+  const handleSetFontScale = (scale: LibFontScale) => {
+    setLibFontScale(scale);
+    saveLibFontScale(scale);
+    if (onSetAppZoom) {
+      const targetZoom = scale === 'sm' ? 0.9 : scale === 'lg' ? 1.15 : 1;
+      onSetAppZoom(targetZoom);
+    }
+    const label = scale === 'sm' ? 'ছোট' : scale === 'lg' ? 'বড়' : 'মাঝারি';
+    onToast(`লেখার মাপ: ${label}`);
+  };
+
+  const handleTrackReading = (q: Question, idx: number) => {
+    const state: ContinueReadingState = {
+      cat: effectiveCat || q.cat,
+      questionId: q.id,
+      indexNumber: idx + 1,
+      preview: q.q.slice(0, 72),
+      updatedAt: Date.now(),
+    };
+    setContinueState(state);
+    saveContinueReading(state);
+  };
+
+  const handleContinueJump = () => {
+    if (!continueState) return;
+    setOnlyBookmarked(false);
+    onLibQChange('');
+    onLibCatChange(catCounts[continueState.cat] ? continueState.cat : '');
+    const targetId = continueState.questionId;
+    const pool = catCounts[continueState.cat]
+      ? questions.filter((q) => q.cat === continueState.cat)
+      : questions;
+    const idx = pool.findIndex((q) => q.id === targetId);
+    if (idx >= 0 && idx >= visibleLimit) {
+      setVisibleLimit(idx + PAGE_STEP);
+    }
+    setHighlightedId(targetId);
+    window.setTimeout(() => {
+      const el = document.getElementById(`lib-q-${targetId}`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 150);
+    window.setTimeout(() => {
+      setHighlightedId((prev) => (prev === targetId ? null : prev));
+    }, 3500);
+  };
 
   React.useEffect(() => {
     if (!highlightQuestionRequest?.questionId) return;
@@ -266,7 +355,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 {[1, 2, 3, 4].map((n) => (
                   <div
                     key={n}
-                    className="h-28 rounded-xl bg-surface-subtle animate-pulse"
+                    className="h-28 rounded-xl skeleton-shimmer"
                   />
                 ))}
               </div>
@@ -390,59 +479,130 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               </span>
             </button>
           </div>
+          {/* Quick Action Row: Mistake Notebook, Bookmarks & 1v1 Challenge */}
+          <div className={`mt-3.5 grid w-full ${onStartBookmarkExam ? 'grid-cols-3' : 'grid-cols-2'} gap-2 sm:flex sm:w-auto sm:flex-wrap`}>
+            <button
+              type="button"
+              onClick={onOpenMistakeNotebook}
+              className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-bad/40 hover:bg-bad-bg/50 active:scale-[0.97] cursor-pointer"
+            >
+              <BookOpenCheck className="h-4 w-4 shrink-0 text-bad" />
+              <span className="text-[12px] font-semibold leading-tight">
+                ভুল খাতা
+                <span className="ml-1 text-[11px] font-medium text-ink-muted tabular-nums">
+                  ({toBanglaDigits(mistakeCount)})
+                </span>
+              </span>
+            </button>
+            {onStartBookmarkExam && (
+              <button
+                type="button"
+                onClick={() => onStartBookmarkExam('exam')}
+                className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
+              >
+                <Bookmark className={`h-4 w-4 shrink-0 text-brass ${bookmarkedIds.length ? 'fill-current' : ''}`} />
+                <span className="text-[12px] font-semibold leading-tight">
+                  <span className="sm:hidden">বুকমার্ক</span>
+                  <span className="hidden sm:inline">বুকমার্ক পরীক্ষা</span>
+                  <span className="ml-1 text-[11px] font-medium text-ink-muted tabular-nums">
+                    ({toBanglaDigits(bookmarkedIds.length)})
+                  </span>
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onOpenChallengeModal}
+              className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
+            >
+              <Swords className="h-4 w-4 shrink-0 text-brass" />
+              <span className="text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
+                <span className="sm:hidden">চ্যালেঞ্জ</span>
+                <span className="hidden sm:inline">১-বনাম-১ চ্যালেঞ্জ</span>
+              </span>
+            </button>
+          </div>
         </div>
       </section>
+
+      {/* Continue Reading Card */}
+      {continueState && questions.some((q) => q.id === continueState.questionId) && (
+        <button
+          type="button"
+          onClick={handleContinueJump}
+          className="surface-card surface-card-interactive flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left cursor-pointer"
+        >
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold text-emerald-brand">
+              যেখান থেকে থেমেছিলেন · {continueState.cat}
+            </p>
+            <p className="mt-0.5 truncate text-[13.5px] font-semibold text-ink">
+              সর্বশেষ {toBanglaDigits(continueState.indexNumber)}নং প্রশ্ন থেকে আবার শুরু করুন
+            </p>
+          </div>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-tint text-emerald-deep">
+            <ArrowRight className="h-4 w-4" />
+          </span>
+        </button>
+      )}
 
       {/* Feature 2: Dashboard Daily Goal & Live Contest Countdown */}
       <ContestCountdownBanner
         userStats={userStats}
         userRank={userRank}
+        dailyQuestionGoal={dailyQuestionGoal}
+        todayQuestionCount={todayQuestionCount}
+        onChangeDailyGoal={onChangeDailyGoal}
         onGoContest={onGoContest}
       />
 
-      {/* Feature 12: Daily Challenge (1 curated question per Bangladesh day) */}
+      {/* Feature 12: Daily Challenge (10 curated questions per Bangladesh day) */}
       <DailyChallengeCard
         questions={questions}
         onReportMistake={onReportMistake}
+        bookmarkedIds={bookmarkedIds}
+        onToggleBookmark={onToggleBookmark}
       />
 
-      {/* Sync Bar & Admin Uncategorized Notice */}
-      <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm">
+      {/* Sync Bar & Quick Actions */}
+      <div className="surface-card flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl p-4 text-sm overflow-hidden">
         <div className="flex items-center gap-2 text-ink-muted min-w-0">
-          <span className="truncate text-[13.5px]">
+          <span className="truncate text-[13.5px] font-medium">
             Google Sheet সিঙ্ক · শেষ: {formatRelativeTime(sync.last)}
           </span>
           {syncStatus === 'er' && (
             <span className="font-semibold text-bad shrink-0">· সমস্যা</span>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:justify-end">
           {onOpenSubmitQuestion && (
             <button
               type="button"
               onClick={onOpenSubmitQuestion}
-              className="btn-secondary"
+              className="btn-secondary w-full sm:w-auto min-h-[42px] px-3 sm:px-3.5 text-[13px]"
             >
-              <FilePlus2 className="h-4 w-4 text-brass" />
-              প্রশ্ন জমা দিন
+              <FilePlus2 className="h-4 w-4 text-brass shrink-0" />
+              <span className="truncate">প্রশ্ন জমা দিন</span>
             </button>
           )}
           <button
             type="button"
             onClick={onOpenGuide}
-            className="btn-secondary"
+            className="btn-secondary w-full sm:w-auto min-h-[42px] px-3 sm:px-3.5 text-[13px]"
           >
-            <FileDown className="h-4 w-4 text-emerald-brand" />
-            PDF গাইড
+            <FileDown className="h-4 w-4 text-emerald-brand shrink-0" />
+            <span className="truncate">PDF গাইড</span>
           </button>
           <button
             type="button"
             onClick={onSyncNow}
             disabled={syncing}
-            className="btn-primary"
+            className={`btn-primary w-full sm:w-auto min-h-[42px] px-4 text-[13px] ${
+              onOpenSubmitQuestion ? 'col-span-2 sm:col-span-1' : ''
+            }`}
           >
-            <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
-            {syncing ? 'সিঙ্ক হচ্ছে…' : 'এখনই sync'}
+            <RefreshCw className={`h-4 w-4 shrink-0 ${syncing ? 'animate-spin' : ''}`} />
+            <span className="truncate">{syncing ? 'সিঙ্ক হচ্ছে…' : 'এখনই sync'}</span>
           </button>
         </div>
       </div>
@@ -523,27 +683,44 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <button
             type="button"
             onClick={() => {
+              setOnlyBookmarked(false);
               onLibCatChange('');
               setVisibleLimit(PAGE_STEP);
             }}
             className={`shrink-0 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold transition-all duration-150 whitespace-nowrap tabular-nums cursor-pointer ${
-              !effectiveCat
+              !effectiveCat && !onlyBookmarked
                 ? 'bg-emerald-deep text-white shadow-[0_2px_8px_-2px_rgba(6,78,59,0.4)]'
                 : 'border border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink'
             }`}
           >
             সব ({questions.length})
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOnlyBookmarked((v) => !v);
+              setVisibleLimit(PAGE_STEP);
+            }}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold transition-all duration-150 whitespace-nowrap tabular-nums cursor-pointer ${
+              onlyBookmarked
+                ? 'bg-brass text-[#11221c] shadow-sm'
+                : 'border border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink'
+            }`}
+          >
+            <Bookmark className={`h-3.5 w-3.5 ${onlyBookmarked ? 'fill-current' : ''}`} />
+            বুকমার্কড ({bookmarkedIds.length})
+          </button>
           {catNames.map((name) => (
             <button
               key={name}
               type="button"
               onClick={() => {
+                setOnlyBookmarked(false);
                 onLibCatChange(name === effectiveCat ? '' : name);
                 setVisibleLimit(PAGE_STEP);
               }}
               className={`shrink-0 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold transition-all duration-150 whitespace-nowrap tabular-nums cursor-pointer ${
-                name === effectiveCat
+                !onlyBookmarked && name === effectiveCat
                   ? 'bg-emerald-deep text-white shadow-[0_2px_8px_-2px_rgba(6,78,59,0.4)]'
                   : 'border border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink'
               }`}
@@ -551,6 +728,54 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               {name} ({catCounts[name]})
             </button>
           ))}
+        </div>
+
+        {/* Quick Reading Bar: Font Size + Practice Hide-Answer Toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3">
+          <button
+            type="button"
+            onClick={() => {
+              setHideAnswers((v) => !v);
+              setRevealedIds({});
+            }}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors cursor-pointer ${
+              hideAnswers
+                ? 'border-emerald-brand bg-emerald-tint text-emerald-deep'
+                : 'border-line bg-surface text-ink-muted hover:text-ink'
+            }`}
+          >
+            {hideAnswers ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            {hideAnswers ? 'উত্তর লুকানো (প্র্যাকটিস)' : 'উত্তর লুকিয়ে পড়ুন'}
+          </button>
+
+          <div className="flex items-center gap-1 rounded-xl border border-line bg-canvas/80 p-1">
+            {(['sm', 'md', 'lg'] as const).map((sz) => {
+              const active =
+                onSetAppZoom
+                  ? sz === 'sm'
+                    ? appZoom < 0.96
+                    : sz === 'lg'
+                      ? appZoom > 1.06
+                      : appZoom >= 0.96 && appZoom <= 1.06
+                  : libFontScale === sz;
+              return (
+                <button
+                  key={sz}
+                  type="button"
+                  onClick={() => handleSetFontScale(sz)}
+                  aria-pressed={active}
+                  aria-label={sz === 'sm' ? 'লেখা ছোট করুন' : sz === 'md' ? 'লেখা স্বাভাবিক করুন' : 'লেখা বড় করুন'}
+                  className={`h-8 min-w-[38px] rounded-lg px-2.5 text-xs font-bold transition-all cursor-pointer active:scale-95 ${
+                    active
+                      ? 'bg-emerald-deep text-white shadow-sm'
+                      : 'text-ink-muted hover:bg-surface hover:text-ink'
+                  }`}
+                >
+                  {sz === 'sm' ? 'A−' : sz === 'md' ? 'A' : 'A+'}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 
@@ -577,19 +802,54 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         )}
       </div>
 
+      {/* Bookmark Exam Action Strip */}
+      {onlyBookmarked && filteredQuestions.length > 0 && onStartBookmarkExam && (
+        <div className="surface-card animate-card-rise flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border-brass-line bg-brass-tint/70 p-4">
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-ink">
+              বুকমার্ক করা {toBanglaDigits(filteredQuestions.length)}টি প্রশ্ন দিয়ে পরীক্ষা দিন
+            </p>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              সংরক্ষিত প্রশ্নগুলো থেকে সরাসরি মডেল টেস্ট বা ব্যাখ্যাসহ অনুশীলন শুরু করুন।
+            </p>
+          </div>
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onStartBookmarkExam('practice', filteredQuestions)}
+              className="btn-secondary w-full sm:w-auto min-h-[40px] px-3.5 text-xs sm:text-[13px]"
+            >
+              <BookOpenCheck className="h-4 w-4 text-emerald-brand shrink-0" />
+              অনুশীলন
+            </button>
+            <button
+              type="button"
+              onClick={() => onStartBookmarkExam('exam', filteredQuestions)}
+              className="btn-primary w-full sm:w-auto min-h-[40px] px-4 text-xs sm:text-[13px]"
+            >
+              <Timer className="h-4 w-4 shrink-0" />
+              পরীক্ষা দিন
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Question Cards Grid */}
       {shown.length === 0 ? (
         <div className="rounded-2xl border border-line bg-surface p-10 text-center">
           <p className="text-sm font-medium text-ink-muted">
-            আপনার অনুসন্ধানের সাথে মিলে এমন কোনো প্রশ্ন পাওয়া যায়নি।
+            {onlyBookmarked
+              ? 'কোনো বুকমার্ক করা প্রশ্ন পাওয়া যায়নি। যেকোনো প্রশ্নের পাশে বুকমার্ক আইকনে চাপ দিয়ে সংরক্ষণ করুন।'
+              : 'আপনার অনুসন্ধানের সাথে মিলে এমন কোনো প্রশ্ন পাওয়া যায়নি।'}
           </p>
           <button
             type="button"
             onClick={() => {
+              setOnlyBookmarked(false);
               onLibCatChange('');
               onLibQChange('');
             }}
-            className="mt-4 rounded-xl border border-line px-4 py-2 text-xs font-semibold text-emerald-brand hover:bg-emerald-tint transition-colors"
+            className="mt-4 rounded-xl border border-line px-4 py-2 text-xs font-semibold text-emerald-brand hover:bg-emerald-tint transition-colors cursor-pointer"
           >
             সব ফিল্টার রিসেট করুন
           </button>
@@ -742,12 +1002,34 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
             const isMath = /গণিত|math/i.test(q.cat);
             const isExpOpen = Boolean(expandedIds[q.id]);
+            const isBookmarked = bookmarkedSet.has(q.id);
+            const isAnswerVisible = !hideAnswers || Boolean(revealedIds[q.id]);
+            const effectiveScale: LibFontScale = onSetAppZoom
+              ? appZoom < 0.96
+                ? 'sm'
+                : appZoom > 1.06
+                  ? 'lg'
+                  : 'md'
+              : libFontScale;
+            const qTextSize =
+              effectiveScale === 'sm'
+                ? 'text-[0.95rem]'
+                : effectiveScale === 'lg'
+                  ? 'text-[1.1rem]'
+                  : 'text-[1.03rem]';
+            const optTextSize =
+              effectiveScale === 'sm'
+                ? 'text-[0.88rem]'
+                : effectiveScale === 'lg'
+                  ? 'text-[0.98rem]'
+                  : 'text-[0.94rem]';
 
             const isHighlighted = highlightedId === q.id;
             return (
               <article
                 id={`lib-q-${q.id}`}
                 key={q.id}
+                onClick={() => handleTrackReading(q, idx)}
                 className={`surface-card surface-card-interactive flex flex-col rounded-2xl p-5 transition-all ${
                   isHighlighted
                     ? 'ring-2 ring-brass border-brass shadow-[0_0_0_4px_rgba(223,176,75,0.22)]'
@@ -779,42 +1061,72 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     )}
                   </div>
 
-                  {isAdmin && (
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => beginEdit(q)}
-                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-emerald-brand hover:bg-emerald-tint transition-colors"
-                      >
-                        <Pencil className="h-3 w-3" />
-                        সম্পাদনা
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteQuestion(q.id)}
-                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-bad hover:bg-bad-bg transition-colors"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        মুছুন
-                      </button>
-                    </div>
-                  )}
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleBookmark(q.id);
+                      }}
+                      aria-label={isBookmarked ? 'বুকমার্ক সরান' : 'বুকমার্ক করুন'}
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                        isBookmarked
+                          ? 'bg-brass-tint text-brass'
+                          : 'text-ink-soft hover:bg-surface-subtle hover:text-brass'
+                      }`}
+                    >
+                      <Bookmark className={`h-4 w-4 ${isBookmarked ? 'fill-current' : ''}`} />
+                    </button>
+                    {isAdmin && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            beginEdit(q);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-emerald-brand hover:bg-emerald-tint transition-colors"
+                        >
+                          <Pencil className="h-3 w-3" />
+                          সম্পাদনা
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeleteQuestion(q.id);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-bad hover:bg-bad-bg transition-colors"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          মুছুন
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
 
-                <h4 className="mt-2.5 text-[16.5px] font-semibold leading-[1.65] text-ink whitespace-pre-wrap">
+                <h4 className={`mt-2.5 ${qTextSize} font-semibold leading-[1.65] text-ink whitespace-pre-wrap`}>
                   <MathText text={q.q} cat={q.cat} />
                 </h4>
 
-                <ul className="mt-3.5 space-y-1.5 text-[15px]">
+                <ul className={`mt-3.5 space-y-1.5 ${optTextSize}`}>
                   {q.opts.map((opt, optIdx) => {
-                    const isAns = optIdx === q.ans;
+                    const isAns = isAnswerVisible && optIdx === q.ans;
                     return (
                       <li
                         key={optIdx}
+                        onClick={() => {
+                          if (hideAnswers && !revealedIds[q.id]) {
+                            setRevealedIds((prev) => ({ ...prev, [q.id]: true }));
+                          }
+                        }}
                         className={`flex items-baseline gap-2.5 rounded-xl px-3 py-2 transition-colors ${
                           isAns
                             ? 'bg-ok-bg text-ok font-semibold'
-                            : 'text-ink-muted'
+                            : hideAnswers && !revealedIds[q.id]
+                              ? 'text-ink-muted hover:bg-surface-subtle cursor-pointer'
+                              : 'text-ink-muted'
                         }`}
                       >
                         <span
@@ -835,31 +1147,47 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   })}
                 </ul>
 
-                {(q.exp || onReportMistake) && (
+                {(q.exp || onReportMistake || (hideAnswers && !revealedIds[q.id])) && (
                   <div className="mt-3.5 pt-3 border-t border-line/70 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      {q.exp ? (
-                        <button
-                          type="button"
-                          onClick={() => toggleExp(q.id)}
-                          className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-emerald-brand hover:text-emerald-deep transition-colors cursor-pointer"
-                        >
-                          {isExpOpen ? (
-                            <ChevronUp className="h-3.5 w-3.5" />
-                          ) : (
-                            <ChevronDown className="h-3.5 w-3.5" />
-                          )}
-                          {isMath
-                            ? isExpOpen
-                              ? 'সমাধান লুকান'
-                              : 'সমাধান দেখুন'
-                            : isExpOpen
-                              ? 'ব্যাখ্যা লুকান'
-                              : 'ব্যাখ্যা দেখুন'}
-                        </button>
-                      ) : (
-                        <span />
-                      )}
+                      <div className="flex items-center gap-3">
+                        {hideAnswers && !revealedIds[q.id] && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setRevealedIds((prev) => ({ ...prev, [q.id]: true }));
+                            }}
+                            className="inline-flex items-center gap-1 text-[13px] font-semibold text-brass hover:underline cursor-pointer"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            উত্তর দেখুন
+                          </button>
+                        )}
+                        {q.exp ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleExp(q.id);
+                            }}
+                            className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-emerald-brand hover:text-emerald-deep transition-colors cursor-pointer"
+                          >
+                            {isExpOpen ? (
+                              <ChevronUp className="h-3.5 w-3.5" />
+                            ) : (
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            )}
+                            {isMath
+                              ? isExpOpen
+                                ? 'সমাধান লুকান'
+                                : 'সমাধান দেখুন'
+                              : isExpOpen
+                                ? 'ব্যাখ্যা লুকান'
+                                : 'ব্যাখ্যা দেখুন'}
+                          </button>
+                        ) : null}
+                      </div>
 
                       {onReportMistake && (
                         <button

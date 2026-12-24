@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Award,
+  Bell,
   CalendarClock,
   CheckCircle2,
   ChevronRight,
@@ -14,6 +15,13 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import {
+  buildGoogleCalendarUrl,
+  loadContestReminders,
+  removeContestReminder,
+  requestContestBrowserNotification,
+  scheduleContestTimer,
+} from '../lib/studyTools';
 import type { User } from 'firebase/auth';
 import type {
   Contest,
@@ -87,6 +95,18 @@ export const ContestView: React.FC<ContestViewProps> = ({
   const [mode, setMode] = useState<'list' | 'admin'>('list');
   const [profile, setProfile] = useState<ContestRollProfile | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [remindedIds, setRemindedIds] = useState<string[]>(() => loadContestReminders());
+
+  useEffect(() => {
+    if (!contests.length || !remindedIds.length) return;
+    if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const now = Date.now();
+    contests.forEach((c) => {
+      if (remindedIds.includes(c.id) && c.startAtMs > now) {
+        scheduleContestTimer(c, buildContestShareUrl(c.id));
+      }
+    });
+  }, [contests, remindedIds]);
 
   const [myRegs, setMyRegs] = useState<Record<string, ContestRegistration | null>>({});
   const [myAttempts, setMyAttempts] = useState<Record<string, ContestAttempt | null>>({});
@@ -412,8 +432,10 @@ export const ContestView: React.FC<ContestViewProps> = ({
           onToast={onToast}
         />
       ) : loading ? (
-        <div className="surface-card rounded-2xl p-10 text-center text-sm text-[var(--color-ink-muted)]">
-          প্রতিযোগিতার তালিকা লোড হচ্ছে...
+        <div className="space-y-3.5">
+          {[1, 2, 3].map((n) => (
+            <div key={n} className="h-44 rounded-2xl skeleton-shimmer" />
+          ))}
         </div>
       ) : contests.filter((c) => c.status === 'published').length === 0 ? (
         <div className="surface-card rounded-2xl p-10 text-center text-sm text-[var(--color-ink-muted)]">
@@ -830,6 +852,47 @@ export const ContestView: React.FC<ContestViewProps> = ({
                       <Share2 className="h-3.5 w-3.5 text-[var(--color-emerald-brand)]" />
                       প্রতিযোগিতার লিংক শেয়ার
                     </button>
+
+                    {now < c.startAtMs && (
+                      <>
+                        <a
+                          href={buildGoogleCalendarUrl(c, buildContestShareUrl(c.id))}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn-secondary !min-h-0 h-9 justify-start px-3 text-xs"
+                        >
+                          <CalendarClock className="h-3.5 w-3.5 text-[var(--color-brass)]" />
+                          Google Calendar (ফ্রি অ্যালার্ম)
+                        </a>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (remindedIds.includes(c.id)) {
+                              setRemindedIds(removeContestReminder(c.id));
+                              onToast('রিমাইন্ডার বন্ধ করা হয়েছে।');
+                              return;
+                            }
+                            const res = await requestContestBrowserNotification(c, buildContestShareUrl(c.id));
+                            if (res === 'granted') {
+                              setRemindedIds(loadContestReminders());
+                              onToast('কোনো ফাইল ছাড়াই রিমাইন্ডার নোটিফিকেশন চালু হয়েছে ✓');
+                            } else if (res === 'denied') {
+                              onToast('ব্রাউজার নোটিফিকেশন বন্ধ আছে — Google Calendar ব্যবহার করুন।');
+                            } else {
+                              onToast('এই ব্রাউজার নোটিফিকেশন সাপোর্ট করে না — Google Calendar ব্যবহার করুন।');
+                            }
+                          }}
+                          className={`!min-h-0 h-9 justify-start px-3 text-xs ${
+                            remindedIds.includes(c.id)
+                              ? 'btn-primary'
+                              : 'btn-secondary'
+                          }`}
+                        >
+                          <Bell className="h-3.5 w-3.5" />
+                          {remindedIds.includes(c.id) ? 'রিমাইন্ডার চালু আছে ✓' : 'রিমাইন্ডার নোটিফিকেশন'}
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>

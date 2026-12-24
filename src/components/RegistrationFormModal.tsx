@@ -177,7 +177,7 @@ export const RegistrationFormModal: React.FC<RegistrationFormModalProps> = ({
       </div>
 
       {/* Preview Paper Stage */}
-      <div className="mx-auto flex w-full max-w-3xl flex-1 items-start justify-center overflow-auto rounded-lg bg-[#e5e7eb] dark:bg-[#0d1613] p-2 sm:p-5 print:max-w-none print:overflow-visible print:bg-white print:p-0">
+      <div className="mx-auto flex w-full max-w-3xl flex-1 items-start justify-center overflow-auto rounded-lg bg-[#e8dfcc] dark:bg-[#0d1613] p-2 sm:p-5 print:max-w-none print:overflow-visible print:bg-white print:p-0">
         {rendering || !dataUrl ? (
           <div className="flex flex-col items-center gap-2 py-24 text-xs font-medium text-[var(--color-ink-muted)]">
             <Loader2 className="h-6 w-6 animate-spin text-[var(--color-emerald-brand)]" />

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Bookmark,
   BookOpenCheck,
   Check,
   CheckCircle2,
@@ -10,13 +11,18 @@ import {
   MinusCircle,
   Play,
   RotateCcw,
+  Share2,
+  Swords,
   Timer,
   XCircle,
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
 import { OPTION_LETTERS } from '../lib/constants';
+import { toBanglaDigits } from '../lib/bangladesh';
 import { countCategories, formatDuration } from '../lib/parser';
+import { buildChallengeShareUrl, type ChallengePayload } from '../lib/studyTools';
+import { CelebrationBurst } from './CelebrationBurst';
 import { MathText } from './MathText';
 import type {
   ActiveSession,
@@ -42,6 +48,16 @@ interface ExamViewProps {
   onRetryMissed: () => void;
   onGoLibrary: () => void;
   onReportMistake?: (target: ReportMistakeTarget) => void;
+  bookmarkedIds?: string[];
+  onToggleBookmark?: (id: string) => void;
+  onStartBookmarkExam?: (mode: 'practice' | 'exam') => void;
+  mistakeCount?: number;
+  onOpenMistakeNotebook?: () => void;
+  onOpenChallengeModal?: () => void;
+  activeChallenge?: ChallengePayload | null;
+  onClearActiveChallenge?: () => void;
+  creatorName?: string;
+  onToast?: (msg: string) => void;
 }
 
 type ReviewFilter = 'all' | 'wrong' | 'skipped' | 'correct';
@@ -63,10 +79,22 @@ export const ExamView: React.FC<ExamViewProps> = ({
   onRetryMissed,
   onGoLibrary,
   onReportMistake,
+  bookmarkedIds = [],
+  onToggleBookmark,
+  onStartBookmarkExam,
+  mistakeCount = 0,
+  onOpenMistakeNotebook,
+  onOpenChallengeModal,
+  activeChallenge,
+  onClearActiveChallenge,
+  creatorName = 'বন্ধু',
+  onToast,
 }) => {
   const [setupError, setSetupError] = useState('');
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('all');
   const [openReviewExp, setOpenReviewExp] = useState<Record<string, boolean>>({});
+  const [celebrate, setCelebrate] = useState(false);
+  const bookmarkedSet = useMemo(() => new Set(bookmarkedIds), [bookmarkedIds]);
 
   const catCounts = useMemo(() => countCategories(questions), [questions]);
   const catNames = useMemo(
@@ -88,8 +116,17 @@ export const ExamView: React.FC<ExamViewProps> = ({
     if (session?.done) {
       setReviewFilter('all');
       setOpenReviewExp({});
+      const pct = session.max ? Math.round((session.c / session.max) * 100) : 0;
+      if (pct >= 80 && session.max >= 5) {
+        setCelebrate(true);
+        const timer = window.setTimeout(() => setCelebrate(false), 3200);
+        return () => window.clearTimeout(timer);
+      }
+    } else {
+      setCelebrate(false);
     }
-  }, [session?.done]);
+    return undefined;
+  }, [session?.done, session?.c, session?.max]);
 
   // Empty question bank state
   if (!questions.length) {
@@ -158,11 +195,34 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 </div>
               )}
 
+              {onToggleBookmark && (
+                <button
+                  type="button"
+                  onClick={() => onToggleBookmark(q.id)}
+                  aria-pressed={bookmarkedSet.has(q.id)}
+                  aria-label={bookmarkedSet.has(q.id) ? 'বুকমার্ক সরান' : 'বুকমার্ক করুন'}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    bookmarkedSet.has(q.id)
+                      ? 'border-brass bg-brass-tint text-warn'
+                      : 'border-line bg-surface text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  <Bookmark
+                    className={`h-3.5 w-3.5 ${
+                      bookmarkedSet.has(q.id) ? 'fill-current text-brass' : ''
+                    }`}
+                  />
+                  <span className="hidden sm:inline">
+                    {bookmarkedSet.has(q.id) ? 'বুকমার্কড' : 'বুকমার্ক'}
+                  </span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={onToggleFlag}
                 aria-pressed={isFlagged}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   isFlagged
                     ? 'border-brass bg-brass-tint text-warn'
                     : 'border-line bg-surface text-ink-muted hover:text-ink'
@@ -217,6 +277,10 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   disabled={reveal}
                   onClick={() => onPickOption(idx)}
                   className={`flex w-full min-h-[54px] items-center gap-3.5 rounded-xl border px-4 py-3 text-left transition-colors duration-150 ${containerCls} ${
+                    reveal && idx === q.ans && picked === q.ans ? 'animate-pop-correct' : ''
+                  } ${
+                    reveal && idx === picked && idx !== q.ans ? 'animate-shake-wrong' : ''
+                  } ${
                     reveal ? 'cursor-default' : 'cursor-pointer'
                   }`}
                 >
@@ -496,8 +560,75 @@ export const ExamView: React.FC<ExamViewProps> = ({
         return true;
       });
 
+    const shareChallengeWithScore = async () => {
+      const label = activeChallenge?.l || '১-বনাম-১ কুইজ';
+      const url = buildChallengeShareUrl({
+        c: creatorName || 'বন্ধু',
+        ids: session.qs.map((q) => q.id),
+        sc: session.score,
+        cr: session.c,
+        t: session.max,
+        l: label,
+      });
+      const text = `প্রজ্ঞাচর্চায় আমি ${toBanglaDigits(session.max)}টি প্রশ্নে ${toBanglaDigits(session.c)}টি সঠিক (স্কোর ${Number(session.score.toFixed(2))}) পেয়েছি! পারলে হারিয়ে দেখাও: ${url}`;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: '১-বনাম-১ বিসিএস চ্যালেঞ্জ', text, url });
+          return;
+        } catch {
+          // fallback copy
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        onToast?.('আপনার স্কোরসহ চ্যালেঞ্জ লিংক কপি হয়েছে!');
+      } catch {
+        onToast?.('লিংক কপি করা যায়নি।');
+      }
+    };
+
+    const wonChallenge =
+      activeChallenge && typeof activeChallenge.sc === 'number'
+        ? session.score >= activeChallenge.sc
+        : null;
+
     return (
       <div className="animate-soft-enter space-y-6">
+        <CelebrationBurst active={celebrate} />
+
+        {/* 1v1 Head-to-Head Comparison Card */}
+        {activeChallenge && typeof activeChallenge.sc === 'number' && (
+          <section className="hero-surface rounded-2xl p-5 text-white flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#f5d27b]">
+                <Swords className="h-4 w-4" />
+                ১-বনাম-১ চ্যালেঞ্জ ফলাফল
+              </div>
+              <h3 className="mt-1 text-lg font-bold">
+                {session.score > activeChallenge.sc
+                  ? `অভিনন্দন! আপনি ${activeChallenge.c}-কে হারিয়েছেন`
+                  : session.score === activeChallenge.sc
+                    ? `${activeChallenge.c}-এর সাথে সমান স্কোর (ড্র)!`
+                    : `${activeChallenge.c} এগিয়ে আছেন — আবার চেষ্টা করুন!`}
+              </h3>
+              <p className="mt-0.5 text-xs text-white/80 tabular-nums">
+                আপনি: {Number(session.score.toFixed(2))} · {activeChallenge.c}: {activeChallenge.sc} ({toBanglaDigits(session.max)}টি প্রশ্ন)
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {wonChallenge !== null && onClearActiveChallenge && (
+                <button
+                  type="button"
+                  onClick={onClearActiveChallenge}
+                  className="rounded-xl border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/20 cursor-pointer"
+                >
+                  বন্ধ করুন
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+
         {/* Summary Card */}
         <section className="rounded-2xl border border-line bg-surface p-6 sm:p-8 shadow-sm">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -576,15 +707,23 @@ export const ExamView: React.FC<ExamViewProps> = ({
               type="button"
               disabled={session.w + session.s === 0}
               onClick={onRetryMissed}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-deep px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-hover disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-deep px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-hover disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
             >
               <RotateCcw className="h-4 w-4" />
               ভুল ও বাদ প্রশ্ন আবার অনুশীলন
             </button>
             <button
               type="button"
+              onClick={() => void shareChallengeWithScore()}
+              className="btn-brass h-[42px] px-4 text-xs sm:text-sm"
+            >
+              <Share2 className="h-4 w-4" />
+              বন্ধুকে চ্যালেঞ্জ পাঠান
+            </button>
+            <button
+              type="button"
               onClick={onResetToSetup}
-              className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-5 py-2.5 text-sm font-semibold text-ink hover:bg-surface-subtle transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-5 py-2.5 text-sm font-semibold text-ink hover:bg-surface-subtle transition-colors whitespace-nowrap cursor-pointer"
             >
               নতুন পরীক্ষা সাজান
             </button>
@@ -636,32 +775,50 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   <article key={`${q.id}-${idx}`} className="py-5 first:pt-1 last:pb-1">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="font-medium text-brass">{q.cat}</span>
-                      <span
-                        className={`inline-flex items-center gap-1 font-semibold ${
-                          isSkipped
-                            ? 'text-warn'
-                            : isCorrect
-                              ? 'text-ok'
-                              : 'text-bad'
-                        }`}
-                      >
-                        {isSkipped ? (
-                          <>
-                            <MinusCircle className="h-3.5 w-3.5" />
-                            বাদ
-                          </>
-                        ) : isCorrect ? (
-                          <>
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            সঠিক
-                          </>
-                        ) : (
-                          <>
-                            <XCircle className="h-3.5 w-3.5" />
-                            ভুল
-                          </>
+                      <div className="flex items-center gap-2">
+                        {onToggleBookmark && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleBookmark(q.id)}
+                            aria-label="বুকমার্ক টগল"
+                            className={`inline-flex h-7 w-7 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                              bookmarkedSet.has(q.id)
+                                ? 'bg-brass-tint text-brass'
+                                : 'text-ink-soft hover:bg-surface-subtle hover:text-brass'
+                            }`}
+                          >
+                            <Bookmark
+                              className={`h-3.5 w-3.5 ${bookmarkedSet.has(q.id) ? 'fill-current' : ''}`}
+                            />
+                          </button>
                         )}
-                      </span>
+                        <span
+                          className={`inline-flex items-center gap-1 font-semibold ${
+                            isSkipped
+                              ? 'text-warn'
+                              : isCorrect
+                                ? 'text-ok'
+                                : 'text-bad'
+                          }`}
+                        >
+                          {isSkipped ? (
+                            <>
+                              <MinusCircle className="h-3.5 w-3.5" />
+                              বাদ
+                            </>
+                          ) : isCorrect ? (
+                            <>
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              সঠিক
+                            </>
+                          ) : (
+                            <>
+                              <XCircle className="h-3.5 w-3.5" />
+                              ভুল
+                            </>
+                          )}
+                        </span>
+                      </div>
                     </div>
 
                     <p className="mt-2 text-[16.5px] font-semibold leading-[1.65] text-ink whitespace-pre-wrap">
@@ -785,15 +942,95 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
   return (
     <div className="animate-soft-enter max-w-4xl space-y-6">
-      <section className="surface-card rounded-2xl p-6 sm:p-8 space-y-7">
-        <div>
-          <h2 className="text-2xl font-bold text-ink">
-            পরীক্ষা ও অনুশীলন সাজান
-          </h2>
-          <p className="mt-1 text-sm text-ink-muted">
-            পছন্দের মোড, বিষয়, প্রশ্ন সংখ্যা ও সময় নির্বাচন করে শুরু করুন।
-          </p>
+      <section className="surface-card rounded-2xl p-5 sm:p-8 space-y-6 sm:space-y-7">
+        <div className="space-y-4">
+          <div>
+            <h2 className="text-xl sm:text-2xl font-bold text-ink">
+              পরীক্ষা ও অনুশীলন সাজান
+            </h2>
+            <p className="mt-1 text-[13.5px] sm:text-sm text-ink-muted" style={{ textWrap: 'balance' }}>
+              পছন্দের মোড, বিষয় ও সময় বেছে শুরু করুন।
+            </p>
+          </div>
+          <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+            {onStartBookmarkExam && (
+              <button
+                type="button"
+                onClick={() => onStartBookmarkExam(setup.mode)}
+                className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
+              >
+                <Bookmark className={`h-4 w-4 text-brass shrink-0 ${bookmarkedIds.length ? 'fill-current' : ''}`} />
+                <span className="text-[12px] font-semibold leading-tight">
+                  বুকমার্ক
+                  <span className="ml-1 text-[11px] font-medium text-ink-muted tabular-nums">
+                    ({toBanglaDigits(bookmarkedIds.length)})
+                  </span>
+                </span>
+              </button>
+            )}
+            {onOpenMistakeNotebook && (
+              <button
+                type="button"
+                onClick={onOpenMistakeNotebook}
+                className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-bad/40 hover:bg-bad-bg/50 active:scale-[0.97] cursor-pointer"
+              >
+                <BookOpenCheck className="h-4 w-4 text-bad shrink-0" />
+                <span className="text-[12px] font-semibold leading-tight">
+                  ভুল খাতা
+                  <span className="ml-1 text-[11px] font-medium text-ink-muted tabular-nums">
+                    ({toBanglaDigits(mistakeCount)})
+                  </span>
+                </span>
+              </button>
+            )}
+            {onOpenChallengeModal && (
+              <button
+                type="button"
+                onClick={onOpenChallengeModal}
+                className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
+              >
+                <Swords className="h-4 w-4 text-brass shrink-0" />
+                <span className="text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
+                  <span className="sm:hidden">চ্যালেঞ্জ</span>
+                  <span className="hidden sm:inline">১-বনাম-১ চ্যালেঞ্জ</span>
+                </span>
+              </button>
+            )}
+          </div>
         </div>
+
+        {/* Dedicated Bookmark Exam Card */}
+        {onStartBookmarkExam && bookmarkedIds.length > 0 && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-brass-line bg-brass-tint/70 p-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-sm font-bold text-ink">
+                <Bookmark className="h-4 w-4 text-brass fill-current shrink-0" />
+                <span>বুকমার্ক করা {toBanglaDigits(bookmarkedIds.length)}টি প্রশ্ন প্রস্তুত</span>
+              </div>
+              <p className="mt-0.5 text-xs text-ink-muted">
+                সংরক্ষিত প্রশ্নগুলোর ওপর সরাসরি মডেল টেস্ট বা ব্যাখ্যাসহ অনুশীলন দিন।
+              </p>
+            </div>
+            <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => onStartBookmarkExam('practice')}
+                className="btn-secondary w-full sm:w-auto min-h-[40px] px-3.5 text-xs sm:text-[13px]"
+              >
+                <BookOpenCheck className="h-4 w-4 text-emerald-brand shrink-0" />
+                অনুশীলন
+              </button>
+              <button
+                type="button"
+                onClick={() => onStartBookmarkExam('exam')}
+                className="btn-primary w-full sm:w-auto min-h-[40px] px-4 text-xs sm:text-[13px]"
+              >
+                <Timer className="h-4 w-4 shrink-0" />
+                পরীক্ষা দিন
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Mode Selection */}
         <div>
@@ -972,30 +1209,12 @@ export const ExamView: React.FC<ExamViewProps> = ({
           )}
         </div>
 
-        {/* Shuffle Toggles */}
-        <div className="flex flex-col sm:flex-row gap-4 pt-1">
-          <label className="inline-flex items-center gap-2.5 text-sm font-medium text-ink cursor-pointer">
-            <input
-              type="checkbox"
-              checked={setup.shuf}
-              onChange={(e) =>
-                onSetupChange({ ...setup, shuf: e.target.checked })
-              }
-              className="h-4 w-4 accent-emerald-brand"
-            />
-            প্রশ্নের ক্রম এলোমেলো করুন
-          </label>
-          <label className="inline-flex items-center gap-2.5 text-sm font-medium text-ink cursor-pointer">
-            <input
-              type="checkbox"
-              checked={setup.sopt}
-              onChange={(e) =>
-                onSetupChange({ ...setup, sopt: e.target.checked })
-              }
-              className="h-4 w-4 accent-emerald-brand"
-            />
-            অপশনের ক্রম অটো এলোমেলো রাখুন
-          </label>
+        {/* Always-on shuffle policy notice */}
+        <div className="flex items-start gap-2.5 rounded-xl border border-emerald-brand/25 bg-emerald-tint/50 px-3.5 py-2.5 text-xs font-medium text-emerald-deep">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-brand" />
+          <span>
+            প্রতিটি পরীক্ষা ও অনুশীলনে প্রশ্ন এবং অপশন + সঠিক উত্তরের ক্রম সবসময় স্বয়ংক্রিয়ভাবে এলোমেলো (Shuffle) থাকবে।
+          </span>
         </div>
 
         {setupError && (

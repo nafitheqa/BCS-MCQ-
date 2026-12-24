@@ -134,6 +134,22 @@ import { ConfirmModal } from './components/ConfirmModal';
 import { BrandMark } from './components/BrandMark';
 import { LoginModal, type LoginMode } from './components/LoginModal';
 import { ResetPasswordModal } from './components/ResetPasswordModal';
+import { MistakeNotebookModal } from './components/MistakeNotebookModal';
+import { ChallengeModal } from './components/ChallengeModal';
+import {
+  addTodayQuestionCount,
+  decodeChallengePayload,
+  loadBookmarks,
+  loadDailyQuestionGoal,
+  loadMistakeIds,
+  loadTodayQuestionCount,
+  mergeMistakeIds,
+  saveDailyQuestionGoal,
+  saveMistakeIds,
+  toggleBookmarkId,
+  triggerHaptic,
+  type ChallengePayload,
+} from './lib/studyTools';
 import { Toast } from './components/Toast';
 import type {
   ActiveSession,
@@ -252,6 +268,21 @@ export default function App() {
   const [cleaningCloud, setCleaningCloud] = useState(false);
   const [approvedSubmitted, setApprovedSubmitted] = useState<Question[]>([]);
   const [submitQuestionOpen, setSubmitQuestionOpen] = useState(false);
+  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() => loadBookmarks());
+  const [mistakeIds, setMistakeIds] = useState<string[]>(() => loadMistakeIds());
+  const [dailyQuestionGoal, setDailyQuestionGoal] = useState<number>(() => loadDailyQuestionGoal());
+  const [todayQuestionCount, setTodayQuestionCount] = useState<number>(() => loadTodayQuestionCount());
+  const [mistakeModalOpen, setMistakeModalOpen] = useState(false);
+  const [challengeModalOpen, setChallengeModalOpen] = useState(false);
+  const [activeChallenge, setActiveChallenge] = useState<ChallengePayload | null>(() => {
+    try {
+      const url = new URL(window.location.href);
+      const raw = url.searchParams.get('challenge');
+      return raw ? decodeChallengePayload(raw) : null;
+    } catch {
+      return null;
+    }
+  });
   const [verifyCertId, setVerifyCertId] = useState<string | null>(() => {
     try {
       const url = new URL(window.location.href);
@@ -368,8 +399,10 @@ export default function App() {
     [showToast],
   );
 
-  // Sync zoom CSS variable
+  // Sync root font size natively so Tailwind rem sizes scale cleanly on Android, iOS, Chrome, Safari & Firefox
   useEffect(() => {
+    const pct = Math.round(zoom * 100);
+    document.documentElement.style.fontSize = `${pct}%`;
     document.documentElement.style.setProperty('--app-zoom', String(zoom));
     try {
       localStorage.setItem(ZOOM_KEY, String(zoom));
@@ -397,9 +430,13 @@ export default function App() {
     setZoom((prev) =>
       reset
         ? DEFAULT_ZOOM
-        : Math.min(1.4, Math.max(0.7, Math.round((prev + delta) * 10) / 10)),
+        : Math.min(1.3, Math.max(0.85, Math.round((prev + delta) * 100) / 100)),
     );
   };
+
+  const setExactZoom = useCallback((nextZoom: number) => {
+    setZoom(Math.min(1.3, Math.max(0.85, Math.round(nextZoom * 100) / 100)));
+  }, []);
 
   // Pre-select all categories once questions first load
   useEffect(() => {
@@ -1620,6 +1657,22 @@ export default function App() {
       };
       setSession(finished);
 
+      // Update Smart Mistake Notebook & Daily Question Goal automatically
+      const wrongIds: string[] = [];
+      cur.qs.forEach((q, idx) => {
+        const p = cur.pick[idx];
+        if (p >= 0 && p !== q.ans) wrongIds.push(q.id);
+      });
+      if (wrongIds.length > 0) {
+        setMistakeIds((prev) => mergeMistakeIds(prev, wrongIds));
+      }
+      const answeredTotal = c + w;
+      if (answeredTotal > 0) {
+        setTodayQuestionCount(addTodayQuestionCount(answeredTotal));
+      }
+      const pct = cur.qs.length ? Math.round((c / cur.qs.length) * 100) : 0;
+      triggerHaptic(pct >= 80 ? 'ok' : 'tap');
+
       const entry: HistoryEntry = {
         d: Date.now(),
         mode: cur.exam ? 'exam' : 'practice',
@@ -1689,15 +1742,14 @@ export default function App() {
         : dbRef.current.questions.filter((q) => selectedSet.has(q.cat));
       if (!pool.length) return;
 
-      if (cfg.shuf && !customPool) {
-        pool = shuffleArray(pool);
-      }
+      // Always shuffle both question order and option + answer sequences in every session
+      pool = shuffleArray(pool);
       const n = parseInt(cfg.n, 10);
       if (n > 0 && !customPool) {
         pool = pool.slice(0, n);
       }
 
-      const qs = pool.map((q) => (cfg.sopt ? shuffleQuestionOptions(q) : q));
+      const qs = pool.map((q) => shuffleQuestionOptions(q));
 
       const isExam = cfg.mode === 'exam';
       const parsedMin = parseInt(cfg.min, 10);
@@ -1751,6 +1803,12 @@ export default function App() {
       if (!prev || prev.done) return prev;
       const nextPick = prev.pick.slice();
       nextPick[prev.i] = optionIdx;
+      const q = prev.qs[prev.i];
+      if (!prev.exam && optionIdx >= 0 && q) {
+        triggerHaptic(optionIdx === q.ans ? 'ok' : 'bad');
+      } else {
+        triggerHaptic('tap');
+      }
       return { ...prev, pick: nextPick, showExp: false };
     });
   }, []);
@@ -2341,6 +2399,37 @@ export default function App() {
     [db.questions, approvedSubmitted],
   );
 
+  const handleStartBookmarkExam = useCallback(
+    (mode: 'practice' | 'exam', customQs?: Question[]) => {
+      const bmSet = new Set(bookmarkedIds);
+      const sourcePool = customQs?.length
+        ? customQs.slice()
+        : allQuestions.filter((q) => bmSet.has(q.id));
+      if (!sourcePool.length) {
+        showToast('এখনো কোনো প্রশ্ন বুকমার্ক করা হয়নি। যেকোনো প্রশ্নের পাশে বুকমার্ক আইকনে চাপুন।');
+        return;
+      }
+      const ordered = setup.shuf ? shuffleArray(sourcePool) : sourcePool;
+      const bmCats = Array.from(new Set(ordered.map((q) => q.cat)));
+      const bmCfg: ExamSetup = {
+        cats: bmCats.length ? bmCats : setup.cats,
+        mode,
+        n: String(ordered.length),
+        min: mode === 'exam' ? String(Math.max(1, ordered.length)) : '',
+        neg: mode === 'exam' ? (setup.neg || '0.5') : '0',
+        shuf: setup.shuf,
+        sopt: setup.sopt,
+      };
+      startSession(ordered, bmCfg);
+      showToast(
+        mode === 'exam'
+          ? `বুকমার্ক করা ${ordered.length}টি প্রশ্ন নিয়ে পরীক্ষা শুরু হয়েছে`
+          : `বুকমার্ক করা ${ordered.length}টি প্রশ্ন নিয়ে অনুশীলন শুরু হয়েছে`,
+      );
+    },
+    [allQuestions, bookmarkedIds, setup.cats, setup.neg, setup.shuf, setup.sopt, showToast, startSession],
+  );
+
   const navItems: { id: TabId; label: string; bn: string; mobileBn?: string; icon: typeof BookOpen }[] = [
     { id: 'lib', label: 'Library', bn: 'প্রশ্নব্যাংক', icon: BookOpen },
     { id: 'exam', label: 'Exam', bn: 'পরীক্ষা', icon: ClipboardCheck },
@@ -2361,8 +2450,8 @@ export default function App() {
       : []),
   ];
 
-  // Keep mobile bottom navigation to the 6 user tabs (Admin Panel lives in header)
-  const mobileNavItems = navItems.filter((item) => item.id !== 'up');
+  // Keep mobile bottom navigation clean & spacious with 5 core tabs (History lives in Profile & desktop nav)
+  const mobileNavItems = navItems.filter((item) => item.id !== 'up' && item.id !== 'hist');
 
   const activeTab: TabId = tab === 'up' && !isAdmin ? 'lib' : tab;
   const adminActionableTickets = useMemo(
@@ -2749,6 +2838,23 @@ export default function App() {
                   goTab('contest');
                 }}
                 highlightQuestionRequest={highlightQuestionRequest}
+                bookmarkedIds={bookmarkedIds}
+                onToggleBookmark={(id) => {
+                  setBookmarkedIds((prev) => toggleBookmarkId(prev, id));
+                }}
+                onStartBookmarkExam={handleStartBookmarkExam}
+                mistakeCount={mistakeIds.length}
+                onOpenMistakeNotebook={() => setMistakeModalOpen(true)}
+                onOpenChallengeModal={() => setChallengeModalOpen(true)}
+                dailyQuestionGoal={dailyQuestionGoal}
+                todayQuestionCount={todayQuestionCount}
+                onChangeDailyGoal={(goal) => {
+                  setDailyQuestionGoal(goal);
+                  saveDailyQuestionGoal(goal);
+                  showToast(`আজকের লক্ষ্য ${goal}টি প্রশ্ন সেট করা হয়েছে`);
+                }}
+                appZoom={zoom}
+                onSetAppZoom={setExactZoom}
               />
             )}
 
@@ -2815,6 +2921,27 @@ export default function App() {
                 }}
                 onGoLibrary={() => goTab('lib')}
                 onReportMistake={setReportTarget}
+                bookmarkedIds={bookmarkedIds}
+                onToggleBookmark={(id) => {
+                  setBookmarkedIds((prev) => toggleBookmarkId(prev, id));
+                }}
+                onStartBookmarkExam={handleStartBookmarkExam}
+                mistakeCount={mistakeIds.length}
+                onOpenMistakeNotebook={() => setMistakeModalOpen(true)}
+                onOpenChallengeModal={() => setChallengeModalOpen(true)}
+                activeChallenge={activeChallenge}
+                onClearActiveChallenge={() => {
+                  setActiveChallenge(null);
+                  try {
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete('challenge');
+                    window.history.replaceState(null, '', url.pathname + url.search);
+                  } catch {
+                    // ignore
+                  }
+                }}
+                creatorName={sanitizePublicDisplayName(user?.displayName || userUsername || 'বন্ধু')}
+                onToast={showToast}
               />
             )}
 
@@ -2874,6 +3001,7 @@ export default function App() {
                   })
                 }
                 onStartExam={() => goTab('exam')}
+                onBack={() => goTab('profile')}
               />
             )}
 
@@ -2920,6 +3048,9 @@ export default function App() {
                 onRefreshVerification={handleRefreshVerification}
                 onGoLeaderboard={() => goTab('rank')}
                 onGoExam={() => goTab('exam')}
+                onGoHistory={() => goTab('hist')}
+                onOpenMistakeNotebook={() => setMistakeModalOpen(true)}
+                mistakeCount={mistakeIds.length}
                 onOpenFeedback={openFeedbackModal}
               />
             )}
@@ -3094,19 +3225,23 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => goTab(item.id)}
-                className={`relative flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 py-2 px-0.5 text-[10.5px] font-semibold transition-colors cursor-pointer ${
-                  active ? 'text-emerald-brand' : 'text-ink-soft hover:text-ink-muted'
+                className={`relative flex flex-1 min-w-0 min-h-[54px] flex-col items-center justify-center gap-0.5 py-2 px-1 text-[11px] font-semibold transition-all duration-150 active:scale-95 cursor-pointer ${
+                  active || (item.id === 'profile' && activeTab === 'hist')
+                    ? 'text-emerald-brand'
+                    : 'text-ink-soft hover:text-ink-muted'
                 }`}
               >
-                {active && (
+                {(active || (item.id === 'profile' && activeTab === 'hist')) && (
                   <span
                     aria-hidden="true"
-                    className="absolute top-0 h-[2.5px] w-7 rounded-b-full bg-emerald-brand"
+                    className="animate-nav-indicator absolute top-0 h-[3px] w-8 rounded-b-full bg-emerald-brand"
                   />
                 )}
                 <Icon
-                  className={`h-[19px] w-[19px] transition-transform duration-150 ${
-                    active ? 'text-emerald-brand scale-[1.06]' : 'text-ink-soft'
+                  className={`h-[21px] w-[21px] transition-transform duration-200 ${
+                    active || (item.id === 'profile' && activeTab === 'hist')
+                      ? 'animate-nav-pop text-emerald-brand scale-[1.08]'
+                      : 'text-ink-soft'
                   }`}
                 />
                 <span className="truncate max-w-full leading-tight">
@@ -3238,6 +3373,117 @@ export default function App() {
         }}
         onToast={showToast}
       />
+
+      <MistakeNotebookModal
+        open={mistakeModalOpen}
+        onClose={() => setMistakeModalOpen(false)}
+        mistakeIds={mistakeIds}
+        questions={allQuestions}
+        onStartRevision={(items) => {
+          const retryCfg: ExamSetup = {
+            ...setup,
+            mode: 'practice',
+            shuf: false,
+            sopt: true,
+          };
+          startSession(items, retryCfg);
+        }}
+        onRemoveMistake={(id) => {
+          setMistakeIds((prev) => {
+            const next = prev.filter((x) => x !== id);
+            saveMistakeIds(next);
+            return next;
+          });
+          showToast('প্রশ্নটি ভুল খাতা থেকে সরানো হয়েছে');
+        }}
+        onClearAll={() => {
+          setMistakeIds([]);
+          saveMistakeIds([]);
+          showToast('ভুল খাতা পরিষ্কার করা হয়েছে');
+        }}
+      />
+
+      <ChallengeModal
+        open={challengeModalOpen}
+        onClose={() => setChallengeModalOpen(false)}
+        questions={allQuestions}
+        creatorName={sanitizePublicDisplayName(user?.displayName || userUsername || 'বন্ধু')}
+        onStartChallenge={(picked, label) => {
+          setActiveChallenge({
+            c: sanitizePublicDisplayName(user?.displayName || userUsername || 'বন্ধু'),
+            ids: picked.map((q) => q.id),
+            t: picked.length,
+            l: label,
+          });
+          startSession(picked, {
+            ...setup,
+            mode: 'exam',
+            n: String(picked.length),
+            min: String(Math.max(5, Math.ceil(picked.length * 0.75))),
+            neg: '0.25',
+            shuf: false,
+            sopt: true,
+          });
+        }}
+        onToast={showToast}
+      />
+
+      {/* Incoming 1v1 Challenge Accept Banner */}
+      {activeChallenge && (!session || !session.live) && activeTab !== 'exam' && allQuestions.length > 0 && (
+        <div className="fixed bottom-[76px] left-3 right-3 z-40 mx-auto max-w-lg rounded-2xl border border-brass-line bg-surface p-3.5 shadow-xl flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-brass">১-বনাম-১ চ্যালেঞ্জ আমন্ত্রণ!</p>
+            <p className="truncate text-xs text-ink-muted">
+              {activeChallenge.c} আপনাকে {activeChallenge.ids.length}টি প্রশ্নের চ্যালেঞ্জ দিয়েছেন
+              {typeof activeChallenge.sc === 'number' ? ` (স্কোর: ${activeChallenge.sc})` : ''}
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                const byId = new Map(allQuestions.map((q) => [q.id, q]));
+                const matched = activeChallenge.ids
+                  .map((id) => byId.get(id))
+                  .filter((q): q is Question => Boolean(q));
+                if (!matched.length) {
+                  showToast('চ্যালেঞ্জের প্রশ্নগুলো পাওয়া যায়নি।');
+                  return;
+                }
+                startSession(matched, {
+                  ...setup,
+                  mode: 'exam',
+                  n: String(matched.length),
+                  min: String(Math.max(5, Math.ceil(matched.length * 0.75))),
+                  neg: '0.25',
+                  shuf: false,
+                  sopt: true,
+                });
+              }}
+              className="btn-brass !min-h-0 h-8 px-3 text-xs"
+            >
+              খেলুন
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveChallenge(null);
+                try {
+                  const url = new URL(window.location.href);
+                  url.searchParams.delete('challenge');
+                  window.history.replaceState(null, '', url.pathname + url.search);
+                } catch {
+                  // ignore
+                }
+              }}
+              className="rounded-lg p-1.5 text-ink-soft hover:bg-surface-subtle hover:text-ink cursor-pointer"
+              aria-label="বন্ধ করুন"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       <ConfirmModal
         state={confirmState}

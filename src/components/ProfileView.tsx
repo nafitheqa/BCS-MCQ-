@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AtSign,
   Award,
+  BookOpenCheck,
   Check,
   CheckCircle2,
   Download,
@@ -10,6 +11,7 @@ import {
   EyeOff,
   Flag,
   Flame,
+  History,
   KeyRound,
   Loader2,
   Lock,
@@ -66,6 +68,9 @@ interface ProfileViewProps {
   onRefreshVerification: () => Promise<void>;
   onGoLeaderboard: () => void;
   onGoExam: () => void;
+  onGoHistory?: () => void;
+  onOpenMistakeNotebook?: () => void;
+  mistakeCount?: number;
   onOpenFeedback: () => void;
 }
 
@@ -105,6 +110,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onRefreshVerification,
   onGoLeaderboard,
   onGoExam,
+  onGoHistory,
+  onOpenMistakeNotebook,
+  mistakeCount = 0,
   onOpenFeedback,
 }) => {
   const [editingName, setEditingName] = useState(false);
@@ -725,6 +733,48 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </p>
         </button>
       </section>
+
+      {/* Quick Shortcuts: Exam History & Mistake Notebook */}
+      {(onGoHistory || onOpenMistakeNotebook) && (
+        <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {onGoHistory && (
+            <button
+              type="button"
+              onClick={onGoHistory}
+              className="surface-card surface-card-interactive animate-card-rise stagger-1 flex items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left active:scale-[0.985] transition-transform cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-tint text-emerald-deep">
+                  <History className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-ink truncate">পরীক্ষার ইতিহাস</p>
+                  <p className="text-xs text-ink-muted tabular-nums">{stats.sessionsCount}টি সম্পন্ন সেশন দেখুন</p>
+                </div>
+              </div>
+              <span className="text-xs font-semibold text-emerald-brand shrink-0">দেখুন ›</span>
+            </button>
+          )}
+          {onOpenMistakeNotebook && (
+            <button
+              type="button"
+              onClick={onOpenMistakeNotebook}
+              className="surface-card surface-card-interactive animate-card-rise stagger-2 flex items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left active:scale-[0.985] transition-transform cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-bad-bg text-bad">
+                  <BookOpenCheck className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-ink truncate">ভুল খাতা</p>
+                  <p className="text-xs text-ink-muted tabular-nums">{mistakeCount}টি ভুল প্রশ্ন রিভিশনের জন্য</p>
+                </div>
+              </div>
+              <span className="text-xs font-semibold text-emerald-brand shrink-0">খুলুন ›</span>
+            </button>
+          )}
+        </section>
+      )}
 
       {/* 7-Day Activity Strip + Subject Mastery */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

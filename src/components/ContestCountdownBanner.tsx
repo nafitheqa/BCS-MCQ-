@@ -16,10 +16,13 @@ import { fetchContests } from '../lib/contestsApi';
 interface ContestCountdownBannerProps {
   userStats: UserStats;
   userRank: number | null;
+  dailyQuestionGoal?: number;
+  todayQuestionCount?: number;
+  onChangeDailyGoal?: (goal: number) => void;
   onGoContest: (contestId?: string) => void;
 }
 
-const DAILY_SESSION_GOAL = 2;
+const DAILY_GOAL_OPTIONS = [10, 20, 30, 50];
 
 function splitCountdown(ms: number) {
   const safe = Math.max(0, Math.floor(ms / 1000));
@@ -38,8 +41,12 @@ function splitCountdown(ms: number) {
 export const ContestCountdownBanner: React.FC<ContestCountdownBannerProps> = ({
   userStats,
   userRank,
+  dailyQuestionGoal = 20,
+  todayQuestionCount = 0,
+  onChangeDailyGoal,
   onGoContest,
 }) => {
+  const [editingGoal, setEditingGoal] = useState(false);
   const [contests, setContests] = useState<Contest[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -82,12 +89,9 @@ export const ContestCountdownBanner: React.FC<ContestCountdownBannerProps> = ({
     return () => window.clearInterval(id);
   }, [needsTick]);
 
-  const todayCount = useMemo(
-    () => userStats.last7Days.find((d) => d.isToday)?.count ?? 0,
-    [userStats.last7Days],
-  );
-  const goalPct = Math.min(100, Math.round((todayCount / DAILY_SESSION_GOAL) * 100));
-  const goalDone = todayCount >= DAILY_SESSION_GOAL;
+  const todayCount = todayQuestionCount;
+  const goalPct = Math.min(100, Math.round((todayCount / Math.max(1, dailyQuestionGoal)) * 100));
+  const goalDone = todayCount >= dailyQuestionGoal;
 
   const isLive = Boolean(
     targetContest && now >= targetContest.startAtMs && now <= targetContest.endAtMs,
@@ -136,20 +140,31 @@ export const ContestCountdownBanner: React.FC<ContestCountdownBannerProps> = ({
         </div>
 
         <div>
-          <div className="flex items-center justify-between text-xs mb-1.5">
+          <div className="flex items-center justify-between text-xs mb-1.5 gap-2">
             <span className="font-medium text-ink-muted">
-              দৈনিক সেশন:{' '}
+              আজকের লক্ষ্য:{' '}
               <strong className="text-ink tabular-nums">
-                {toBanglaDigits(todayCount)} / {toBanglaDigits(DAILY_SESSION_GOAL)}
+                {toBanglaDigits(dailyQuestionGoal)}টি প্রশ্ন ({toBanglaDigits(todayCount)}/{toBanglaDigits(dailyQuestionGoal)})
               </strong>
             </span>
-            <span
-              className={`font-bold tabular-nums ${
-                goalDone ? 'text-ok' : 'text-emerald-brand'
-              }`}
-            >
-              {goalDone ? 'লক্ষ্য পূরণ হয়েছে!' : `${toBanglaDigits(goalPct)}%`}
-            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              {onChangeDailyGoal && (
+                <button
+                  type="button"
+                  onClick={() => setEditingGoal((v) => !v)}
+                  className="text-[11px] font-semibold text-ink-soft hover:text-emerald-brand cursor-pointer"
+                >
+                  {editingGoal ? 'বন্ধ' : 'লক্ষ্য'}
+                </button>
+              )}
+              <span
+                className={`font-bold tabular-nums ${
+                  goalDone ? 'text-ok' : 'text-emerald-brand'
+                }`}
+              >
+                {goalDone ? 'পূর্ণ!' : `${toBanglaDigits(goalPct)}%`}
+              </span>
+            </div>
           </div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
             <div
@@ -161,6 +176,27 @@ export const ContestCountdownBanner: React.FC<ContestCountdownBannerProps> = ({
               style={{ width: `${goalPct}%` }}
             />
           </div>
+          {editingGoal && onChangeDailyGoal && (
+            <div className="mt-2.5 flex items-center gap-1.5">
+              {DAILY_GOAL_OPTIONS.map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => {
+                    onChangeDailyGoal(opt);
+                    setEditingGoal(false);
+                  }}
+                  className={`flex-1 rounded-lg border py-1 text-[11px] font-bold tabular-nums transition-colors cursor-pointer ${
+                    dailyQuestionGoal === opt
+                      ? 'border-emerald-brand bg-emerald-tint text-emerald-deep'
+                      : 'border-line bg-surface text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  {toBanglaDigits(opt)}টি
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="flex items-center justify-between gap-2 pt-1 border-t border-line text-[11.5px] text-ink-muted">

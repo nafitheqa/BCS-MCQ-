@@ -162,7 +162,7 @@ export const QuestionPaperModal: React.FC<QuestionPaperModalProps> = ({
       </div>
 
       {/* Pure black-on-white A4 Exam Paper */}
-      <div className="mx-auto w-full max-w-4xl flex-1 overflow-auto rounded-lg bg-[#e5e7eb] dark:bg-[#0d1613] p-2 sm:p-5 print:max-w-none print:overflow-visible print:bg-white print:p-0">
+      <div className="mx-auto w-full max-w-4xl flex-1 overflow-auto rounded-lg bg-[#e8dfcc] dark:bg-[#0d1613] p-2 sm:p-5 print:max-w-none print:overflow-visible print:bg-white print:p-0">
         <div className="guide-print-page mx-auto min-h-[260mm] max-w-[210mm] bg-white px-7 py-8 text-black shadow-xl sm:px-10 print:min-h-0 print:px-0 print:py-0 print:shadow-none">
           {/* Paper Header */}
           <div className="border-b-2 border-black pb-2.5 text-center">

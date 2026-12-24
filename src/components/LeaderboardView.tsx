@@ -1,6 +1,7 @@
 import React from 'react';
-import { Crown, Flame, Loader2, LogIn, RefreshCw, Target, Trophy, Zap } from 'lucide-react';
+import { Crown, Flame, LogIn, RefreshCw, Target, Trophy, Zap } from 'lucide-react';
 import { getInitials } from '../lib/gamification';
+import { getRankBadgeMeta } from '../lib/studyTools';
 import type { LeaderboardEntry } from '../types';
 
 interface LeaderboardViewProps {
@@ -97,6 +98,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             @{entry.username}
           </p>
         )}
+        <p className="mt-0.5 text-[10.5px] font-semibold text-brass">
+          {getRankBadgeMeta(entry, rank).title}
+        </p>
 
         <p className="mt-1 inline-flex items-center gap-1 text-base font-extrabold text-emerald-deep tabular-nums">
           <Zap className="h-3.5 w-3.5 text-brass" />
@@ -169,9 +173,17 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
       </section>
 
       {loading && entries.length === 0 ? (
-        <div className="surface-card rounded-2xl p-10 flex flex-col items-center justify-center gap-3 text-ink-muted">
-          <Loader2 className="h-6 w-6 animate-spin text-emerald-brand" />
-          <span className="text-sm font-medium">লিডারবোর্ড লোড হচ্ছে…</span>
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="h-44 rounded-2xl skeleton-shimmer" />
+            ))}
+          </div>
+          <div className="space-y-2">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="h-16 rounded-2xl skeleton-shimmer" />
+            ))}
+          </div>
         </div>
       ) : entries.length === 0 ? (
         <div className="surface-card rounded-2xl p-10 text-center space-y-2">
@@ -233,6 +245,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                             @{entry.username}
                           </span>
                         )}
+                        <span className="text-[11px] font-semibold text-brass">
+                          · {getRankBadgeMeta(entry, rank).title}
+                        </span>
                         {isMe && (
                           <span className="inline-flex items-center rounded-md bg-emerald-deep px-1.5 py-0.5 text-[10px] font-semibold text-white">
                             আপনি
