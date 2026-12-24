@@ -3,6 +3,7 @@ import {
   Award,
   CalendarClock,
   CheckCircle2,
+  ChevronRight,
   ClipboardList,
   FileText,
   Image as ImageIcon,
@@ -116,11 +117,13 @@ export const ContestView: React.FC<ContestViewProps> = ({
   const [paperItems, setPaperItems] = useState<ContestQuestionFull[]>([]);
   const [paperBusyId, setPaperBusyId] = useState<string | null>(null);
 
-  // Facebook Promo & Merit List Poster modal
+  // Facebook Promo, Merit List & Personal Scorecard Poster modal
   const [posterState, setPosterState] = useState<{
-    mode: 'promo' | 'merit';
+    mode: 'promo' | 'merit' | 'scorecard';
     contest: Contest;
     meritEntries?: ContestResultEntry[];
+    scorecardEntry?: ContestResultEntry;
+    totalParticipants?: number;
   } | null>(null);
 
   // Registration Form / Admit Card modal (pre-filled or blank)
@@ -128,6 +131,9 @@ export const ContestView: React.FC<ContestViewProps> = ({
     contest: Contest;
     registration?: ContestRegistration;
   } | null>(null);
+
+  // Contest Detail modal (holds all secondary contest actions inside)
+  const [detailContest, setDetailContest] = useState<Contest | null>(null);
 
   const loadAll = async () => {
     setLoading(true);
@@ -313,6 +319,24 @@ export const ContestView: React.FC<ContestViewProps> = ({
     setCertEntry(mine);
   };
 
+  const openMyScorecard = async (c: Contest) => {
+    if (!user) return;
+    const revealed = c.resultsPublished || Date.now() >= c.resultAtMs;
+    if (!revealed) return;
+    const list = await fetchContestResults(c.id).catch(() => []);
+    const mine = list.find((r) => r.uid === user.uid);
+    if (!mine) {
+      onToast('আপনার রেজাল্ট কার্ড এখনো প্রস্তুত হয়নি।');
+      return;
+    }
+    setPosterState({
+      mode: 'scorecard',
+      contest: c,
+      scorecardEntry: mine,
+      totalParticipants: list.length,
+    });
+  };
+
   if (liveContest && user && myRegs[liveContest.id]) {
     return (
       <ContestExamRunner
@@ -412,71 +436,60 @@ export const ContestView: React.FC<ContestViewProps> = ({
                 <div
                   key={c.id}
                   id={`contest-card-${c.id}`}
-                  className={`surface-card rounded-2xl p-4 sm:p-5 transition-all ${
+                  onClick={() => setDetailContest(c)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setDetailContest(c);
+                    }
+                  }}
+                  className={`surface-card cursor-pointer rounded-2xl p-4 sm:p-5 transition-all hover:border-[var(--color-emerald-brand)]/45 hover:shadow-md ${
                     highlightId === c.id
                       ? 'ring-2 ring-[var(--color-brass)] shadow-[0_0_0_6px_rgba(217,172,75,0.18)]'
                       : ''
                   }`}
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => void openResultsModal(c)}
-                          className="text-left text-lg font-bold text-[var(--color-emerald-deep)] hover:underline"
-                        >
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <h2 className="text-base sm:text-lg font-bold text-[var(--color-emerald-deep)]">
                           {c.title}
-                        </button>
-                        <span className="rounded bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--color-ink-muted)]">
+                        </h2>
+                        <span className="rounded bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[10px] font-bold text-[var(--color-ink-muted)]">
                           {TYPE_BN[c.type] || c.type}
                         </span>
                         {isLive && (
-                          <span className="rounded bg-[var(--color-bad-bg)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--color-bad)]">
+                          <span className="rounded bg-[var(--color-bad-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--color-bad)]">
                             ● চলছে
                           </span>
                         )}
                         {resultsVisible && (
-                          <span className="rounded bg-[var(--color-ok-bg)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--color-ok)]">
+                          <span className="rounded bg-[var(--color-ok-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--color-ok)]">
                             ফলাফল প্রকাশিত
                           </span>
                         )}
                       </div>
                       {c.description && (
-                        <p className="mt-1 text-xs text-[var(--color-ink-muted)]">
+                        <p className="mt-1 line-clamp-2 text-xs text-[var(--color-ink-muted)]">
                           {c.description}
                         </p>
                       )}
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setPosterState({ mode: 'promo', contest: c })}
-                        title="প্রচার পোস্টার (ছবি) ডাউনলোড"
-                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--color-line-strong)] bg-white px-2.5 text-[11px] font-bold text-[var(--color-emerald-deep)] hover:bg-[var(--color-emerald-tint)]"
-                      >
-                        <ImageIcon className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">ছবি</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleShareContest(c)}
-                        title="প্রতিযোগিতার লিংক শেয়ার/কপি করুন"
-                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--color-line-strong)] bg-white px-2.5 text-[11px] font-bold text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)]"
-                      >
-                        <Share2 className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">লিংক</span>
-                      </button>
-                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-lg bg-[var(--color-surface-subtle)] px-2 py-1 text-[11px] font-semibold text-[var(--color-ink-muted)]">
+                      বিস্তারিত
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </span>
                   </div>
 
-                  <div className="mt-3 grid gap-2 rounded-xl bg-[var(--color-canvas)] p-3 text-xs text-[var(--color-ink)] sm:grid-cols-2">
+                  <div className="mt-3 grid gap-1.5 rounded-xl bg-[var(--color-canvas)] p-3 text-xs text-[var(--color-ink)] sm:grid-cols-2">
                     <div className="flex items-center gap-1.5">
-                      <CalendarClock className="h-3.5 w-3.5 text-[var(--color-emerald-brand)]" />
+                      <CalendarClock className="h-3.5 w-3.5 shrink-0 text-[var(--color-emerald-brand)]" />
                       <span>শুরু: {formatDhakaDateTime(c.startAtMs)}</span>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <CalendarClock className="h-3.5 w-3.5 text-[var(--color-ink-muted)]" />
+                      <CalendarClock className="h-3.5 w-3.5 shrink-0 text-[var(--color-ink-muted)]" />
                       <span>শেষ: {formatDhakaDateTime(c.endAtMs)}</span>
                     </div>
                     <div>
@@ -487,25 +500,32 @@ export const ContestView: React.FC<ContestViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Action Bar */}
-                  <div className="mt-3.5 flex flex-wrap items-center gap-2">
-                    {!user ? (
-                      <button type="button" onClick={onRequireLogin} className="btn-primary">
-                        লগইন করে অংশ নিন
-                      </button>
-                    ) : !reg && isRegOpen && !isEnded ? (
-                      <button
-                        type="button"
-                        onClick={() => setRegTarget(c)}
-                        className="btn-primary"
-                      >
-                        <UserPlus className="h-3.5 w-3.5" />
-                        নিবন্ধন করুন
-                      </button>
-                    ) : reg ? (
-                      <>
+                  {/* Restrained Outer Bar: Roll + Certificate Download + Primary CTA only */}
+                  <div
+                    className="mt-3 flex flex-wrap items-center justify-between gap-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {!user ? (
+                        <button
+                          type="button"
+                          onClick={onRequireLogin}
+                          className="btn-primary !min-h-0 h-7 px-3 text-[11.5px]"
+                        >
+                          লগইন করে অংশ নিন
+                        </button>
+                      ) : !reg && isRegOpen && !isEnded ? (
+                        <button
+                          type="button"
+                          onClick={() => setRegTarget(c)}
+                          className="btn-primary !min-h-0 h-7 px-3 text-[11.5px]"
+                        >
+                          <UserPlus className="h-3 w-3" />
+                          নিবন্ধন করুন
+                        </button>
+                      ) : reg ? (
                         <span
-                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold ${
+                          className={`inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold ${
                             reg.status === 'approved'
                               ? 'bg-[var(--color-ok-bg)] text-[var(--color-ok)]'
                               : reg.status === 'rejected'
@@ -513,88 +533,310 @@ export const ContestView: React.FC<ContestViewProps> = ({
                                 : 'bg-[var(--color-warn-bg)] text-[var(--color-warn)]'
                           }`}
                         >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <CheckCircle2 className="h-3 w-3 shrink-0" />
                           রোল {toBanglaDigits(reg.roll)} (
                           {reg.status === 'approved'
                             ? 'অনুমোদিত'
                             : reg.status === 'rejected'
                               ? 'প্রত্যাখ্যাত'
-                              : 'অনুমোদনের অপেক্ষায়'}
+                              : 'অপেক্ষায়'}
                           )
                         </span>
+                      ) : null}
+
+                      {user && reg?.status === 'approved' && isLive && att?.status !== 'submitted' && (
                         <button
                           type="button"
-                          onClick={() => setRegFormState({ contest: c, registration: reg })}
-                          className="btn-secondary"
+                          onClick={() => setLiveContest(c)}
+                          className="btn-primary !min-h-0 h-7 px-3 text-[11.5px]"
                         >
-                          <FileText className="h-3.5 w-3.5" />
-                          নিবন্ধন ফরম
+                          <Play className="h-3 w-3" />
+                          {att?.status === 'in_progress' ? 'পরীক্ষা চালিয়ে যান' : 'পরীক্ষায় প্রবেশ করুন'}
                         </button>
-                      </>
-                    ) : null}
+                      )}
+                    </div>
 
-                    {/* Enter Live Exam */}
-                    {user && reg?.status === 'approved' && isLive && att?.status !== 'submitted' && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {resultsVisible && user && att?.status === 'submitted' && (
+                        <button
+                          type="button"
+                          onClick={() => void openMyCertificate(c)}
+                          className="btn-brass !min-h-0 h-7 px-2.5 text-[11px]"
+                        >
+                          <Award className="h-3 w-3" />
+                          সনদপত্র ডাউনলোড
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => setLiveContest(c)}
-                        className="btn-primary"
+                        onClick={() => setDetailContest(c)}
+                        className="btn-secondary !min-h-0 h-7 px-2.5 text-[11px]"
                       >
-                        <Play className="h-3.5 w-3.5" />
-                        {att?.status === 'in_progress' ? 'পরীক্ষা চালিয়ে যান' : 'পরীক্ষায় প্রবেশ করুন'}
+                        সব অপশন
+                        <ChevronRight className="h-3 w-3" />
                       </button>
-                    )}
-
-                    {/* Own OMR Sheet */}
-                    {user && att?.status === 'submitted' && (
-                      <button
-                        type="button"
-                        onClick={() => void openMyOmr(c)}
-                        className="btn-secondary"
-                      >
-                        <ClipboardList className="h-3.5 w-3.5" />
-                        আমার OMR
-                      </button>
-                    )}
-
-                    {/* Merit list, Question Paper & Certificate after publish */}
-                    {resultsVisible && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => void openResultsModal(c)}
-                          className="btn-secondary"
-                        >
-                          <Trophy className="h-3.5 w-3.5" />
-                          মেধাতালিকা দেখুন
-                        </button>
-                        <button
-                          type="button"
-                          disabled={paperBusyId === c.id}
-                          onClick={() => void handleOpenPublishedPaper(c)}
-                          className="btn-secondary"
-                        >
-                          <FileText className="h-3.5 w-3.5" />
-                          {paperBusyId === c.id ? 'খুলছে...' : 'প্রশ্ন ও উত্তরপত্র'}
-                        </button>
-                        {user && att?.status === 'submitted' && (
-                          <button
-                            type="button"
-                            onClick={() => void openMyCertificate(c)}
-                            className="btn-brass"
-                          >
-                            <Award className="h-3.5 w-3.5" />
-                            আমার সনদপত্র
-                          </button>
-                        )}
-                      </>
-                    )}
+                    </div>
                   </div>
                 </div>
               );
             })}
         </div>
       )}
+
+      {/* Contest Detail Modal (Secondary Options Inside) */}
+      {detailContest && (() => {
+        const c = detailContest;
+        const now = Date.now();
+        const reg = user ? myRegs[c.id] : null;
+        const att = user ? myAttempts[c.id] : null;
+        const isLive = now >= c.startAtMs && now <= c.endAtMs;
+        const isEnded = now > c.endAtMs;
+        const isRegOpen = now <= c.regDeadlineMs;
+        const resultsVisible = c.resultsPublished || now >= c.resultAtMs;
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-[2px]"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setDetailContest(null);
+            }}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="animate-modal-enter surface-card flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl">
+              <div className="hero-surface flex items-start justify-between gap-3 px-5 py-4 text-white">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded bg-white/15 px-2 py-0.5 text-[10px] font-bold">
+                      {TYPE_BN[c.type] || c.type}
+                    </span>
+                    {isLive && (
+                      <span className="rounded bg-red-500/85 px-2 py-0.5 text-[10px] font-bold text-white">
+                        ● চলছে
+                      </span>
+                    )}
+                    {resultsVisible && (
+                      <span className="rounded bg-[#f5d27b] px-2 py-0.5 text-[10px] font-bold text-[#11221c]">
+                        ফলাফল প্রকাশিত
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="mt-1.5 text-base sm:text-lg font-bold leading-snug">
+                    {c.title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailContest(null)}
+                  className="shrink-0 rounded-lg bg-white/10 p-1.5 text-white hover:bg-white/20 cursor-pointer"
+                  aria-label="বন্ধ করুন"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+                {c.description && (
+                  <p className="text-xs leading-relaxed text-[var(--color-ink-muted)]">
+                    {c.description}
+                  </p>
+                )}
+
+                <div className="grid gap-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-canvas)] p-3 text-xs text-[var(--color-ink)] sm:grid-cols-2">
+                  <div>
+                    <span className="text-[var(--color-ink-muted)]">শুরু:</span>{' '}
+                    <strong>{formatDhakaDateTime(c.startAtMs)}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[var(--color-ink-muted)]">শেষ:</span>{' '}
+                    <strong>{formatDhakaDateTime(c.endAtMs)}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[var(--color-ink-muted)]">নিবন্ধন শেষ:</span>{' '}
+                    <strong>{formatDhakaDateTime(c.regDeadlineMs)}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[var(--color-ink-muted)]">ফলাফল:</span>{' '}
+                    <strong>{formatDhakaDateTime(c.resultAtMs)}</strong>
+                  </div>
+                  <div className="sm:col-span-2 border-t border-[var(--color-line)] pt-2">
+                    <strong>প্রশ্ন:</strong> {toBanglaDigits(c.questionCount)}টি •{' '}
+                    <strong>প্রতি প্রশ্ন:</strong> {formatScoreBn(c.marksPerQuestion)} •{' '}
+                    <strong>নেগেটিভ:</strong> {formatScoreBn(c.negativeMark)}
+                  </div>
+                </div>
+
+                {/* Registration / Exam Entry Status */}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-subtle)] p-3">
+                  {!user ? (
+                    <>
+                      <span className="text-xs text-[var(--color-ink-muted)]">
+                        অংশগ্রহণ করতে অনুগ্রহ করে লগইন করুন।
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailContest(null);
+                          onRequireLogin();
+                        }}
+                        className="btn-primary !min-h-0 h-8 px-3 text-xs"
+                      >
+                        লগইন করুন
+                      </button>
+                    </>
+                  ) : !reg && isRegOpen && !isEnded ? (
+                    <>
+                      <span className="text-xs font-medium text-[var(--color-ink)]">
+                        নিবন্ধন করে আপনার স্থায়ী রোল নম্বর সংগ্রহ করুন।
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setRegTarget(c)}
+                        className="btn-primary !min-h-0 h-8 px-3 text-xs"
+                      >
+                        <UserPlus className="h-3.5 w-3.5" />
+                        নিবন্ধন করুন
+                      </button>
+                    </>
+                  ) : reg ? (
+                    <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold ${
+                          reg.status === 'approved'
+                            ? 'bg-[var(--color-ok-bg)] text-[var(--color-ok)]'
+                            : reg.status === 'rejected'
+                              ? 'bg-[var(--color-bad-bg)] text-[var(--color-bad)]'
+                              : 'bg-[var(--color-warn-bg)] text-[var(--color-warn)]'
+                        }`}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        রোল {toBanglaDigits(reg.roll)} (
+                        {reg.status === 'approved'
+                          ? 'অনুমোদিত'
+                          : reg.status === 'rejected'
+                            ? 'প্রত্যাখ্যাত'
+                            : 'অনুমোদনের অপেক্ষায়'}
+                        )
+                      </span>
+
+                      {reg.status === 'approved' && isLive && att?.status !== 'submitted' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDetailContest(null);
+                            setLiveContest(c);
+                          }}
+                          className="btn-primary !min-h-0 h-8 px-3 text-xs"
+                        >
+                          <Play className="h-3.5 w-3.5" />
+                          {att?.status === 'in_progress'
+                            ? 'পরীক্ষা চালিয়ে যান'
+                            : 'পরীক্ষায় প্রবেশ করুন'}
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="text-xs text-[var(--color-ink-muted)]">
+                      এই প্রতিযোগিতার নিবন্ধনের সময় শেষ হয়েছে।
+                    </span>
+                  )}
+                </div>
+
+                {/* All Contest Options */}
+                <div>
+                  <div className="mb-2 text-xs font-bold text-[var(--color-ink-muted)]">
+                    প্রয়োজনীয় অপশন ও ডাউনলোড
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {reg && (
+                      <button
+                        type="button"
+                        onClick={() => setRegFormState({ contest: c, registration: reg })}
+                        className="btn-secondary !min-h-0 h-9 justify-start px-3 text-xs"
+                      >
+                        <FileText className="h-3.5 w-3.5 text-[var(--color-emerald-brand)]" />
+                        নিবন্ধন ফরম (PDF/PNG)
+                      </button>
+                    )}
+
+                    {user && att?.status === 'submitted' && (
+                      <button
+                        type="button"
+                        onClick={() => void openMyOmr(c)}
+                        className="btn-secondary !min-h-0 h-9 justify-start px-3 text-xs"
+                      >
+                        <ClipboardList className="h-3.5 w-3.5 text-[var(--color-emerald-brand)]" />
+                        আমার OMR উত্তরপত্র
+                      </button>
+                    )}
+
+                    {resultsVisible && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void openResultsModal(c)}
+                          className="btn-secondary !min-h-0 h-9 justify-start px-3 text-xs"
+                        >
+                          <Trophy className="h-3.5 w-3.5 text-[var(--color-brass)]" />
+                          মেধাতালিকা দেখুন
+                        </button>
+                        <button
+                          type="button"
+                          disabled={paperBusyId === c.id}
+                          onClick={() => void handleOpenPublishedPaper(c)}
+                          className="btn-secondary !min-h-0 h-9 justify-start px-3 text-xs"
+                        >
+                          <FileText className="h-3.5 w-3.5 text-[var(--color-emerald-brand)]" />
+                          {paperBusyId === c.id ? 'খুলছে...' : 'প্রশ্ন ও উত্তরপত্র'}
+                        </button>
+                      </>
+                    )}
+
+                    {resultsVisible && user && att?.status === 'submitted' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void openMyScorecard(c)}
+                          className="btn-secondary !min-h-0 h-9 justify-start px-3 text-xs"
+                        >
+                          <ImageIcon className="h-3.5 w-3.5 text-[var(--color-emerald-brand)]" />
+                          স্কোরকার্ড ছবি
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void openMyCertificate(c)}
+                          className="btn-brass !min-h-0 h-9 justify-start px-3 text-xs"
+                        >
+                          <Award className="h-3.5 w-3.5" />
+                          আমার সনদপত্র (PDF/PNG)
+                        </button>
+                      </>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setPosterState({ mode: 'promo', contest: c })}
+                      className="btn-secondary !min-h-0 h-9 justify-start px-3 text-xs"
+                    >
+                      <ImageIcon className="h-3.5 w-3.5 text-[var(--color-emerald-brand)]" />
+                      প্রচার পোস্টার (ছবি)
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleShareContest(c)}
+                      className="btn-secondary !min-h-0 h-9 justify-start px-3 text-xs"
+                    >
+                      <Share2 className="h-3.5 w-3.5 text-[var(--color-emerald-brand)]" />
+                      প্রতিযোগিতার লিংক শেয়ার
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Registration Modal */}
       {regTarget && (
@@ -709,7 +951,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
                         className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
                           isMe
                             ? 'border-[var(--color-emerald-brand)] bg-[var(--color-emerald-tint)]'
-                            : 'border-[var(--color-line)] bg-white'
+                            : 'border-[var(--color-line)] bg-[var(--color-surface)]'
                         }`}
                       >
                         <div>
@@ -727,16 +969,33 @@ export const ContestView: React.FC<ContestViewProps> = ({
                             {formatScoreBn(r.score)} / {formatScoreBn(r.fullMarks)}
                           </div>
                           {isMe && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCertContest(resultContest);
-                                setCertEntry(r);
-                              }}
-                              className="mt-0.5 text-[11px] font-bold text-[var(--color-emerald-deep)] underline"
-                            >
-                              সনদপত্র ডাউনলোড
-                            </button>
+                            <div className="mt-1 flex flex-wrap items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPosterState({
+                                    mode: 'scorecard',
+                                    contest: resultContest,
+                                    scorecardEntry: r,
+                                    totalParticipants: meritList.length,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-brass underline"
+                              >
+                                <ImageIcon className="h-3 w-3" />
+                                স্কোরকার্ড ছবি
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCertContest(resultContest);
+                                  setCertEntry(r);
+                                }}
+                                className="text-[11px] font-bold text-[var(--color-emerald-deep)] underline"
+                              >
+                                সনদপত্র ডাউনলোড
+                              </button>
+                            </div>
                           )}
                         </div>
                       </div>
@@ -789,13 +1048,15 @@ export const ContestView: React.FC<ContestViewProps> = ({
         />
       )}
 
-      {/* Facebook Promo & Merit List Poster Modal */}
+      {/* Facebook Promo, Merit List & Personal Scorecard Poster Modal */}
       {posterState && (
         <ContestPosterModal
           open={Boolean(posterState)}
           mode={posterState.mode}
           contest={posterState.contest}
           meritEntries={posterState.meritEntries}
+          scorecardEntry={posterState.scorecardEntry}
+          totalParticipants={posterState.totalParticipants}
           onClose={() => setPosterState(null)}
           onToast={onToast}
         />

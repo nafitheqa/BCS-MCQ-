@@ -10,6 +10,7 @@ import {
   toBanglaDigits,
   triggerBlobDownload,
 } from './bangladesh';
+import { buildCertificateVerifyUrl } from './certificateGenerator';
 import { buildContestShareUrl } from './contestsApi';
 import { canvasToPngBlob, drawProggachorchaSeal } from './printAssets';
 
@@ -398,8 +399,8 @@ export async function renderContestPromoPosterCanvas(
       });
     }
 
-    // Schedule box on left
-    const schedY = Math.max(ty + 24, 536);
+    // Schedule box on left (adapts cleanly for both short & wrapped titles)
+    const schedY = Math.min(542, Math.max(ty + 26, 466));
     roundedRect(ctx, 90, schedY, 680, 126, 18);
     ctx.fillStyle = 'rgba(255,255,255,0.10)';
     ctx.fill();
@@ -422,7 +423,7 @@ export async function renderContestPromoPosterCanvas(
     ctx.fillText(
       '✦ ৬-অঙ্কের স্থায়ী রোল   ✦ ডিজিটাল OMR   ✦ QR সনদপত্র',
       90,
-      H - 122,
+      Math.max(schedY + 174, H - 122),
     );
 
     // --- RIGHT COLUMN (2x2 Info Cards + CTA/QR Registration Card) ---
@@ -562,13 +563,23 @@ export async function renderContestPromoPosterCanvas(
     });
   }
 
-  const ruleY = Math.max(ty + (isSq ? 4 : 18), isSq ? 412 : 520);
+  const ctaH = isSq ? 174 : 196;
+  const ctaY = H - (isSq ? 256 : 298);
+
+  const ruleY = Math.max(ty + (isSq ? 8 : 16), isSq ? 404 : 500);
   drawOrnamentalLine(ctx, W / 2, ruleY, 300, '#f2d37c');
 
-  // Schedule Strip
-  const schedY = ruleY + (isSq ? 22 : 34);
+  // Distribute schedule strip, 2x2 info cards & perks evenly between ruleY and ctaY
   const schedW = W - 140;
-  const schedH = isSq ? 110 : 128;
+  const schedH = isSq ? 112 : 126;
+  const gap = isSq ? 16 : 22;
+  const cardW = (schedW - gap) / 2;
+  const cardH = isSq ? 96 : 112;
+  const schedGap = isSq ? 20 : 26;
+  const midBlockH = schedH + schedGap + cardH * 2 + gap + (isSq ? 0 : 48);
+  const availMid = ctaY - ruleY;
+  const schedY = ruleY + Math.max(isSq ? 20 : 26, Math.round((availMid - midBlockH) / 2));
+
   roundedRect(ctx, 70, schedY, schedW, schedH, 20);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
   ctx.fill();
@@ -578,19 +589,16 @@ export async function renderContestPromoPosterCanvas(
 
   ctx.fillStyle = '#f6dc8d';
   ctx.font = `700 ${isSq ? 19 : 21}px "Noto Sans Bengali", sans-serif`;
-  ctx.fillText('পরীক্ষার সময়সূচি (বাংলাদেশ সময়)', W / 2, schedY + (isSq ? 34 : 42));
+  ctx.fillText('পরীক্ষার সময়সূচি (বাংলাদেশ সময়)', W / 2, schedY + (isSq ? 34 : 40));
   ctx.fillStyle = '#ffffff';
   ctx.font = `700 ${isSq ? 26 : 29}px "Noto Sans Bengali", sans-serif`;
-  ctx.fillText(`শুরু: ${formatDhakaDateTime(contest.startAtMs)}`, W / 2, schedY + (isSq ? 70 : 84));
+  ctx.fillText(`শুরু: ${formatDhakaDateTime(contest.startAtMs)}`, W / 2, schedY + (isSq ? 70 : 82));
   ctx.fillStyle = 'rgba(232, 245, 239, 0.86)';
   ctx.font = `600 ${isSq ? 18 : 20}px "Noto Sans Bengali", sans-serif`;
-  ctx.fillText(`শেষ: ${formatDhakaDateTime(contest.endAtMs)}`, W / 2, schedY + (isSq ? 96 : 114));
+  ctx.fillText(`শেষ: ${formatDhakaDateTime(contest.endAtMs)}`, W / 2, schedY + (isSq ? 96 : 112));
 
   // 2x2 Info Cards
-  const gridTop = schedY + schedH + (isSq ? 20 : 28);
-  const gap = isSq ? 16 : 22;
-  const cardW = (schedW - gap) / 2;
-  const cardH = isSq ? 92 : 114;
+  const gridTop = schedY + schedH + schedGap;
 
   cards.forEach((card, idx) => {
     const col = idx % 2;
@@ -608,18 +616,19 @@ export async function renderContestPromoPosterCanvas(
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f2d37c';
     ctx.font = `600 ${isSq ? 18 : 20}px "Noto Sans Bengali", sans-serif`;
-    ctx.fillText(card.label, cx + cardW / 2, cy + (isSq ? 32 : 40));
+    ctx.fillText(card.label, cx + cardW / 2, cy + (isSq ? 34 : 40));
     ctx.fillStyle = '#ffffff';
     ctx.font = `700 ${isSq ? 22 : 24}px "Noto Sans Bengali", sans-serif`;
     ctx.fillText(
       truncateText(ctx, card.val, cardW - 30),
       cx + cardW / 2,
-      cy + (isSq ? 66 : 80),
+      cy + (isSq ? 70 : 80),
     );
   });
 
   if (!isSq) {
-    const perkY = gridTop + cardH * 2 + gap + 32;
+    const gridBottom = gridTop + cardH * 2 + gap;
+    const perkY = Math.round((gridBottom + ctaY) / 2) + 7;
     ctx.textAlign = 'center';
     ctx.fillStyle = '#e7f5ee';
     ctx.font = '600 22px "Noto Sans Bengali", sans-serif';
@@ -631,8 +640,6 @@ export async function renderContestPromoPosterCanvas(
   }
 
   // Bottom CTA + QR Card
-  const ctaH = isSq ? 174 : 198;
-  const ctaY = H - (isSq ? 260 : 306);
   roundedRect(ctx, 70, ctaY, schedW, ctaH, 22);
   ctx.fillStyle = '#fcf8ee';
   ctx.fill();
@@ -958,7 +965,7 @@ export async function renderMeritListPosterCanvas(
   // 4:5 FEED (1200 x 1500) & 1:1 SQUARE (1200 x 1200) VERTICAL LAYOUTS
   // =========================================================================
   const isSq = aspect === '1:1';
-  const headerH = safePage === 0 ? (isSq ? 250 : 316) : isSq ? 164 : 210;
+  const headerH = safePage === 0 ? (isSq ? 246 : 296) : isSq ? 164 : 210;
   const hGrad = ctx.createLinearGradient(0, 0, W, headerH);
   hGrad.addColorStop(0, '#043225');
   hGrad.addColorStop(0.5, '#06503c');
@@ -971,23 +978,23 @@ export async function renderMeritListPosterCanvas(
 
   ctx.textAlign = 'center';
   if (safePage === 0) {
-    drawBookStarCrest(ctx, W / 2, isSq ? 80 : 92, isSq ? 0.8 : 0.92);
+    drawBookStarCrest(ctx, W / 2, isSq ? 78 : 88, isSq ? 0.8 : 0.9);
     ctx.fillStyle = '#f6dc8d';
-    ctx.font = `700 ${isSq ? 28 : 32}px "Noto Sans Bengali", sans-serif`;
-    ctx.fillText('প্রজ্ঞাচর্চা  •  অফিশিয়াল মেধাতালিকা', W / 2, isSq ? 136 : 156);
+    ctx.font = `700 ${isSq ? 28 : 31}px "Noto Sans Bengali", sans-serif`;
+    ctx.fillText('প্রজ্ঞাচর্চা  •  অফিশিয়াল মেধাতালিকা', W / 2, isSq ? 134 : 150);
 
     ctx.fillStyle = '#ffffff';
-    let tSize = isSq ? 38 : 44;
+    let tSize = isSq ? 38 : 42;
     ctx.font = `700 ${tSize}px "Noto Sans Bengali", serif`;
     while (ctx.measureText(contest.title).width > W - 160 && tSize > 28) {
       tSize -= 2;
       ctx.font = `700 ${tSize}px "Noto Sans Bengali", serif`;
     }
-    ctx.fillText(truncateText(ctx, contest.title, W - 140), W / 2, isSq ? 190 : 218);
+    ctx.fillText(truncateText(ctx, contest.title, W - 140), W / 2, isSq ? 186 : 208);
 
     const metaText = `${pubDate}   •   মোট অংশগ্রহণকারী: ${toBanglaDigits(entries.length)} জন   •   পূর্ণমান: ${formatScoreBn(fullMarks)}`;
-    const pillY = isSq ? 216 : 252;
-    const pillH = isSq ? 44 : 52;
+    const pillY = isSq ? 212 : 238;
+    const pillH = isSq ? 44 : 50;
     ctx.fillStyle = 'rgba(255,255,255,0.12)';
     roundedRect(ctx, 100, pillY, W - 200, pillH, pillH / 2);
     ctx.fill();
@@ -1013,12 +1020,12 @@ export async function renderMeritListPosterCanvas(
     ctx.fillText(truncateText(ctx, contest.title, W - 140), W / 2, isSq ? 156 : 186);
   }
 
-  let cursorY = 36 + headerH + (isSq ? 34 : 38);
+  let cursorY = 36 + headerH + (isSq ? 32 : 34);
 
   if (safePage === 0) {
     const podiumEntries = [entries[1], entries[0], entries[2]];
-    const podiumH1 = isSq ? 220 : 258;
-    const podiumH2 = isSq ? 192 : 224;
+    const podiumH1 = isSq ? 218 : 244;
+    const podiumH2 = isSq ? 190 : 212;
     const podiumConfigs = [
       { rank: 2, x: 74, y: cursorY + (podiumH1 - podiumH2), w: 326, h: podiumH2, bg: '#f1f5f9', border: '#94a3b8', headBg: '#334155', accent: '#475569', label: '২য় স্থান' },
       { rank: 1, x: 424, y: cursorY, w: 352, h: podiumH1, bg: '#fff9e6', border: '#c8921e', headBg: '#8c5c09', accent: '#6e4704', label: '১ম স্থান' },
@@ -1101,7 +1108,7 @@ export async function renderMeritListPosterCanvas(
       }
     });
 
-    cursorY += podiumH1 + (isSq ? 24 : 34);
+    cursorY += podiumH1 + (isSq ? 24 : 28);
   }
 
   const tableRows =
@@ -1114,7 +1121,7 @@ export async function renderMeritListPosterCanvas(
 
   const tableX = 72;
   const tableW = W - 144;
-  const rowH = isSq ? 60 : safePage === 0 ? 64 : 62;
+  const rowH = isSq ? 62 : safePage === 0 ? 60 : 62;
 
   if (tableRows.length > 0) {
     roundedRect(ctx, tableX, cursorY, tableW, 52, 12);
@@ -1516,7 +1523,7 @@ export async function renderAttendancePosterCanvas(
     // Clean single-column table for 4:5 and 1:1
     const tableX = 72;
     const tableW = W - 144;
-    const rowH = isSq ? 66 : 68;
+    const rowH = isSq ? 66 : 64;
 
     roundedRect(ctx, tableX, bodyTop, tableW, 54, 12);
     ctx.fillStyle = meta.borderMain;
@@ -1675,3 +1682,393 @@ export async function downloadAllAttendancePostersZip(
     `${slug}-${contest.id.slice(-5)}-${POSTER_ASPECT_META[aspect].suffix}.zip`,
   );
 }
+
+// =========================================================================
+// Feature 5: Personal Scorecard Poster (Facebook-ready individual result card)
+// =========================================================================
+
+export async function renderPersonalScorecardCanvas(
+  contest: Contest,
+  entry: ContestResultEntry,
+  totalParticipants = 0,
+  aspect: PosterAspect = '4:5',
+): Promise<HTMLCanvasElement> {
+  await ensureAppFontsLoaded(true);
+
+  const { w: W, h: H } = POSTER_ASPECT_META[aspect];
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+
+  const isWide = aspect === '16:9';
+  const isSq = aspect === '1:1';
+  const totalQ = Math.max(1, entry.correct + entry.wrong + entry.skipped);
+  const accuracyPct = Math.max(
+    0,
+    Math.min(100, Math.round((entry.correct / totalQ) * 100)),
+  );
+  const pubDate = formatDhakaDate(
+    contest.resultsPublishedAtMs || contest.resultAtMs || Date.now(),
+  );
+
+  const verifyUrl = buildCertificateVerifyUrl(contest.id, entry.roll);
+  const qrCanvas = document.createElement('canvas');
+  const qrSize = isWide ? 116 : isSq ? 102 : 114;
+  await QRCode.toCanvas(qrCanvas, verifyUrl, {
+    width: qrSize,
+    margin: 1,
+    color: { dark: '#053b2c', light: '#ffffff' },
+  });
+
+  // Emerald & Gold spotlight backdrop
+  drawEmeraldPosterBase(ctx, W, H, isWide ? 420 : W / 2, isWide ? H / 2 : H * 0.34);
+
+  const statItems = [
+    { label: 'সঠিক উত্তর', val: toBanglaDigits(entry.correct), fg: '#15803d', bg: '#ecfdf5', bd: '#86efac' },
+    { label: 'ভুল উত্তর', val: toBanglaDigits(entry.wrong), fg: '#b91c1c', bg: '#fef2f2', bd: '#fca5a5' },
+    { label: 'উত্তর বাদ', val: toBanglaDigits(entry.skipped), fg: '#92400e', bg: '#fffbeb', bd: '#fcd34d' },
+    { label: 'নির্ভুলতা', val: `${toBanglaDigits(accuracyPct)}%`, fg: '#065f46', bg: '#e6f4ee', bd: '#6ee7b7' },
+  ];
+
+  const rankText = formatPositionBn(entry.rank);
+  const scoreText = `${formatScoreBn(entry.score)} / ${formatScoreBn(entry.fullMarks)}`;
+  const totalLabel =
+    totalParticipants > 0
+      ? `মোট ${toBanglaDigits(totalParticipants)} জনের মধ্যে`
+      : 'প্রতিযোগিতার ফলাফল';
+
+  if (isWide) {
+    // -------------------------------------------------------------------
+    // 16:9 LANDSCAPE SCORECARD (1600 x 900)
+    // -------------------------------------------------------------------
+    drawBookStarCrest(ctx, 120, 114, 0.98);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#f6dc8d';
+    ctx.font = '700 36px "Noto Sans Bengali", sans-serif';
+    ctx.fillText('প্রজ্ঞাচর্চা', 164, 120);
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.font = '600 14px "Cinzel", Georgia, serif';
+    ctx.fillText('PROGGACHORCHA  ·  OFFICIAL SCORECARD', 164, 146);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 36px "Noto Sans Bengali", sans-serif';
+    const wideTitleLines = wrapLines(ctx, contest.title, 690, 2);
+    wideTitleLines.forEach((ln, li) => {
+      ctx.fillText(ln, 90, 212 + li * 46);
+    });
+
+    const pubY = wideTitleLines.length > 1 ? 308 : 268;
+    ctx.fillStyle = '#f6dc8d';
+    ctx.font = '600 20px "Noto Sans Bengali", sans-serif';
+    ctx.fillText(`প্রকাশের তারিখ: ${pubDate}`, 90, pubY);
+
+    // Candidate Identity Box
+    const idBoxY = pubY + 30;
+    roundedRect(ctx, 90, idBoxY, 690, 214, 22);
+    ctx.fillStyle = '#fcf8ee';
+    ctx.fill();
+    ctx.strokeStyle = '#d9ac4b';
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+
+    ctx.fillStyle = '#064e3b';
+    ctx.font = '700 20px "Noto Sans Bengali", sans-serif';
+    ctx.fillText('পরীক্ষার্থীর নাম ও রোল', 124, idBoxY + 42);
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '700 40px "Noto Sans Bengali", sans-serif';
+    ctx.fillText(truncateText(ctx, entry.fullName, 610), 124, idBoxY + 100);
+
+    ctx.fillStyle = '#475569';
+    ctx.font = '700 24px "IBM Plex Mono", "Noto Sans Bengali", monospace';
+    ctx.fillText(
+      `রোল: ${toBanglaDigits(entry.roll)}   •   সেট: ${entry.setCode}`,
+      124,
+      idBoxY + 148,
+    );
+    ctx.fillStyle = '#8a5b08';
+    ctx.font = '600 17px "IBM Plex Mono", sans-serif';
+    ctx.fillText(`Serial: ${entry.certSerial}`, 124, idBoxY + 188);
+
+    // Footer Left Seal + Nafi Signature (clearly clear of bottom-left corner accent)
+    const sigY = Math.max(idBoxY + 290, 684);
+    drawProggachorchaSeal(ctx, 144, sigY, 50, '#f2d37c');
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f8e6b0';
+    ctx.font = '400 62px "Great Vibes", cursive';
+    ctx.fillText('Nafi', 222, sigY + 6);
+    ctx.fillStyle = 'rgba(255,255,255,0.78)';
+    ctx.font = '600 17px "Noto Sans Bengali", sans-serif';
+    ctx.fillText('প্রধান সমন্বয়ক, প্রজ্ঞাচর্চা', 222, sigY + 36);
+
+    ctx.fillStyle = 'rgba(246,220,141,0.85)';
+    ctx.font = '600 17px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('proggachorcha.github.io/BCS-MCQ-', 136, H - 64);
+
+    // Right Panel: Giant Rank + Score + 2x2 Stats + QR (vertically balanced inside border)
+    const rx = 836;
+    const rW = W - rx - 76;
+
+    roundedRect(ctx, rx, 102, rW, 236, 24);
+    const rankGrad = ctx.createLinearGradient(rx, 102, rx + rW, 338);
+    rankGrad.addColorStop(0, '#c89427');
+    rankGrad.addColorStop(0.5, '#f6dc8d');
+    rankGrad.addColorStop(1, '#c89427');
+    ctx.fillStyle = rankGrad;
+    ctx.fill();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#241904';
+    ctx.font = '700 22px "Noto Sans Bengali", sans-serif';
+    ctx.fillText(totalLabel, rx + rW / 2, 148);
+    ctx.font = '700 62px "Noto Sans Bengali", sans-serif';
+    ctx.fillText(rankText, rx + rW / 2, 228);
+
+    roundedRect(ctx, rx + 96, 254, rW - 192, 60, 30);
+    ctx.fillStyle = '#043225';
+    ctx.fill();
+    ctx.fillStyle = '#f8e6b0';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 28px "Noto Sans Bengali", sans-serif';
+    ctx.fillText(`প্রাপ্ত নম্বর: ${scoreText}`, rx + rW / 2, 285);
+    ctx.textBaseline = 'alphabetic';
+
+    // 2x2 Stat Tiles
+    const gap = 18;
+    const cW = (rW - gap) / 2;
+    const cH = 120;
+    statItems.forEach((st, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const cx = rx + col * (cW + gap);
+      const cy = 362 + row * (cH + gap);
+
+      roundedRect(ctx, cx, cy, cW, cH, 16);
+      ctx.fillStyle = st.bg;
+      ctx.fill();
+      ctx.strokeStyle = st.bd;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = st.fg;
+      ctx.font = '700 20px "Noto Sans Bengali", sans-serif';
+      ctx.fillText(st.label, cx + cW / 2, cy + 44);
+      ctx.font = '700 34px "Noto Sans Bengali", sans-serif';
+      ctx.fillText(st.val, cx + cW / 2, cy + 92);
+    });
+
+    // Bottom QR strip on Right
+    const qy = 642;
+    roundedRect(ctx, rx, qy, rW, 148, 18);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(242,211,124,0.45)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    roundedRect(ctx, rx + 18, qy + 16, qrSize + 8, qrSize + 8, 10);
+    ctx.fill();
+    ctx.drawImage(qrCanvas, rx + 22, qy + 20, qrSize, qrSize);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f6dc8d';
+    ctx.font = '700 21px "Noto Sans Bengali", sans-serif';
+    ctx.fillText('QR যাচাইকৃত ফলাফল কার্ড', rx + qrSize + 44, qy + 58);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '600 18px "Noto Sans Bengali", sans-serif';
+    ctx.fillText('স্ক্যান করে অনলাইন যাচাই করুন', rx + qrSize + 44, qy + 92);
+    ctx.fillStyle = 'rgba(246,220,141,0.78)';
+    ctx.font = '500 15px "IBM Plex Mono", sans-serif';
+    ctx.fillText(truncateText(ctx, `Serial: ${entry.certSerial}`, rW - qrSize - 68), rx + qrSize + 44, qy + 122);
+
+    return canvas;
+  }
+
+  // ---------------------------------------------------------------------
+  // 4:5 FEED (1200 x 1500) & 1:1 SQUARE (1200 x 1200) SCORECARD
+  // ---------------------------------------------------------------------
+  drawBookStarCrest(ctx, W / 2, isSq ? 82 : 104, isSq ? 0.95 : 1.15);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#f6dc8d';
+  ctx.font = `700 ${isSq ? 32 : 38}px "Noto Sans Bengali", sans-serif`;
+  ctx.fillText('প্রজ্ঞাচর্চা  •  ব্যক্তিগত স্কোরকার্ড', W / 2, isSq ? 140 : 176);
+
+  ctx.fillStyle = '#ffffff';
+  let tSize = isSq ? 33 : 40;
+  ctx.font = `700 ${tSize}px "Noto Sans Bengali", serif`;
+  let tLines = wrapLines(ctx, contest.title, W - 180, 2);
+  if (tLines.length > 1 && isSq) {
+    tSize = 28;
+    ctx.font = `700 ${tSize}px "Noto Sans Bengali", serif`;
+    tLines = wrapLines(ctx, contest.title, W - 180, 2);
+  }
+  let ty = isSq ? 190 : 240;
+  tLines.forEach((ln) => {
+    ctx.fillText(ln, W / 2, ty);
+    ty += tSize + 10;
+  });
+
+  // Main Ivory Scorecard Panel — tight, symmetrical top/bottom internal padding & centered between title and footer
+  const footerY = H - (isSq ? 156 : 182);
+  const cardX = 80;
+  const cardW = W - 160;
+  const cardH = isSq ? 604 : 760;
+  const topFloor = ty + (isSq ? 10 : 16);
+  const bottomCeil = footerY - (isSq ? 24 : 34);
+  const cardY = Math.max(topFloor, Math.round((topFloor + bottomCeil - cardH) / 2));
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.28)';
+  ctx.shadowBlur = 24;
+  ctx.shadowOffsetY = 10;
+  roundedRect(ctx, cardX, cardY, cardW, cardH, 28);
+  ctx.fillStyle = '#fcf8ee';
+  ctx.fill();
+  ctx.restore();
+
+  ctx.strokeStyle = '#d9ac4b';
+  ctx.lineWidth = 4;
+  roundedRect(ctx, cardX, cardY, cardW, cardH, 28);
+  ctx.stroke();
+
+  // Rank Banner Ribbon inside Scorecard
+  const ribW = isSq ? 420 : 480;
+  const ribH = isSq ? 102 : 128;
+  const ribX = W / 2 - ribW / 2;
+  const ribY = cardY + (isSq ? 32 : 40);
+  roundedRect(ctx, ribX, ribY, ribW, ribH, 22);
+  const ribGrad = ctx.createLinearGradient(ribX, ribY, ribX + ribW, ribY + ribH);
+  ribGrad.addColorStop(0, '#c89427');
+  ribGrad.addColorStop(0.5, '#f6dc8d');
+  ribGrad.addColorStop(1, '#c89427');
+  ctx.fillStyle = ribGrad;
+  ctx.fill();
+  ctx.strokeStyle = '#8a5b08';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#241904';
+  ctx.font = `700 ${isSq ? 18 : 21}px "Noto Sans Bengali", sans-serif`;
+  ctx.fillText(totalLabel, W / 2, ribY + (isSq ? 30 : 38));
+  ctx.font = `700 ${isSq ? 46 : 56}px "Noto Sans Bengali", sans-serif`;
+  ctx.fillText(rankText, W / 2, ribY + (isSq ? 80 : 100));
+
+  // Candidate Full Name + Roll + Set Code
+  const nameY = ribY + ribH + (isSq ? 48 : 60);
+  ctx.fillStyle = '#0f172a';
+  ctx.font = `700 ${isSq ? 35 : 42}px "Noto Sans Bengali", sans-serif`;
+  ctx.fillText(truncateText(ctx, entry.fullName, cardW - 96), W / 2, nameY);
+
+  ctx.fillStyle = '#475569';
+  ctx.font = `700 ${isSq ? 21 : 23}px "IBM Plex Mono", "Noto Sans Bengali", monospace`;
+  ctx.fillText(
+    `স্থায়ী রোল: ${toBanglaDigits(entry.roll)}   •   সেট কোড: ${entry.setCode}`,
+    W / 2,
+    nameY + (isSq ? 34 : 42),
+  );
+
+  // Big Score Pill
+  const spW = isSq ? 460 : 520;
+  const spH = isSq ? 62 : 76;
+  const spY = nameY + (isSq ? 54 : 68);
+  roundedRect(ctx, W / 2 - spW / 2, spY, spW, spH, spH / 2);
+  ctx.fillStyle = '#043225';
+  ctx.fill();
+  ctx.strokeStyle = '#d9ac4b';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  ctx.fillStyle = '#f8e6b0';
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 ${isSq ? 28 : 33}px "Noto Sans Bengali", sans-serif`;
+  ctx.fillText(`প্রাপ্ত নম্বর: ${scoreText}`, W / 2, spY + spH / 2 + 1);
+  ctx.textBaseline = 'alphabetic';
+
+  // 4-Stat Grid (2x2 with symmetric 40px/32px bottom clearance matching top padding)
+  const gridY = spY + spH + (isSq ? 26 : 36);
+  const gridPad = 48;
+  const gap = isSq ? 16 : 22;
+  const boxW = (cardW - gridPad * 2 - gap) / 2;
+  const boxH = isSq ? 102 : 126;
+
+  statItems.forEach((st, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const bx = cardX + gridPad + col * (boxW + gap);
+    const by = gridY + row * (boxH + gap);
+
+    roundedRect(ctx, bx, by, boxW, boxH, 16);
+    ctx.fillStyle = st.bg;
+    ctx.fill();
+    ctx.strokeStyle = st.bd;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = st.fg;
+    ctx.font = `700 ${isSq ? 19 : 22}px "Noto Sans Bengali", sans-serif`;
+    ctx.fillText(st.label, bx + boxW / 2, by + (isSq ? 38 : 44));
+    ctx.font = `700 ${isSq ? 32 : 39}px "Noto Sans Bengali", sans-serif`;
+    ctx.fillText(st.val, bx + boxW / 2, by + (isSq ? 80 : 98));
+  });
+
+  // Footer below Scorecard — QR + Metadata on left, Seal centered between metadata & signature, Nafi on right
+  const qrBox = qrSize + 8;
+  const qrTop = footerY;
+  ctx.fillStyle = '#ffffff';
+  roundedRect(ctx, 88, qrTop, qrBox, qrBox, 10);
+  ctx.fill();
+  ctx.drawImage(qrCanvas, 92, qrTop + 4, qrSize, qrSize);
+
+  const metaX = 88 + qrBox + 22;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#f6dc8d';
+  ctx.font = '700 18px "Noto Sans Bengali", sans-serif';
+  ctx.fillText(`তারিখ: ${pubDate}`, metaX, qrTop + 34);
+  ctx.fillStyle = 'rgba(255,255,255,0.84)';
+  ctx.font = '600 16px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText('proggachorcha.github.io/BCS-MCQ-', metaX, qrTop + 64);
+  ctx.fillStyle = 'rgba(246,220,141,0.78)';
+  ctx.font = '500 15px "IBM Plex Mono", sans-serif';
+  ctx.fillText(truncateText(ctx, `Serial: ${entry.certSerial}`, 300), metaX, qrTop + 92);
+
+  const sealCenterY = qrTop + qrBox / 2;
+  drawProggachorchaSeal(ctx, 704, sealCenterY, isSq ? 42 : 48, '#f2d37c');
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#f8e6b0';
+  ctx.font = `400 ${isSq ? 58 : 66}px "Great Vibes", cursive`;
+  ctx.fillText('Nafi', W - 92, sealCenterY + 6);
+  ctx.fillStyle = 'rgba(255,255,255,0.84)';
+  ctx.font = '600 16px "Noto Sans Bengali", sans-serif';
+  ctx.fillText('প্রধান সমন্বয়ক, প্রজ্ঞাচর্চা', W - 92, sealCenterY + 34);
+
+  return canvas;
+}
+
+export async function downloadPersonalScorecardPng(
+  contest: Contest,
+  entry: ContestResultEntry,
+  totalParticipants = 0,
+  aspect: PosterAspect = '4:5',
+): Promise<void> {
+  const canvas = await renderPersonalScorecardCanvas(
+    contest,
+    entry,
+    totalParticipants,
+    aspect,
+  );
+  const blob = await canvasToPngBlob(canvas);
+  triggerBlobDownload(
+    blob,
+    `Scorecard-${entry.roll}-${contest.id.slice(-5)}-${POSTER_ASPECT_META[aspect].suffix}.png`,
+  );
+}
+

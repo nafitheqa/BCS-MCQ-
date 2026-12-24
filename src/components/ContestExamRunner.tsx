@@ -306,7 +306,7 @@ export const ContestExamRunner: React.FC<ContestExamRunnerProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[var(--color-canvas)]">
       {/* Sticky Exam Top Bar */}
-      <header className="sticky top-0 z-20 border-b border-[var(--color-line)] bg-white/95 px-3 py-2.5 shadow-sm backdrop-blur sm:px-5">
+      <header className="sticky top-0 z-20 border-b border-[var(--color-line)] bg-surface/95 px-3 py-2.5 shadow-sm backdrop-blur sm:px-5">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="truncate text-sm font-bold text-[var(--color-ink)]">

@@ -19,8 +19,10 @@ import {
   CheckCircle2,
   Flag,
   FilePlus2,
+  Layers,
 } from 'lucide-react';
 import { OPTION_LETTERS } from '../lib/constants';
+import { toBanglaDigits } from '../lib/bangladesh';
 import {
   countCategories,
   formatRelativeTime,
@@ -29,6 +31,10 @@ import {
   splitOpts,
 } from '../lib/parser';
 import { parseSyncMessage } from '../lib/sync';
+import type { UserStats } from '../lib/gamification';
+import { ContestCountdownBanner } from './ContestCountdownBanner';
+import { DailyChallengeCard } from './DailyChallengeCard';
+import { FlashcardModal } from './FlashcardModal';
 import { MathText } from './MathText';
 import type {
   ConfirmModalState,
@@ -66,6 +72,9 @@ interface LibraryViewProps {
   onGoAdmin: () => void;
   onReportMistake?: (target: ReportMistakeTarget) => void;
   onOpenSubmitQuestion?: () => void;
+  userStats: UserStats;
+  userRank: number | null;
+  onGoContest: (contestId?: string) => void;
   highlightQuestionRequest?: { questionId: string; nonce: number } | null;
 }
 
@@ -100,12 +109,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onGoAdmin,
   onReportMistake,
   onOpenSubmitQuestion,
+  userStats,
+  userRank,
+  onGoContest,
   highlightQuestionRequest,
 }) => {
   const [visibleLimit, setVisibleLimit] = useState(PAGE_STEP);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [flashcardsOpen, setFlashcardsOpen] = useState(false);
 
   // Edit form controlled state
   const [editCat, setEditCat] = useState('');
@@ -380,6 +393,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
       </section>
 
+      {/* Feature 2: Dashboard Daily Goal & Live Contest Countdown */}
+      <ContestCountdownBanner
+        userStats={userStats}
+        userRank={userRank}
+        onGoContest={onGoContest}
+      />
+
+      {/* Feature 12: Daily Challenge (1 curated question per Bangladesh day) */}
+      <DailyChallengeCard
+        questions={questions}
+        onReportMistake={onReportMistake}
+      />
+
       {/* Sync Bar & Admin Uncategorized Notice */}
       <div className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm">
         <div className="flex items-center gap-2 text-ink-muted min-w-0">
@@ -395,27 +421,27 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             <button
               type="button"
               onClick={onOpenSubmitQuestion}
-              className="btn-secondary h-9 px-3.5 text-xs"
+              className="btn-secondary"
             >
-              <FilePlus2 className="h-3.5 w-3.5 text-brass" />
+              <FilePlus2 className="h-4 w-4 text-brass" />
               প্রশ্ন জমা দিন
             </button>
           )}
           <button
             type="button"
             onClick={onOpenGuide}
-            className="btn-secondary h-9 px-3.5 text-xs"
+            className="btn-secondary"
           >
-            <FileDown className="h-3.5 w-3.5 text-emerald-brand" />
+            <FileDown className="h-4 w-4 text-emerald-brand" />
             PDF গাইড
           </button>
           <button
             type="button"
             onClick={onSyncNow}
             disabled={syncing}
-            className="btn-primary h-9 px-3.5 text-xs"
+            className="btn-primary"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
             {syncing ? 'সিঙ্ক হচ্ছে…' : 'এখনই sync'}
           </button>
         </div>
@@ -529,13 +555,26 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       </section>
 
       {/* Question Bank Header */}
-      <div className="flex items-baseline justify-between px-1">
-        <h3 className="text-base font-bold text-ink">
-          {effectiveCat || 'সকল প্রশ্ন'}
-        </h3>
-        <span className="text-[13px] font-medium text-ink-muted tabular-nums">
-          {filteredQuestions.length}টি প্রশ্ন পাওয়া গেছে
-        </span>
+      <div className="flex flex-wrap items-center justify-between gap-2.5 px-1">
+        <div>
+          <h3 className="text-base font-bold text-ink">
+            {effectiveCat || 'সকল প্রশ্ন'}
+          </h3>
+          <span className="text-[12.5px] font-medium text-ink-muted tabular-nums">
+            {toBanglaDigits(filteredQuestions.length)}টি প্রশ্ন পাওয়া গেছে
+          </span>
+        </div>
+
+        {filteredQuestions.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setFlashcardsOpen(true)}
+            className="btn-brass"
+          >
+            <Layers className="h-4 w-4" />
+            ফ্ল্যাশকার্ড রিভিশন ({toBanglaDigits(filteredQuestions.length)})
+          </button>
+        )}
       </div>
 
       {/* Question Cards Grid */}
@@ -936,6 +975,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           </div>
         </section>
       )}
+
+      {/* Feature 13: Flashcard Revision Modal */}
+      <FlashcardModal
+        open={flashcardsOpen}
+        onClose={() => setFlashcardsOpen(false)}
+        questions={filteredQuestions}
+        categoryLabel={
+          effectiveCat || (libQ ? `খোঁজ: "${libQ}"` : 'সকল বিষয়')
+        }
+        onReportMistake={onReportMistake}
+      />
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import type { Contest, ContestResultEntry } from '../types';
 import {
@@ -423,7 +424,7 @@ export async function renderCertificateCanvas(
   );
 
   // Bottom Row: QR Verification (Left), Original Seal (Center), "Nafi" Great Vibes Signature (Right)
-  const bottomY = 1315;
+  const bottomY = 1296;
 
   // 1. Left: QR Verification Code
   const verifyUrl = buildCertificateVerifyUrl(contest.id, entry.roll);
@@ -446,7 +447,7 @@ export async function renderCertificateCanvas(
   ctx.fillText('QR স্ক্যান করে যাচাই করুন', 334, bottomY + 148);
   ctx.fillStyle = '#475569';
   ctx.font = '600 21px "IBM Plex Mono", monospace';
-  ctx.fillText(entry.certSerial, 334, bottomY + 182);
+  ctx.fillText(entry.certSerial, 334, bottomY + 180);
 
   // 2. Center: Official Seal
   drawProggachorchaSeal(ctx, W / 2, bottomY - 6, 132, theme.primary);
@@ -474,7 +475,7 @@ export async function renderCertificateCanvas(
   // Bottom verification domain line
   ctx.fillStyle = '#475569';
   ctx.font = '600 22px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('Verified at: proggachorcha.github.io/BCS-MCQ-', W / 2, H - 114);
+  ctx.fillText('Verified at: proggachorcha.github.io/BCS-MCQ-', W / 2, H - 124);
 
   return canvas;
 }
@@ -486,6 +487,25 @@ export async function downloadCertificatePng(
   const canvas = await renderCertificateCanvas(contest, entry);
   const blob = await canvasToPngBlob(canvas);
   triggerBlobDownload(blob, `Certificate-${entry.roll}-${contest.id.slice(-5)}.png`);
+}
+
+export async function downloadCertificatePdf(
+  contest: Contest,
+  entry: ContestResultEntry,
+): Promise<void> {
+  const canvas = await renderCertificateCanvas(contest, entry);
+  const imgData = canvas.toDataURL('image/jpeg', 0.92);
+  const doc = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: 'a4',
+    compress: true,
+  });
+  doc.addImage(imgData, 'JPEG', 0, 0, 297, 210, undefined, 'FAST');
+  triggerBlobDownload(
+    doc.output('blob'),
+    `Certificate-${entry.roll}-${contest.id.slice(-5)}.pdf`,
+  );
 }
 
 export async function downloadAllCertificatesZip(

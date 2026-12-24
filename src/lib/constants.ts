@@ -1,6 +1,6 @@
 export const STORAGE_KEY = 'qa_mcq_v1';
-export const ZOOM_KEY = 'qa_mcq_z_v2';
-export const DEFAULT_ZOOM = 0.8;
+export const ZOOM_KEY = 'qa_mcq_z_v3';
+export const DEFAULT_ZOOM = 1;
 export const ADMIN_CRED_KEY = 'qa_adm';
 export const ADMIN_FAIL_KEY = 'qa_adm_f';
 export const ADMIN_SESSION_KEY = 'qa_adm_in';

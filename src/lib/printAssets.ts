@@ -179,9 +179,19 @@ export async function renderOmrSheetCanvas(opts: OmrRenderOptions): Promise<HTML
   ctx.font = '600 26px "Noto Sans Bengali", sans-serif';
   ctx.fillText('বহুনির্বাচনী উত্তরপত্র (OMR SHEET)', W / 2, 192);
 
+  const clipToWidth = (text: string, maxW: number): string => {
+    const raw = (text || '').trim();
+    if (ctx.measureText(raw).width <= maxW) return raw;
+    let s = raw;
+    while (s.length > 3 && ctx.measureText(`${s}…`).width > maxW) {
+      s = s.slice(0, -1).trimEnd();
+    }
+    return `${s}…`;
+  };
+
   ctx.font = '700 30px "Noto Sans Bengali", sans-serif';
   ctx.fillStyle = '#111111';
-  ctx.fillText(opts.contest.title.slice(0, 68), W / 2, 238);
+  ctx.fillText(clipToWidth(opts.contest.title, W - 220), W / 2, 238);
 
   // Decorative divider
   ctx.strokeStyle = M;
@@ -206,7 +216,7 @@ export async function renderOmrSheetCanvas(opts: OmrRenderOptions): Promise<HTML
   ctx.textAlign = 'left';
   const rows: [string, string][] = [
     ['পরীক্ষার্থীর নাম:', opts.attempt.fullName],
-    ['পরীক্ষার নাম:', opts.contest.title.slice(0, 42)],
+    ['পরীক্ষার নাম:', opts.contest.title],
     ['তারিখ (BST):', formatDhakaDateCompact(opts.contest.startAtMs)],
     ['রোল নম্বর:', toBanglaDigits(opts.attempt.roll) + `   |   সেট কোড: ${opts.attempt.setCode}`],
   ];
@@ -217,7 +227,7 @@ export async function renderOmrSheetCanvas(opts: OmrRenderOptions): Promise<HTML
     ctx.fillText(label, infoX + 20, ry);
     ctx.fillStyle = '#111111';
     ctx.font = '600 22px "Noto Sans Bengali", sans-serif';
-    ctx.fillText(val, infoX + 215, ry);
+    ctx.fillText(clipToWidth(val, infoW - 236), infoX + 215, ry);
     ctx.strokeStyle = M_LIGHT;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -307,10 +317,10 @@ export async function renderOmrSheetCanvas(opts: OmrRenderOptions): Promise<HTML
     ctx.font = '700 28px "IBM Plex Mono", monospace';
     ctx.fillText(rollDigits[c], cx, topY + 90);
 
-    // 0..9 bubbles
+    // 0..9 bubbles (centered vertically in space below digit box)
     const target = Number(rollDigits[c]);
     for (let d = 0; d <= 9; d++) {
-      const cy = topY + 132 + d * 41;
+      const cy = topY + 140 + d * 41;
       const r = 15.5;
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -441,10 +451,10 @@ export async function renderOmrSheetCanvas(opts: OmrRenderOptions): Promise<HTML
       ctx.font = '700 22px "Noto Sans Bengali", sans-serif';
       ctx.fillText(toBanglaDigits(dispIdx + 1) + '.', px + 62, ry + rowH / 2);
 
-      // 4 bubbles (ক, খ, গ, ঘ)
-      const bubbleStart = px + 112;
-      const bubbleStep = totalQ === 50 ? 78 : 122;
-      const bubbleR = totalQ === 50 ? 19 : 21;
+      // 4 bubbles (ক, খ, গ, ঘ) — symmetrically centered in panel
+      const bubbleStart = px + (numCols === 3 ? 116 : 132);
+      const bubbleStep = numCols === 3 ? 84 : 136;
+      const bubbleR = numCols === 3 ? 19 : 21;
 
       for (let dispOpt = 0; dispOpt < 4; dispOpt++) {
         const origOpt = optPerm[dispOpt] ?? dispOpt;
@@ -541,24 +551,25 @@ export async function renderOmrSheetCanvas(opts: OmrRenderOptions): Promise<HTML
   drawProggachorchaSeal(ctx, W / 2, footY + 56, 78, '#064e3b');
 
   // Right: Authorized Digital Signature ("Nafi" in Great Vibes)
+  const sigCenterX = W - 335;
   ctx.textAlign = 'center';
   ctx.fillStyle = '#111827';
   ctx.font = '400 84px "Great Vibes", cursive';
-  ctx.fillText('Nafi', W - 360, footY + 46);
+  ctx.fillText('Nafi', sigCenterX, footY + 46);
 
   ctx.strokeStyle = M;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(W - 550, footY + 64);
-  ctx.lineTo(W - 170, footY + 64);
+  ctx.moveTo(sigCenterX - 185, footY + 64);
+  ctx.lineTo(sigCenterX + 185, footY + 64);
   ctx.stroke();
 
   ctx.fillStyle = M;
   ctx.font = '700 21px "Noto Sans Bengali", sans-serif';
-  ctx.fillText('প্রধান সমন্বয়ক, প্রজ্ঞাচর্চা', W - 360, footY + 96);
+  ctx.fillText('প্রধান সমন্বয়ক, প্রজ্ঞাচর্চা', sigCenterX, footY + 96);
   ctx.fillStyle = '#4b5563';
   ctx.font = '500 17px "Noto Sans Bengali", sans-serif';
-  ctx.fillText('(ডিজিটালভাবে প্রত্যয়িত)', W - 360, footY + 122);
+  ctx.fillText('(ডিজিটালভাবে প্রত্যয়িত)', sigCenterX, footY + 122);
 
   // Footer note
   ctx.fillStyle = '#6b7280';
@@ -587,6 +598,22 @@ export async function downloadOmrSheetPng(opts: OmrRenderOptions): Promise<void>
   const canvas = await renderOmrSheetCanvas(opts);
   const blob = await canvasToPngBlob(canvas);
   triggerBlobDownload(blob, `OMR-${opts.contest.id.slice(-6)}-${opts.attempt.roll}.png`);
+}
+
+export async function downloadOmrSheetPdf(opts: OmrRenderOptions): Promise<void> {
+  const canvas = await renderOmrSheetCanvas(opts);
+  const imgData = canvas.toDataURL('image/jpeg', 0.92);
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+    compress: true,
+  });
+  doc.addImage(imgData, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+  triggerBlobDownload(
+    doc.output('blob'),
+    `OMR-${opts.contest.id.slice(-6)}-${opts.attempt.roll}.pdf`,
+  );
 }
 
 export async function downloadAllOmrZip(
@@ -811,8 +838,7 @@ export async function renderQuestionPaperPngs(
 
 /**
  * Generates and downloads a real A4 portrait PDF file for the Question Paper
- * or Answer Key — works reliably on mobile browsers and inside iframes
- * where window.print() is unavailable or blocked.
+ * or Answer Key — uses JPEG + yielding + triggerBlobDownload so mobile and iframes never freeze.
  */
 export async function downloadQuestionPaperPdf(
   contest: Contest,
@@ -829,21 +855,39 @@ export async function downloadQuestionPaperPdf(
     compress: true,
   });
 
-  const blobToDataUrl = (blob: Blob) =>
-    new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(new Error('PDF ছবি পড়তে সমস্যা হয়েছে।'));
-      reader.readAsDataURL(blob);
-    });
+  const blobToJpegDataUrl = async (blob: Blob): Promise<string> => {
+    const bmpUrl = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('PDF ছবি পড়তে সমস্যা হয়েছে।'));
+        el.src = bmpUrl;
+      });
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth || 1654;
+      c.height = img.naturalHeight || 2339;
+      const cx = c.getContext('2d')!;
+      cx.fillStyle = '#ffffff';
+      cx.fillRect(0, 0, c.width, c.height);
+      cx.drawImage(img, 0, 0);
+      const jpeg = c.toDataURL('image/jpeg', 0.92);
+      c.width = 0;
+      c.height = 0;
+      return jpeg;
+    } finally {
+      URL.revokeObjectURL(bmpUrl);
+    }
+  };
 
   for (let i = 0; i < blobs.length; i++) {
     if (i > 0) doc.addPage('a4', 'portrait');
-    const dataUrl = await blobToDataUrl(blobs[i]);
-    doc.addImage(dataUrl, 'PNG', 0, 0, 210, 297, undefined, 'FAST');
+    const dataUrl = await blobToJpegDataUrl(blobs[i]);
+    doc.addImage(dataUrl, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+    await new Promise((r) => window.setTimeout(r, 0));
   }
 
   const safePrefix = includeAnswers ? 'AnswerKey' : 'QuestionPaper';
   const safeId = contest.id.slice(-6).replace(/[^a-zA-Z0-9_-]/g, '');
-  doc.save(`${safePrefix}-${safeId}.pdf`);
+  triggerBlobDownload(doc.output('blob'), `${safePrefix}-${safeId}.pdf`);
 }

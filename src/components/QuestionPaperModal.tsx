@@ -87,14 +87,14 @@ export const QuestionPaperModal: React.FC<QuestionPaperModalProps> = ({
   return (
     <div className="guide-print-root fixed inset-0 z-50 flex flex-col bg-black/70 p-2 sm:p-4">
       {/* Toolbar (hidden when printing) */}
-      <div className="no-print mx-auto mb-2 flex w-full max-w-4xl flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-4 py-2.5 shadow-lg">
+      <div className="no-print mx-auto mb-2 flex w-full max-w-4xl flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-2.5 shadow-lg">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setMode('question')}
-            className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+            className={`rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
               mode === 'question'
-                ? 'bg-[#111] text-white'
+                ? 'bg-[var(--color-emerald-deep)] text-white'
                 : 'bg-[var(--color-surface-subtle)] text-[var(--color-ink)]'
             }`}
           >
@@ -103,21 +103,21 @@ export const QuestionPaperModal: React.FC<QuestionPaperModalProps> = ({
           <button
             type="button"
             onClick={() => setMode('answerKey')}
-            className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+            className={`rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
               mode === 'answerKey'
-                ? 'bg-[#111] text-white'
+                ? 'bg-[var(--color-emerald-deep)] text-white'
                 : 'bg-[var(--color-surface-subtle)] text-[var(--color-ink)]'
             }`}
           >
             উত্তরমালা ও ব্যাখ্যা
           </button>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => void handleDownloadPdf()}
             disabled={pdfBusy}
-            className="btn-primary"
+            className="btn-primary !min-h-0 h-8 px-3 text-xs"
           >
             <Download className="h-3.5 w-3.5" />
             {pdfBusy ? 'PDF হচ্ছে...' : 'PDF ডাউনলোড'}
@@ -126,19 +126,29 @@ export const QuestionPaperModal: React.FC<QuestionPaperModalProps> = ({
             type="button"
             onClick={() => void handleDownloadPng()}
             disabled={downloading}
-            className="btn-secondary"
+            className="btn-secondary !min-h-0 h-8 px-3 text-xs"
           >
             <Download className="h-3.5 w-3.5" />
-            {downloading ? 'তৈরি হচ্ছে...' : 'PNG ডাউনলোড'}
+            {downloading ? 'তৈরি হচ্ছে...' : 'PNG'}
           </button>
-          <button type="button" onClick={() => window.print()} className="btn-secondary">
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                window.print();
+              } catch {
+                // Ignore iframe print restrictions
+              }
+            }}
+            className="hidden sm:inline-flex btn-secondary !min-h-0 h-8 px-3 text-xs"
+          >
             <Printer className="h-3.5 w-3.5" />
             প্রিন্ট
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 hover:bg-[var(--color-surface-subtle)]"
+            className="rounded-lg p-1.5 text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)] cursor-pointer"
             aria-label="বন্ধ করুন"
           >
             <X className="h-4 w-4" />
@@ -152,7 +162,7 @@ export const QuestionPaperModal: React.FC<QuestionPaperModalProps> = ({
       </div>
 
       {/* Pure black-on-white A4 Exam Paper */}
-      <div className="mx-auto w-full max-w-4xl flex-1 overflow-auto rounded-lg bg-[#e5e7eb] p-2 sm:p-5 print:max-w-none print:overflow-visible print:bg-white print:p-0">
+      <div className="mx-auto w-full max-w-4xl flex-1 overflow-auto rounded-lg bg-[#e5e7eb] dark:bg-[#0d1613] p-2 sm:p-5 print:max-w-none print:overflow-visible print:bg-white print:p-0">
         <div className="guide-print-page mx-auto min-h-[260mm] max-w-[210mm] bg-white px-7 py-8 text-black shadow-xl sm:px-10 print:min-h-0 print:px-0 print:py-0 print:shadow-none">
           {/* Paper Header */}
           <div className="border-b-2 border-black pb-2.5 text-center">

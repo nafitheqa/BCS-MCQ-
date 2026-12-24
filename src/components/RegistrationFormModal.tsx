@@ -115,7 +115,7 @@ export const RegistrationFormModal: React.FC<RegistrationFormModalProps> = ({
       aria-modal="true"
     >
       {/* Toolbar (hidden on print) */}
-      <div className="no-print mx-auto mb-2 flex w-full max-w-3xl flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-4 py-2.5 shadow-lg">
+      <div className="no-print mx-auto mb-2 flex w-full max-w-3xl flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-2.5 shadow-lg">
         <div className="flex items-center gap-2 min-w-0">
           <FileCheck2 className="h-4 w-4 shrink-0 text-[var(--color-emerald-brand)]" />
           <div className="min-w-0">
@@ -135,7 +135,7 @@ export const RegistrationFormModal: React.FC<RegistrationFormModalProps> = ({
             type="button"
             disabled={rendering || pdfBusy || !dataUrl}
             onClick={() => void handleDownloadPdf()}
-            className="btn-primary"
+            className="btn-primary !min-h-0 h-8 px-3 text-xs"
           >
             <Download className="h-3.5 w-3.5" />
             {pdfBusy ? 'PDF হচ্ছে...' : 'PDF ডাউনলোড'}
@@ -144,7 +144,7 @@ export const RegistrationFormModal: React.FC<RegistrationFormModalProps> = ({
             type="button"
             disabled={rendering || pngBusy || !dataUrl}
             onClick={() => void handleDownloadPng()}
-            className="btn-secondary"
+            className="btn-secondary !min-h-0 h-8 px-3 text-xs"
           >
             <Download className="h-3.5 w-3.5" />
             {pngBusy ? 'হচ্ছে...' : 'PNG'}
@@ -152,8 +152,14 @@ export const RegistrationFormModal: React.FC<RegistrationFormModalProps> = ({
           <button
             type="button"
             disabled={rendering || !dataUrl}
-            onClick={() => window.print()}
-            className="btn-secondary"
+            onClick={() => {
+              try {
+                window.print();
+              } catch {
+                onToast?.('এখানে প্রিন্ট সাপোর্ট করছে না; PDF ডাউনলোড ব্যবহার করুন।');
+              }
+            }}
+            className="hidden sm:inline-flex btn-secondary !min-h-0 h-8 px-3 text-xs"
           >
             <Printer className="h-3.5 w-3.5" />
             প্রিন্ট
@@ -162,7 +168,7 @@ export const RegistrationFormModal: React.FC<RegistrationFormModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="বন্ধ করুন"
-            className="rounded-lg p-1.5 hover:bg-[var(--color-surface-subtle)]"
+            className="rounded-lg p-1.5 text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -170,7 +176,7 @@ export const RegistrationFormModal: React.FC<RegistrationFormModalProps> = ({
       </div>
 
       {/* Preview Paper Stage */}
-      <div className="mx-auto flex w-full max-w-3xl flex-1 items-start justify-center overflow-auto rounded-lg bg-[#e5e7eb] p-2 sm:p-5 print:max-w-none print:overflow-visible print:bg-white print:p-0">
+      <div className="mx-auto flex w-full max-w-3xl flex-1 items-start justify-center overflow-auto rounded-lg bg-[#e5e7eb] dark:bg-[#0d1613] p-2 sm:p-5 print:max-w-none print:overflow-visible print:bg-white print:p-0">
         {rendering || !dataUrl ? (
           <div className="flex flex-col items-center gap-2 py-24 text-xs font-medium text-[var(--color-ink-muted)]">
             <Loader2 className="h-6 w-6 animate-spin text-[var(--color-emerald-brand)]" />

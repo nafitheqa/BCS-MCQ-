@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Award, Download, Loader2, Printer, ShieldCheck, X } from 'lucide-react';
+import { jsPDF } from 'jspdf';
 import type { User } from 'firebase/auth';
+import { triggerBlobDownload } from '../lib/bangladesh';
 import { sanitizePublicDisplayName } from '../lib/gamification';
 
 interface MembershipCertificateModalProps {
@@ -482,13 +484,13 @@ async function buildCertificateDataUrl(
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  drawCrestEmblem(ctx, crestX + 66, crestY + 37);
+  drawCrestEmblem(ctx, crestX + 76, crestY + 38);
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#f6dc8d';
   ctx.font = '700 38px "Noto Sans Bengali", sans-serif';
-  ctx.fillText('প্রজ্ঞাচর্চা', crestX + 114, crestY + 41);
+  ctx.fillText('প্রজ্ঞাচর্চা', crestX + 122, crestY + 41);
   ctx.restore();
 
   // 3. Header Titles (Refined, balanced, clearly readable)
@@ -660,6 +662,7 @@ export const MembershipCertificateModal: React.FC<MembershipCertificateModalProp
 }) => {
   const [certDataUrl, setCertDataUrl] = useState<string>('');
   const [rendering, setRendering] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -706,6 +709,40 @@ export const MembershipCertificateModal: React.FC<MembershipCertificateModalProp
     a.remove();
   };
 
+  const handleDownloadPdf = async () => {
+    if (!certDataUrl) return;
+    setPdfBusy(true);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Image load failed'));
+        el.src = certDataUrl;
+      });
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth || 2400;
+      c.height = img.naturalHeight || 1700;
+      const cx = c.getContext('2d')!;
+      cx.fillStyle = '#fdfaf2';
+      cx.fillRect(0, 0, c.width, c.height);
+      cx.drawImage(img, 0, 0);
+      const jpegData = c.toDataURL('image/jpeg', 0.92);
+      c.width = 0;
+      c.height = 0;
+
+      const doc = new jsPDF({
+        orientation: 'landscape',
+        unit: 'mm',
+        format: 'a4',
+        compress: true,
+      });
+      doc.addImage(jpegData, 'JPEG', 0, 0, 297, 210, undefined, 'FAST');
+      triggerBlobDownload(doc.output('blob'), `Proggachorcha-Certificate-${safeSlug}.pdf`);
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
   return (
     <div
       className="cert-print-root fixed inset-0 z-50 flex items-center justify-center bg-[#071610]/70 backdrop-blur-[4px] p-3 sm:p-6"
@@ -733,24 +770,39 @@ export const MembershipCertificateModal: React.FC<MembershipCertificateModalProp
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             <button
               type="button"
-              disabled={!certDataUrl || rendering}
-              onClick={handleDownloadPng}
-              className="btn-primary h-8 px-3 text-xs"
+              disabled={!certDataUrl || rendering || pdfBusy}
+              onClick={() => void handleDownloadPdf()}
+              className="btn-primary !min-h-0 h-8 px-3 text-xs"
             >
-              <Download className="h-3.5 w-3.5" />
-              PNG ডাউনলোড
+              {pdfBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+              {pdfBusy ? 'PDF হচ্ছে...' : 'PDF ডাউনলোড'}
             </button>
             <button
               type="button"
               disabled={!certDataUrl || rendering}
-              onClick={() => window.print()}
-              className="btn-secondary h-8 px-3 text-xs"
+              onClick={handleDownloadPng}
+              className="btn-secondary !min-h-0 h-8 px-3 text-xs"
+            >
+              <Download className="h-3.5 w-3.5" />
+              PNG
+            </button>
+            <button
+              type="button"
+              disabled={!certDataUrl || rendering}
+              onClick={() => {
+                try {
+                  window.print();
+                } catch {
+                  // Ignore iframe print block
+                }
+              }}
+              className="hidden sm:inline-flex btn-secondary !min-h-0 h-8 px-3 text-xs"
             >
               <Printer className="h-3.5 w-3.5" />
-              প্রিন্ট / PDF
+              প্রিন্ট
             </button>
             <button
               type="button"
@@ -764,7 +816,7 @@ export const MembershipCertificateModal: React.FC<MembershipCertificateModalProp
         </div>
 
         {/* Certificate Canvas Stage */}
-        <div className="overflow-y-auto bg-[#eceae2] p-3 sm:p-6 flex-1 flex items-center justify-center">
+        <div className="overflow-y-auto bg-[#eceae2] dark:bg-[#0d1613] p-3 sm:p-6 flex-1 flex items-center justify-center">
           {rendering || !certDataUrl ? (
             <div className="flex flex-col items-center justify-center gap-2.5 py-20 text-xs font-medium text-ink-muted">
               <Loader2 className="h-6 w-6 animate-spin text-emerald-brand" />

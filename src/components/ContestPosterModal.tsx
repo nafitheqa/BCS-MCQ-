@@ -22,11 +22,12 @@ import {
   renderAttendancePosterCanvas,
   renderContestPromoPosterCanvas,
   renderMeritListPosterCanvas,
+  renderPersonalScorecardCanvas,
   type AttendanceListKind,
   type PosterAspect,
 } from '../lib/contestPosters';
 
-export type PosterModalMode = 'promo' | 'merit' | AttendanceListKind;
+export type PosterModalMode = 'promo' | 'merit' | 'scorecard' | AttendanceListKind;
 
 interface ContestPosterModalProps {
   open: boolean;
@@ -34,6 +35,8 @@ interface ContestPosterModalProps {
   contest: Contest;
   meritEntries?: ContestResultEntry[];
   attendanceEntries?: ContestRegistration[];
+  scorecardEntry?: ContestResultEntry;
+  totalParticipants?: number;
   onClose: () => void;
   onToast?: (msg: string) => void;
 }
@@ -45,6 +48,7 @@ const EMPTY_ATTENDANCE: ContestRegistration[] = [];
 const MODE_TITLES: Record<PosterModalMode, string> = {
   promo: 'প্রতিযোগিতা প্রচার পোস্টার',
   merit: 'মেধাতালিকার পোস্টার',
+  scorecard: 'ব্যক্তিগত রেজাল্ট কার্ড',
   registered: 'নিবন্ধিত পরীক্ষার্থীর তালিকা (ছবি)',
   present: 'উপস্থিত পরীক্ষার্থীর তালিকা (ছবি)',
   absent: 'অনুপস্থিত পরীক্ষার্থীর তালিকা (ছবি)',
@@ -67,6 +71,8 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
   contest,
   meritEntries,
   attendanceEntries,
+  scorecardEntry,
+  totalParticipants = 0,
   onClose,
   onToast,
 }) => {
@@ -86,11 +92,15 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
   const contestRef = useRef(contest);
   const meritRef = useRef(safeMerit);
   const attendanceRef = useRef(safeAttendance);
+  const scorecardRef = useRef(scorecardEntry);
+  const totalParticipantsRef = useRef(totalParticipants);
   onCloseRef.current = onClose;
   onToastRef.current = onToast;
   contestRef.current = contest;
   meritRef.current = safeMerit;
   attendanceRef.current = safeAttendance;
+  scorecardRef.current = scorecardEntry;
+  totalParticipantsRef.current = totalParticipants;
 
   // Cache rendered PNG blobs + object URLs per (mode|contest|aspect|page|dataKey) for instant frame switching
   const cacheRef = useRef<Map<string, CachedPoster>>(new Map());
@@ -142,6 +152,11 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
 
   const entriesKey = useMemo(() => {
     if (mode === 'promo') return 'promo';
+    if (mode === 'scorecard') {
+      return scorecardEntry
+        ? `sc:${scorecardEntry.roll}:${scorecardEntry.rank}:${scorecardEntry.score}:${scorecardEntry.correct}:${scorecardEntry.wrong}:${totalParticipants}`
+        : 'sc:none';
+    }
     if (mode === 'merit') {
       return `m:${safeMerit.length}:${safeMerit
         .map((e) => `${e.roll}:${e.rank}:${e.score}`)
@@ -150,7 +165,7 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
     return `a:${safeAttendance.length}:${safeAttendance
       .map((r) => `${r.roll}:${r.status}:${r.fullName}`)
       .join(',')}`;
-  }, [mode, safeMerit, safeAttendance]);
+  }, [mode, safeMerit, safeAttendance, scorecardEntry, totalParticipants]);
 
   const currentCacheKey = `${mode}|${contestKey}|${aspect}|${safePageIndex}|${entriesKey}`;
 
@@ -199,15 +214,24 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
       const task =
         mode === 'promo'
           ? renderContestPromoPosterCanvas(c, aspect)
-          : mode === 'merit'
-            ? renderMeritListPosterCanvas(c, meritRef.current, safePageIndex, aspect)
-            : renderAttendancePosterCanvas(
-                c,
-                mode,
-                attendanceRef.current,
-                safePageIndex,
-                aspect,
-              );
+          : mode === 'scorecard'
+            ? scorecardRef.current
+              ? renderPersonalScorecardCanvas(
+                  c,
+                  scorecardRef.current,
+                  totalParticipantsRef.current,
+                  aspect,
+                )
+              : Promise.reject(new Error('Missing scorecard entry'))
+            : mode === 'merit'
+              ? renderMeritListPosterCanvas(c, meritRef.current, safePageIndex, aspect)
+              : renderAttendancePosterCanvas(
+                  c,
+                  mode,
+                  attendanceRef.current,
+                  safePageIndex,
+                  aspect,
+                );
 
       task
         .then((canvas) => canvasToPngBlob(canvas))
@@ -260,9 +284,11 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
       const filename =
         mode === 'promo'
           ? `Contest-Poster-${contest.id.slice(-5)}-${suffix}.png`
-          : mode === 'merit'
-            ? `MeritList-${contest.id.slice(-5)}-${suffix}${pageSuffix}.png`
-            : `${ATTENDANCE_SLUGS[mode]}-${contest.id.slice(-5)}-${suffix}${pageSuffix}.png`;
+          : mode === 'scorecard'
+            ? `Scorecard-${scorecardEntry?.roll || 'me'}-${contest.id.slice(-5)}-${suffix}.png`
+            : mode === 'merit'
+              ? `MeritList-${contest.id.slice(-5)}-${suffix}${pageSuffix}.png`
+              : `${ATTENDANCE_SLUGS[mode]}-${contest.id.slice(-5)}-${suffix}${pageSuffix}.png`;
 
       const cached = cacheRef.current.get(currentCacheKey);
       if (cached) {
@@ -271,15 +297,22 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
         const canvas =
           mode === 'promo'
             ? await renderContestPromoPosterCanvas(contest, aspect)
-            : mode === 'merit'
-              ? await renderMeritListPosterCanvas(contest, safeMerit, safePageIndex, aspect)
-              : await renderAttendancePosterCanvas(
+            : mode === 'scorecard'
+              ? await renderPersonalScorecardCanvas(
                   contest,
-                  mode,
-                  safeAttendance,
-                  safePageIndex,
+                  scorecardEntry!,
+                  totalParticipants,
                   aspect,
-                );
+                )
+              : mode === 'merit'
+                ? await renderMeritListPosterCanvas(contest, safeMerit, safePageIndex, aspect)
+                : await renderAttendancePosterCanvas(
+                    contest,
+                    mode,
+                    safeAttendance,
+                    safePageIndex,
+                    aspect,
+                  );
         const blob = await canvasToPngBlob(canvas);
         triggerBlobDownload(blob, filename);
       }
@@ -349,7 +382,7 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
         </div>
 
         {/* Aspect Ratio Selector */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-white/90 px-4 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[11px] font-bold text-ink-muted">ফ্রেম:</span>
             {ASPECT_OPTIONS.map((opt) => {
@@ -397,7 +430,7 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
                   : 'PNG ডাউনলোড'}
             </button>
 
-            {mode !== 'promo' && totalPages > 1 && (
+            {mode !== 'promo' && mode !== 'scorecard' && totalPages > 1 && (
               <button
                 type="button"
                 onClick={() => void handleDownloadAllZip()}
@@ -451,7 +484,7 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
         </div>
 
         {/* High-res Canvas Image Stage */}
-        <div className="relative flex flex-1 items-center justify-center overflow-auto bg-[#e8e4da] p-3 sm:p-5">
+        <div className="relative flex flex-1 items-center justify-center overflow-auto bg-[#e8e4da] dark:bg-[#0b1310] p-3 sm:p-5">
           {!previewUrl ? (
             <div className="flex flex-col items-center gap-2 py-24 text-xs font-medium text-ink-muted">
               <Loader2 className="h-6 w-6 animate-spin text-emerald-brand" />

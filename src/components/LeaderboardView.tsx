@@ -49,18 +49,18 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     const isFirst = rank === 1;
     const styleMap = {
       1: {
-        wrap: 'border-brass-line bg-gradient-to-b from-[#fffaf0] to-[#faf1d8] sm:-mt-4 shadow-[0_14px_30px_-14px_rgba(176,125,34,0.45)]',
-        avatar: 'bg-brass text-[#11221c] border-[#fff3c9]',
+        wrap: 'border-brass-line bg-gradient-to-b from-[#fffaf0] to-[#faf1d8] dark:from-[#262012] dark:to-[#1a150b] sm:-mt-4 shadow-[0_14px_30px_-14px_rgba(176,125,34,0.45)] dark:shadow-none',
+        avatar: 'bg-brass text-[#11221c] border-[#fff3c9] dark:border-[#6a5220]',
         badge: 'bg-brass text-[#11221c]',
       },
       2: {
-        wrap: 'border-slate-200 bg-gradient-to-b from-white to-slate-50',
-        avatar: 'bg-slate-200 text-slate-800 border-white',
-        badge: 'bg-slate-200 text-slate-800',
+        wrap: 'border-slate-200 dark:border-line bg-gradient-to-b from-white to-slate-50 dark:from-[#192923] dark:to-[#14211c]',
+        avatar: 'bg-slate-200 text-slate-800 border-white dark:bg-[#243931] dark:text-ink dark:border-line-strong',
+        badge: 'bg-slate-200 text-slate-800 dark:bg-[#243931] dark:text-ink',
       },
       3: {
-        wrap: 'border-orange-200/80 bg-gradient-to-b from-white to-orange-50/70',
-        avatar: 'bg-amber-700/90 text-white border-orange-100',
+        wrap: 'border-orange-200/80 dark:border-amber-800/50 bg-gradient-to-b from-white to-orange-50/70 dark:from-[#221a14] dark:to-[#17120e]',
+        avatar: 'bg-amber-700/90 text-white border-orange-100 dark:border-amber-800/60',
         badge: 'bg-amber-700/90 text-white',
       },
     }[rank];

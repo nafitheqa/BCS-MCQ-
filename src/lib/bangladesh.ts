@@ -246,12 +246,14 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  a.rel = 'noopener';
+  a.style.display = 'none';
   document.body.appendChild(a);
   a.click();
   window.setTimeout(() => {
     URL.revokeObjectURL(url);
     a.remove();
-  }, 500);
+  }, 5000);
 }
 
 export function csvCell(v: unknown): string {

@@ -664,7 +664,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <div className="surface-card rounded-2xl p-4 space-y-1.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-ink-muted">বর্তমান স্ট্রিক</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-50 text-amber-600 border border-amber-200/80">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-warn-bg text-warn border border-warn-line">
               <Flame className="h-4 w-4" />
             </span>
           </div>

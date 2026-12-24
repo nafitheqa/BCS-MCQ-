@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Printer, X } from 'lucide-react';
+import { Download, Loader2, Printer, X } from 'lucide-react';
 import type {
   Contest,
   ContestAnswerKeyItem,
@@ -8,6 +8,7 @@ import type {
 } from '../types';
 import {
   canvasToPngBlob,
+  downloadOmrSheetPdf,
   downloadOmrSheetPng,
   renderOmrSheetCanvas,
 } from '../lib/printAssets';
@@ -36,6 +37,8 @@ export const OmrSheetModal: React.FC<OmrSheetModalProps> = ({
 }) => {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [rendering, setRendering] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pngBusy, setPngBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -67,9 +70,49 @@ export const OmrSheetModal: React.FC<OmrSheetModalProps> = ({
 
   if (!open) return null;
 
+  const handleDownloadPdf = async () => {
+    setPdfBusy(true);
+    try {
+      await downloadOmrSheetPdf({
+        contest,
+        attempt,
+        revealResults,
+        answerKey,
+        result,
+        optionLists,
+      });
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
+  const handleDownloadPng = async () => {
+    setPngBusy(true);
+    try {
+      await downloadOmrSheetPng({
+        contest,
+        attempt,
+        revealResults,
+        answerKey,
+        result,
+        optionLists,
+      });
+    } finally {
+      setPngBusy(false);
+    }
+  };
+
+  const handlePrint = () => {
+    try {
+      window.print();
+    } catch {
+      // Ignore iframe print restrictions
+    }
+  };
+
   return (
     <div className="cert-print-root fixed inset-0 z-50 flex flex-col bg-black/65 p-2 sm:p-4">
-      <div className="no-print mx-auto mb-2 flex w-full max-w-4xl flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-4 py-2.5 shadow-lg">
+      <div className="no-print mx-auto mb-2 flex w-full max-w-4xl flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-2.5 shadow-lg">
         <div>
           <h3 className="text-sm font-bold text-[var(--color-ink)]">
             OMR উত্তরপত্র — রোল {toBanglaDigits(attempt.roll)} ({attempt.fullName})
@@ -80,38 +123,38 @@ export const OmrSheetModal: React.FC<OmrSheetModalProps> = ({
               : 'শুধুমাত্র আপনার জমাকৃত উত্তর দেখানো হচ্ছে'}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            onClick={() => window.print()}
-            className="btn-secondary"
-            disabled={!previewUrl}
+            onClick={() => void handleDownloadPdf()}
+            className="btn-primary !min-h-0 h-8 px-3 text-xs"
+            disabled={rendering || pdfBusy}
           >
-            <Printer className="h-3.5 w-3.5" />
-            প্রিন্ট (A4)
+            {pdfBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+            {pdfBusy ? 'PDF হচ্ছে...' : 'PDF ডাউনলোড'}
           </button>
           <button
             type="button"
-            onClick={() =>
-              void downloadOmrSheetPng({
-                contest,
-                attempt,
-                revealResults,
-                answerKey,
-                result,
-                optionLists,
-              })
-            }
-            className="btn-primary"
-            disabled={rendering}
+            onClick={() => void handleDownloadPng()}
+            className="btn-secondary !min-h-0 h-8 px-3 text-xs"
+            disabled={rendering || pngBusy}
           >
             <Download className="h-3.5 w-3.5" />
-            PNG ডাউনলোড
+            {pngBusy ? 'হচ্ছে...' : 'PNG'}
+          </button>
+          <button
+            type="button"
+            onClick={handlePrint}
+            className="hidden sm:inline-flex btn-secondary !min-h-0 h-8 px-3 text-xs"
+            disabled={!previewUrl}
+          >
+            <Printer className="h-3.5 w-3.5" />
+            প্রিন্ট
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 hover:bg-[var(--color-surface-subtle)]"
+            className="rounded-lg p-1.5 text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)] cursor-pointer"
             aria-label="বন্ধ করুন"
           >
             <X className="h-4 w-4" />

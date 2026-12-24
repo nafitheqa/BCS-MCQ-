@@ -154,20 +154,20 @@ export async function renderRegistrationFormCanvas(
 
   // 1. Header Band
   const isFilled = Boolean(registration);
-  drawBookStarEmblem(ctx, W / 2, 146);
+  drawBookStarEmblem(ctx, W / 2, 134);
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#064e3b';
-  ctx.font = '700 62px "Noto Sans Bengali", sans-serif';
-  ctx.fillText('প্রজ্ঞাচর্চা', W / 2, 232);
+  ctx.font = '700 58px "Noto Sans Bengali", sans-serif';
+  ctx.fillText('প্রজ্ঞাচর্চা', W / 2, 214);
 
   ctx.fillStyle = '#475569';
-  ctx.font = '600 22px "Noto Sans Bengali", sans-serif';
-  ctx.fillText('প্রিলিমিনারি অনুশীলন ও অনলাইন প্রতিযোগিতা', W / 2, 268);
+  ctx.font = '600 21px "Noto Sans Bengali", sans-serif';
+  ctx.fillText('প্রিলিমিনারি অনুশীলন ও অনলাইন প্রতিযোগিতা', W / 2, 248);
 
   // Formal Form Title Bar
-  drawRect(ctx, 210, 298, W - 420, 66, 8);
+  drawRect(ctx, 210, 274, W - 420, 62, 8);
   ctx.fillStyle = '#064e3b';
   ctx.fill();
   ctx.strokeStyle = '#b98622';
@@ -175,35 +175,35 @@ export async function renderRegistrationFormCanvas(
   ctx.stroke();
 
   ctx.fillStyle = '#f8e6b0';
-  ctx.font = '700 32px "Noto Sans Bengali", sans-serif';
+  ctx.font = '700 31px "Noto Sans Bengali", sans-serif';
   ctx.textBaseline = 'middle';
   ctx.fillText(
     isFilled ? 'নিবন্ধন ফরম ও প্রবেশপত্র' : 'প্রতিযোগিতার নিবন্ধন ফরম (খালি)',
     W / 2,
-    332,
+    306,
   );
   ctx.textBaseline = 'alphabetic';
 
   // Contest Title
   ctx.fillStyle = '#0f172a';
-  let tSize = 36;
+  let tSize = 35;
   ctx.font = `700 ${tSize}px "Noto Sans Bengali", sans-serif`;
-  while (ctx.measureText(contest.title).width > W - 260 && tSize > 24) {
+  while (ctx.measureText(contest.title).width > W - 260 && tSize > 23) {
     tSize -= 2;
     ctx.font = `700 ${tSize}px "Noto Sans Bengali", sans-serif`;
   }
-  ctx.fillText(truncateText(ctx, contest.title, W - 240), W / 2, 424);
+  ctx.fillText(truncateText(ctx, contest.title, W - 240), W / 2, 386);
 
   // Horizontal divider under header
   ctx.strokeStyle = '#064e3b';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(116, 454);
-  ctx.lineTo(W - 116, 454);
+  ctx.moveTo(116, 412);
+  ctx.lineTo(W - 116, 412);
   ctx.stroke();
 
   // 2. Roll Number Boxes + QR Verification Block
-  const rowTop = 486;
+  const rowTop = 436;
   const rollDigits = (registration?.roll || '').padEnd(6, ' ').slice(0, 6).split('');
 
   ctx.textAlign = 'left';
@@ -280,10 +280,10 @@ export async function renderRegistrationFormCanvas(
   // 3. Candidate Information Table (Formal Ruled Rows)
   const tblX = 116;
   const tblW = W - 232;
-  let cy = 758;
+  let cy = 700;
 
   // Section header
-  drawRect(ctx, tblX, cy, tblW, 50, 6);
+  drawRect(ctx, tblX, cy, tblW, 46, 6);
   ctx.fillStyle = '#edf5f1';
   ctx.fill();
   ctx.strokeStyle = '#064e3b';
@@ -292,12 +292,12 @@ export async function renderRegistrationFormCanvas(
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#064e3b';
-  ctx.font = '700 24px "Noto Sans Bengali", sans-serif';
-  ctx.fillText('ক. পরীক্ষার্থীর তথ্য (Candidate Information)', tblX + 20, cy + 26);
+  ctx.font = '700 23px "Noto Sans Bengali", sans-serif';
+  ctx.fillText('ক. পরীক্ষার্থীর তথ্য (Candidate Information)', tblX + 20, cy + 24);
   ctx.textBaseline = 'alphabetic';
-  cy += 62;
+  cy += 56;
 
-  const drawFormRow = (label: string, value: string, h = 72) => {
+  const drawFormRow = (label: string, value: string, h = 64) => {
     drawRect(ctx, tblX, cy, tblW, h, 0);
     ctx.fillStyle = '#ffffff';
     ctx.fill();
@@ -318,11 +318,11 @@ export async function renderRegistrationFormCanvas(
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#1e293b';
-    ctx.font = '700 23px "Noto Sans Bengali", sans-serif';
+    ctx.font = '700 22px "Noto Sans Bengali", sans-serif';
     ctx.fillText(label, tblX + 20, cy + h / 2 + 1);
 
     ctx.fillStyle = value ? '#0f172a' : '#94a3b8';
-    ctx.font = `${value ? 700 : 500} 25px "Noto Sans Bengali", "IBM Plex Mono", sans-serif`;
+    ctx.font = `${value ? 700 : 500} 24px "Noto Sans Bengali", "IBM Plex Mono", sans-serif`;
     ctx.fillText(
       truncateText(ctx, value || '................................................................', tblW - 470),
       tblX + 454,
@@ -353,8 +353,8 @@ export async function renderRegistrationFormCanvas(
   );
 
   // 4. Contest & Exam Schedule Table
-  cy += 38;
-  drawRect(ctx, tblX, cy, tblW, 50, 6);
+  cy += 30;
+  drawRect(ctx, tblX, cy, tblW, 46, 6);
   ctx.fillStyle = '#edf5f1';
   ctx.fill();
   ctx.strokeStyle = '#064e3b';
@@ -363,10 +363,10 @@ export async function renderRegistrationFormCanvas(
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#064e3b';
-  ctx.font = '700 24px "Noto Sans Bengali", sans-serif';
-  ctx.fillText('খ. প্রতিযোগিতা ও পরীক্ষার বিবরণ (Examination Details)', tblX + 20, cy + 26);
+  ctx.font = '700 23px "Noto Sans Bengali", sans-serif';
+  ctx.fillText('খ. প্রতিযোগিতা ও পরীক্ষার বিবরণ (Examination Details)', tblX + 20, cy + 24);
   ctx.textBaseline = 'alphabetic';
-  cy += 62;
+  cy += 56;
 
   const fullMarks = contest.questionCount * contest.marksPerQuestion;
   const durationMin = Math.max(1, Math.round((contest.endAtMs - contest.startAtMs) / 60000));
@@ -387,8 +387,8 @@ export async function renderRegistrationFormCanvas(
   drawFormRow('ফলাফল প্রকাশের সম্ভাব্য সময়', formatDhakaDateTime(contest.resultAtMs));
 
   // 5. Rules & Instructions Box
-  cy += 38;
-  const rulesH = 266;
+  cy += 30;
+  const rulesH = 250;
   drawRect(ctx, tblX, cy, tblW, rulesH, 10);
   ctx.fillStyle = '#fcfaf4';
   ctx.fill();
@@ -417,11 +417,11 @@ export async function renderRegistrationFormCanvas(
   });
 
   // 6. Footer: Digital Verification / Signature Line | Seal | Founder Signature
-  const footerY = H - 236;
+  const footerY = H - 224;
 
   if (isFilled) {
     // Digital Registration Verification Box (no wet-ink signature needed!)
-    drawRect(ctx, 116, footerY - 82, 430, 146, 10);
+    drawRect(ctx, 116, footerY - 76, 430, 146, 10);
     ctx.fillStyle = '#f4f9f6';
     ctx.fill();
     ctx.strokeStyle = '#064e3b';
@@ -431,14 +431,14 @@ export async function renderRegistrationFormCanvas(
     ctx.textAlign = 'left';
     ctx.fillStyle = '#064e3b';
     ctx.font = '700 22px "Noto Sans Bengali", sans-serif';
-    ctx.fillText('ডিজিটাল নিবন্ধন প্রত্যয়ন', 140, footerY - 40);
+    ctx.fillText('ডিজিটাল নিবন্ধন প্রত্যয়ন', 140, footerY - 34);
     ctx.fillStyle = '#334155';
     ctx.font = '500 18px "Noto Sans Bengali", sans-serif';
-    ctx.fillText('অনলাইন নিবন্ধনে হাতে স্বাক্ষরের প্রয়োজন নেই।', 140, footerY - 4);
+    ctx.fillText('অনলাইন নিবন্ধনে হাতে স্বাক্ষরের প্রয়োজন নেই।', 140, footerY + 2);
     ctx.fillText(
       `রোল: ${toBanglaDigits(registration?.roll || '')}  •  ${registration?.status === 'approved' ? 'যাচাইকৃত' : 'অপেক্ষমান'}`,
       140,
-      footerY + 30,
+      footerY + 36,
     );
   } else {
     // Blank printable form: neat line for offline applicant signature/date
@@ -455,7 +455,7 @@ export async function renderRegistrationFormCanvas(
   }
 
   // Center Official Seal
-  drawProggachorchaSeal(ctx, W / 2, footerY - 6, 86, '#064e3b');
+  drawProggachorchaSeal(ctx, W / 2, footerY - 6, 82, '#064e3b');
 
   // Right: Authorized "Nafi" signature strictly in Great Vibes
   ctx.textAlign = 'center';
@@ -481,7 +481,7 @@ export async function renderRegistrationFormCanvas(
   ctx.textAlign = 'center';
   ctx.fillStyle = '#475569';
   ctx.font = '600 19px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('proggachorcha.github.io/BCS-MCQ-', W / 2, H - 90);
+  ctx.fillText('proggachorcha.github.io/BCS-MCQ-', W / 2, H - 96);
 
   return canvas;
 }
@@ -491,11 +491,19 @@ export async function downloadRegistrationFormPdf(
   registration?: ContestRegistration,
 ): Promise<void> {
   const canvas = await renderRegistrationFormCanvas(contest, registration);
-  const imgData = canvas.toDataURL('image/png');
-  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  pdf.addImage(imgData, 'PNG', 0, 0, 210, 297, undefined, 'FAST');
+  const imgData = canvas.toDataURL('image/jpeg', 0.92);
+  const pdf = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+    compress: true,
+  });
+  pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
   const nameTag = registration ? registration.roll : 'Blank';
-  pdf.save(`RegistrationForm-${contest.id.slice(-5)}-${nameTag}.pdf`);
+  triggerBlobDownload(
+    pdf.output('blob'),
+    `RegistrationForm-${contest.id.slice(-5)}-${nameTag}.pdf`,
+  );
 }
 
 export async function downloadRegistrationFormPng(

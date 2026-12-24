@@ -14,8 +14,10 @@ import {
   LogIn,
   LogOut,
   MessageSquare,
+  Moon,
   Shield,
   ShieldCheck,
+  Sun,
   Trophy,
   User as UserIcon,
   X,
@@ -156,6 +158,16 @@ import type {
 
 const EDIT_SHEET_URL_KEY = 'qa_sheet_edit_url';
 const ADMIN_SEEN_NOTIFS_KEY = 'prg_admin_seen_notifs';
+const THEME_KEY = 'prg_theme';
+type ThemeMode = 'light' | 'dark';
+
+function readInitialTheme(): ThemeMode {
+  try {
+    return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
 
 function readInitialSeenNotifKeys(): string[] {
   try {
@@ -333,6 +345,7 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
 
   const [zoom, setZoom] = useState<number>(() => readInitialZoom());
+  const [theme, setTheme] = useState<ThemeMode>(() => readInitialTheme());
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -364,6 +377,21 @@ export default function App() {
       // ignore
     }
   }, [zoom]);
+
+  // Sync Dark / Light reading mode
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
 
   const adjustZoom = (delta: number, reset = false) => {
     setZoom((prev) =>
@@ -2333,6 +2361,9 @@ export default function App() {
       : []),
   ];
 
+  // Keep mobile bottom navigation to the 6 user tabs (Admin Panel lives in header)
+  const mobileNavItems = navItems.filter((item) => item.id !== 'up');
+
   const activeTab: TabId = tab === 'up' && !isAdmin ? 'lib' : tab;
   const adminActionableTickets = useMemo(
     () => adminFeedback.filter(isActionableAdminTicket),
@@ -2375,35 +2406,72 @@ export default function App() {
           {/* Sidebar (Desktop) / Compact Top Header (Mobile & Tablet) */}
           <aside className="no-print lg:sticky lg:top-8 space-y-4 pt-4 lg:pt-0">
             {/* Brand Card */}
-            <header className="hero-surface flex items-center justify-between gap-2 lg:block rounded-2xl px-4 py-3.5 lg:p-6 text-white">
+            <header className="hero-surface relative z-30 flex items-center justify-between gap-2 lg:block rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 lg:p-6 text-white">
               <div className="flex items-center justify-between gap-2 min-w-0 w-full">
-                <div className="flex items-center gap-3 min-w-0">
-                  <BrandMark className="h-11 w-11 shrink-0 drop-shadow-[0_4px_10px_rgba(0,0,0,0.28)]" />
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                  <BrandMark className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 drop-shadow-[0_4px_10px_rgba(0,0,0,0.28)]" />
                   <div className="min-w-0">
-                    <h1 className="text-[19px] font-bold tracking-tight text-white leading-snug whitespace-nowrap">
+                    <h1 className="text-[17px] sm:text-[18px] font-bold tracking-tight text-white leading-snug whitespace-nowrap">
                       প্রজ্ঞাচর্চা
                     </h1>
-                    <p className="text-xs text-white/80 leading-normal mt-0.5 truncate">
+                    <p className="text-[10.5px] sm:text-[11.5px] text-white/75 leading-normal mt-0.5 truncate">
                       প্রিলিমিনারি অনুশীলন ও মডেল টেস্ট
                     </p>
                   </div>
                 </div>
-                {isAdmin && (
+
+                <div className="flex items-center gap-1 shrink-0">
+                  {/* Dark Mode Quick Toggle */}
                   <button
                     type="button"
-                    onClick={() => setAdminNotifOpen(true)}
-                    aria-label="অ্যাডমিন নোটিফিকেশন"
-                    title="ইউজার টিকেট ও নোটিফিকেশন"
-                    className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/18 bg-white/10 text-white hover:bg-white/20 transition-colors cursor-pointer"
+                    onClick={toggleTheme}
+                    aria-label={theme === 'dark' ? 'দিনের মোড চালু করুন' : 'রাতের মোড চালু করুন'}
+                    title={theme === 'dark' ? 'দিনের মোড' : 'রাতের মোড (Dark Mode)'}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/80 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
                   >
-                    <Bell className="h-[18px] w-[18px]" />
-                    {unseenAdminNotifCount > 0 && (
-                      <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-brass px-1 text-[10px] font-bold text-[#11221c] shadow tabular-nums">
-                        {unseenAdminNotifCount > 99 ? '99+' : unseenAdminNotifCount}
-                      </span>
+                    {theme === 'dark' ? (
+                      <Sun className="h-4 w-4 text-[#f0d07a]" />
+                    ) : (
+                      <Moon className="h-4 w-4" />
                     )}
                   </button>
-                )}
+
+                  {/* Admin Quick Icon & Notification (owner admin only — clean icon-only controls) */}
+                  {isAdmin && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => goTab('up')}
+                        aria-label="অ্যাডমিন"
+                        title="অ্যাডমিন"
+                        className={`md:hidden relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                          activeTab === 'up'
+                            ? 'bg-white/16 text-[#f0d07a]'
+                            : 'text-white/80 hover:bg-white/10 hover:text-white'
+                        }`}
+                      >
+                        <Shield className="h-4 w-4" />
+                        {unreadFeedbackCount > 0 && (
+                          <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[#f0d07a]" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAdminNotifOpen(true)}
+                        aria-label="অ্যাডমিন নোটিফিকেশন"
+                        title="ইউজার টিকেট ও নোটিফিকেশন"
+                        className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/80 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+                      >
+                        <Bell className="h-4 w-4" />
+                        {unseenAdminNotifCount > 0 && (
+                          <span className="absolute top-1 right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-brass px-0.5 text-[9px] font-bold leading-none text-[#11221c] tabular-nums">
+                            {unseenAdminNotifCount > 99 ? '99+' : unseenAdminNotifCount}
+                          </span>
+                        )}
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
 
               {/* Compact Summary Stats */}
@@ -2452,7 +2520,7 @@ export default function App() {
                       className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
                         active
                           ? 'bg-white/12 text-[#f0d07a]'
-                          : 'bg-canvas text-ink-soft group-hover:bg-white group-hover:text-emerald-brand'
+                          : 'bg-canvas text-ink-soft group-hover:bg-surface group-hover:text-emerald-brand'
                       }`}
                     >
                       <Icon className="h-[17px] w-[17px]" />
@@ -2500,7 +2568,7 @@ export default function App() {
                       className="h-8 w-8 shrink-0 rounded-lg border border-line object-cover"
                     />
                   ) : (
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-canvas text-ink-soft group-hover:bg-white group-hover:text-bad transition-colors">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-canvas text-ink-soft group-hover:bg-surface group-hover:text-bad transition-colors">
                       <LogOut className="h-[17px] w-[17px]" />
                     </span>
                   )}
@@ -2519,7 +2587,7 @@ export default function App() {
                   onClick={() => openLoginModal('login')}
                   className="group flex flex-1 lg:flex-none items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-ink-muted transition-all duration-150 hover:bg-surface-subtle hover:text-ink whitespace-nowrap cursor-pointer"
                 >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-canvas text-ink-soft group-hover:bg-white group-hover:text-emerald-brand transition-colors">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-canvas text-ink-soft group-hover:bg-surface group-hover:text-emerald-brand transition-colors">
                     <LogIn className="h-[17px] w-[17px]" />
                   </span>
                   <span className="min-w-0">
@@ -2636,7 +2704,7 @@ export default function App() {
                       type="button"
                       onClick={() => setAppPasswordDismissed(true)}
                       aria-label="পরে করব"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-ok-line bg-white/70 text-ink-muted hover:bg-white hover:text-ink cursor-pointer"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-ok-line bg-surface/80 text-ink-muted hover:bg-surface-subtle hover:text-ink cursor-pointer"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -2674,6 +2742,12 @@ export default function App() {
                 onGoAdmin={() => goTab('up')}
                 onReportMistake={setReportTarget}
                 onOpenSubmitQuestion={() => setSubmitQuestionOpen(true)}
+                userStats={userStats}
+                userRank={userRank}
+                onGoContest={(contestId) => {
+                  if (contestId) setInitialContestId(contestId);
+                  goTab('contest');
+                }}
                 highlightQuestionRequest={highlightQuestionRequest}
               />
             )}
@@ -2969,48 +3043,50 @@ export default function App() {
               />
             )}
 
-            {/* Mobile Text Size Row */}
-            <div className="surface-card no-print mt-6 flex lg:hidden items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs text-ink-muted">
+            {/* Mobile & Tablet Text Size Control Bar (kept cleanly below content) */}
+            <div className="surface-card no-print mt-6 flex lg:hidden items-center justify-between gap-2 rounded-2xl px-4 py-2.5 text-xs text-ink-muted">
               <span className="font-semibold text-ink">লেখার মাপ</span>
-              <button
-                type="button"
-                onClick={() => adjustZoom(-0.1)}
-                className="h-7 px-2.5 rounded-lg border border-line bg-surface font-semibold text-ink hover:border-emerald-brand transition-colors cursor-pointer"
-              >
-                A−
-              </button>
-              <span className="w-10 text-center font-semibold text-ink tabular-nums">
-                {Math.round(zoom * 100)}%
-              </span>
-              <button
-                type="button"
-                onClick={() => adjustZoom(0.1)}
-                className="h-7 px-2.5 rounded-lg border border-line bg-surface font-semibold text-ink hover:border-emerald-brand transition-colors cursor-pointer"
-              >
-                A+
-              </button>
-              {zoom !== DEFAULT_ZOOM && (
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => adjustZoom(0, true)}
-                  className="ml-1 font-semibold text-emerald-brand hover:underline cursor-pointer"
+                  onClick={() => adjustZoom(-0.1)}
+                  className="h-8 px-3 rounded-lg border border-line bg-canvas text-xs font-semibold text-ink hover:border-emerald-brand transition-colors cursor-pointer"
                 >
-                  Reset
+                  A−
                 </button>
-              )}
+                <span className="w-11 text-center font-semibold text-ink tabular-nums">
+                  {Math.round(zoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => adjustZoom(0.1)}
+                  className="h-8 px-3 rounded-lg border border-line bg-canvas text-xs font-semibold text-ink hover:border-emerald-brand transition-colors cursor-pointer"
+                >
+                  A+
+                </button>
+                {zoom !== DEFAULT_ZOOM && (
+                  <button
+                    type="button"
+                    onClick={() => adjustZoom(0, true)}
+                    className="ml-1 font-semibold text-emerald-brand hover:underline cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
             </div>
           </main>
         </div>
       </div>
 
-      {/* Mobile Fixed Bottom Navigation (compact, <10% viewport height) */}
+      {/* Mobile Fixed Bottom Navigation (6 user tabs) */}
       <nav
         className="no-print md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-line bg-surface/95 backdrop-blur-md shadow-[0_-6px_24px_rgba(17,34,28,0.08)]"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
         aria-label="Mobile navigation"
       >
         <div className="flex items-stretch">
-          {navItems.map((item) => {
+          {mobileNavItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
             return (
@@ -3018,8 +3094,8 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => goTab(item.id)}
-                className={`relative flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 py-2 px-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
-                  active ? 'text-emerald-deep' : 'text-ink-soft hover:text-ink-muted'
+                className={`relative flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 py-2 px-0.5 text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                  active ? 'text-emerald-brand' : 'text-ink-soft hover:text-ink-muted'
                 }`}
               >
                 {active && (
@@ -3033,10 +3109,9 @@ export default function App() {
                     active ? 'text-emerald-brand scale-[1.06]' : 'text-ink-soft'
                   }`}
                 />
-                {item.id === 'up' && unreadFeedbackCount > 0 && (
-                  <span className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-amber-500" />
-                )}
-                <span className="truncate max-w-full leading-tight">{item.mobileBn || item.bn}</span>
+                <span className="truncate max-w-full leading-tight">
+                  {item.mobileBn || item.bn}
+                </span>
               </button>
             );
           })}
