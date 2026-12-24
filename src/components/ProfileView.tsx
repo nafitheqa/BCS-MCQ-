@@ -783,7 +783,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="text-base font-bold text-ink">গত ৭ দিনের অনুশীলন</h3>
-              <p className="text-xs text-ink-muted">প্রতিদিন অন্তত ১টি সেশন দিয়ে স্ট্রিক ধরে রাখুন</p>
             </div>
             <Flame className="h-5 w-5 text-amber-500 shrink-0" />
           </div>

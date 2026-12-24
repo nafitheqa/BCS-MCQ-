@@ -270,7 +270,7 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
               </span>
             </div>
             <p className="text-[11px] text-ink-muted truncate">
-              {todayDateLabel} · প্রতিদিন {toBanglaDigits(dailyQuestions.length)}টি বাছাইকৃত প্রশ্ন
+              {todayDateLabel}
             </p>
           </div>
         </div>
@@ -309,21 +309,16 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
         <div className="p-4 sm:p-5 space-y-3.5">
           {/* Completion summary banner */}
           {allCompleted && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brass-line bg-brass-tint px-3.5 py-2.5">
-              <div className="flex items-center gap-2 min-w-0">
-                <Trophy className="h-4 w-4 text-brass shrink-0" />
-                <span className="text-xs sm:text-[13px] font-bold text-ink tabular-nums">
-                  আজকের চ্যালেঞ্জ সম্পন্ন! স্কোর: {toBanglaDigits(correctCount)} / {toBanglaDigits(dailyQuestions.length)} ({toBanglaDigits(scorePct)}%)
-                </span>
-              </div>
-              <span className="text-[11px] font-medium text-ink-muted">
-                যেকোনো নম্বরে চাপ দিয়ে ব্যাখ্যা দেখুন
+            <div className="flex items-center gap-2 rounded-xl border border-brass-line bg-brass-tint px-3.5 py-2.5">
+              <Trophy className="h-4 w-4 text-brass shrink-0" />
+              <span className="text-xs sm:text-[13px] font-bold text-ink tabular-nums">
+                আজকের স্কোর: {toBanglaDigits(correctCount)} / {toBanglaDigits(dailyQuestions.length)} ({toBanglaDigits(scorePct)}%)
               </span>
             </div>
           )}
 
           {/* 1–10 Question Number Strip */}
-          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <div className="grid grid-cols-10 gap-1 sm:gap-1.5">
             {dailyQuestions.map((dq, idx) => {
               const p = state.picks[dq.id];
               const isDone = typeof p === 'number';
@@ -350,7 +345,7 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
                   type="button"
                   onClick={() => setActiveIdx(idx)}
                   aria-label={`প্রশ্ন ${idx + 1}`}
-                  className={`flex h-8 min-w-[32px] shrink-0 items-center justify-center rounded-lg border px-2 text-xs font-bold tabular-nums transition-all cursor-pointer active:scale-95 ${cls}`}
+                  className={`flex h-8 w-full min-w-0 items-center justify-center rounded-lg border px-0 text-[11.5px] sm:text-xs font-bold tabular-nums transition-all cursor-pointer active:scale-95 ${cls}`}
                 >
                   {toBanglaDigits(idx + 1)}
                 </button>

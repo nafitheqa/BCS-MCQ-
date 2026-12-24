@@ -426,9 +426,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             >
               আজকের অনুশীলন শুরু করুন
             </h2>
-            <p className="max-w-2xl text-[13.5px] leading-relaxed text-ink-muted">
-              বিষয়ভিত্তিক প্রশ্নব্যাংক থেকে অনুশীলন করুন অথবা সময় ও নেগেটিভ মার্কিংসহ পূর্ণাঙ্গ মডেল টেস্ট দিন।
-            </p>
           </div>
 
           {/* Quick Start Action Tiles */}
@@ -807,10 +804,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         <div className="surface-card animate-card-rise flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border-brass-line bg-brass-tint/70 p-4">
           <div className="min-w-0">
             <p className="text-sm font-bold text-ink">
-              বুকমার্ক করা {toBanglaDigits(filteredQuestions.length)}টি প্রশ্ন দিয়ে পরীক্ষা দিন
-            </p>
-            <p className="mt-0.5 text-xs text-ink-muted">
-              সংরক্ষিত প্রশ্নগুলো থেকে সরাসরি মডেল টেস্ট বা ব্যাখ্যাসহ অনুশীলন শুরু করুন।
+              বুকমার্ক করা {toBanglaDigits(filteredQuestions.length)}টি প্রশ্ন
             </p>
           </div>
           <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
@@ -1239,19 +1233,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       )}
 
       {/* Printable Guide Book Banner */}
-      <section className="surface-card flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl p-6">
-        <div className="max-w-lg">
-          <h3 className="text-lg font-bold text-ink">
-            Guide Book (PDF) · গাইড বই হিসেবে সংরক্ষণ
-          </h3>
-          <p className="mt-1 text-sm text-ink-muted leading-relaxed">
-            সব বা নির্দিষ্ট বিষয়ের প্রশ্ন ও উত্তর দুই-কলামের A4 বইয়ের মতো সাজিয়ে Preview দেখুন এবং সরাসরি PDF হিসেবে সেভ করুন।
-          </p>
-        </div>
+      <section className="surface-card flex items-center justify-between gap-4 rounded-2xl px-5 py-4">
+        <h3 className="text-base font-bold text-ink">
+          Guide Book (PDF)
+        </h3>
         <button
           type="button"
           onClick={onOpenGuide}
-          className="btn-primary h-11 px-6 text-sm shrink-0"
+          className="btn-primary h-10 px-5 text-sm shrink-0"
         >
           <FileDown className="h-4 w-4" />
           গাইড বানান
@@ -1260,12 +1249,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
       {/* Admin Backup Card */}
       {isAdmin && (
-        <section className="surface-card rounded-2xl p-6">
+        <section className="surface-card rounded-2xl p-5">
           <h3 className="text-base font-bold text-ink">Backup ও ডেটা ব্যবস্থাপনা</h3>
-          <p className="mt-1 text-sm text-ink-muted">
-            Browser data মুছলে ইতিহাস হারিয়ে যেতে পারে। নিয়মিত backup রেখে দিন।
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2.5">
+          <div className="mt-3.5 flex flex-wrap gap-2.5">
             <button
               type="button"
               onClick={onBackup}

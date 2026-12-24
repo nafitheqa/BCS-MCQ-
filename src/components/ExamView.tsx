@@ -948,9 +948,6 @@ export const ExamView: React.FC<ExamViewProps> = ({
             <h2 className="text-xl sm:text-2xl font-bold text-ink">
               পরীক্ষা ও অনুশীলন সাজান
             </h2>
-            <p className="mt-1 text-[13.5px] sm:text-sm text-ink-muted" style={{ textWrap: 'balance' }}>
-              পছন্দের মোড, বিষয় ও সময় বেছে শুরু করুন।
-            </p>
           </div>
           <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
             {onStartBookmarkExam && (
@@ -1005,11 +1002,8 @@ export const ExamView: React.FC<ExamViewProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-sm font-bold text-ink">
                 <Bookmark className="h-4 w-4 text-brass fill-current shrink-0" />
-                <span>বুকমার্ক করা {toBanglaDigits(bookmarkedIds.length)}টি প্রশ্ন প্রস্তুত</span>
+                <span>বুকমার্ক করা {toBanglaDigits(bookmarkedIds.length)}টি প্রশ্ন</span>
               </div>
-              <p className="mt-0.5 text-xs text-ink-muted">
-                সংরক্ষিত প্রশ্নগুলোর ওপর সরাসরি মডেল টেস্ট বা ব্যাখ্যাসহ অনুশীলন দিন।
-              </p>
             </div>
             <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
               <button
@@ -1041,13 +1035,13 @@ export const ExamView: React.FC<ExamViewProps> = ({
             <button
               type="button"
               onClick={() => onSetupChange({ ...setup, mode: 'practice' })}
-              className={`rounded-2xl border-2 p-4 sm:p-5 text-left transition-all duration-150 cursor-pointer ${
+              className={`rounded-2xl border-2 px-4 py-3.5 sm:p-4 text-left transition-all duration-150 cursor-pointer ${
                 setup.mode === 'practice'
                   ? 'border-emerald-brand bg-emerald-tint/60 shadow-[0_6px_18px_-8px_rgba(4,108,78,0.28)]'
                   : 'border-line bg-surface hover:border-line-strong hover:shadow-[var(--shadow-card)]'
               }`}
             >
-              <div className="flex items-center gap-2 text-base font-bold text-ink">
+              <div className="flex items-center gap-2 text-[15px] font-bold text-ink">
                 <BookOpenCheck
                   className={`h-4 w-4 ${
                     setup.mode === 'practice'
@@ -1057,21 +1051,18 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 />
                 Practice · অনুশীলন
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
-                প্রতিটি উত্তরের পরেই তাৎক্ষণিক সঠিক/ভুল যাচাই ও বিস্তারিত সমাধান দেখুন।
-              </p>
             </button>
 
             <button
               type="button"
               onClick={() => onSetupChange({ ...setup, mode: 'exam' })}
-              className={`rounded-2xl border-2 p-4 sm:p-5 text-left transition-all duration-150 cursor-pointer ${
+              className={`rounded-2xl border-2 px-4 py-3.5 sm:p-4 text-left transition-all duration-150 cursor-pointer ${
                 setup.mode === 'exam'
                   ? 'border-emerald-brand bg-emerald-tint/60 shadow-[0_6px_18px_-8px_rgba(4,108,78,0.28)]'
                   : 'border-line bg-surface hover:border-line-strong hover:shadow-[var(--shadow-card)]'
               }`}
             >
-              <div className="flex items-center gap-2 text-base font-bold text-ink">
+              <div className="flex items-center gap-2 text-[15px] font-bold text-ink">
                 <Timer
                   className={`h-4 w-4 ${
                     setup.mode === 'exam' ? 'text-emerald-brand' : 'text-ink-soft'
@@ -1079,9 +1070,6 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 />
                 Exam · মডেল টেস্ট
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
-                নির্ধারিত সময়সীমা, নেগেটিভ মার্কিং এবং শেষে পূর্ণাঙ্গ বিশ্লেষণসহ ফলাফল।
-              </p>
             </button>
           </div>
         </div>
@@ -1210,11 +1198,9 @@ export const ExamView: React.FC<ExamViewProps> = ({
         </div>
 
         {/* Always-on shuffle policy notice */}
-        <div className="flex items-start gap-2.5 rounded-xl border border-emerald-brand/25 bg-emerald-tint/50 px-3.5 py-2.5 text-xs font-medium text-emerald-deep">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-brand" />
-          <span>
-            প্রতিটি পরীক্ষা ও অনুশীলনে প্রশ্ন এবং অপশন + সঠিক উত্তরের ক্রম সবসময় স্বয়ংক্রিয়ভাবে এলোমেলো (Shuffle) থাকবে।
-          </span>
+        <div className="flex items-center gap-2 text-xs font-medium text-emerald-brand">
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+          <span>প্রশ্ন ও অপশন স্বয়ংক্রিয়ভাবে এলোমেলো থাকে।</span>
         </div>
 
         {setupError && (
