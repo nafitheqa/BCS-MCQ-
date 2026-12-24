@@ -7,6 +7,7 @@ import {
   EyeOff,
   Flag,
   Layers,
+  List,
   RotateCcw,
   Shuffle,
   X,
@@ -33,6 +34,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
   onReportMistake,
 }) => {
   const [shuffled, setShuffled] = useState(false);
+  const [viewMode, setViewMode] = useState<'card' | 'oneliner'>('card');
   const [reviewOnlyMode, setReviewOnlyMode] = useState(false);
   const [deck, setDeck] = useState<Question[]>([]);
   const [index, setIndex] = useState(0);
@@ -92,11 +94,11 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onCloseRef.current();
-      } else if (e.key === 'ArrowRight') {
+      } else if (viewMode === 'card' && e.key === 'ArrowRight') {
         goNext();
-      } else if (e.key === 'ArrowLeft') {
+      } else if (viewMode === 'card' && e.key === 'ArrowLeft') {
         goPrev();
-      } else if ((e.key === ' ' || e.key === 'Enter') && !finished) {
+      } else if (viewMode === 'card' && (e.key === ' ' || e.key === 'Enter') && !finished) {
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag === 'BUTTON') return;
         e.preventDefault();
@@ -190,8 +192,21 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
+              onClick={() => setViewMode((m) => (m === 'card' ? 'oneliner' : 'card'))}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                viewMode === 'oneliner'
+                  ? 'border-emerald-brand bg-emerald-tint text-emerald-deep'
+                  : 'border-line bg-surface text-ink-muted hover:text-ink'
+              }`}
+              title="কার্ড বা ওয়ান-লাইনার মোড"
+            >
+              <List className="h-3.5 w-3.5" />
+              {viewMode === 'oneliner' ? 'কার্ড মোড' : 'ওয়ান-লাইনার'}
+            </button>
+            <button
+              type="button"
               onClick={() => setShuffled((s) => !s)}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
                 shuffled
                   ? 'border-emerald-brand bg-emerald-tint text-emerald-deep'
                   : 'border-line bg-surface text-ink-muted hover:text-ink'
@@ -205,15 +220,15 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="বন্ধ করুন"
-              className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-subtle hover:text-ink"
+              className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-subtle hover:text-ink cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        {/* Status & Progress Bar */}
-        {deck.length > 0 && (
+        {/* Status & Progress Bar (Card Mode) */}
+        {deck.length > 0 && viewMode === 'card' && (
           <div className="border-b border-line bg-canvas px-4 py-2.5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-bold text-ink tabular-nums">
@@ -234,11 +249,67 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
           </div>
         )}
 
-        {/* Main Card Stage */}
+        {/* Main Card / One-liner Stage */}
         <div className="flex-1 overflow-auto bg-[#f6f3ea] dark:bg-canvas p-4 sm:p-6">
           {!deck.length ? (
             <div className="rounded-2xl border border-line bg-surface p-10 text-center text-sm text-ink-muted">
               রিভিশনের জন্য কোনো প্রশ্ন পাওয়া যায়নি।
+            </div>
+          ) : viewMode === 'oneliner' ? (
+            <div className="space-y-2.5">
+              {deck.slice(0, 200).map((item, idx) => (
+                <article
+                  key={item.id}
+                  className="rounded-xl border border-line bg-surface p-3.5 sm:p-4 space-y-2 shadow-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <span className="inline-block rounded bg-emerald-tint px-2 py-0.5 text-[10.5px] font-semibold text-emerald-deep mb-1">
+                        {toBanglaDigits(idx + 1)}. {item.cat}
+                      </span>
+                      <h4 className="text-sm font-bold leading-snug text-ink whitespace-pre-wrap">
+                        <MathText text={item.q} cat={item.cat} />
+                      </h4>
+                    </div>
+                    {onReportMistake && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onReportMistake({
+                            questionId: item.id,
+                            questionCat: item.cat,
+                            questionText: item.q,
+                            questionRef: `ওয়ান-লাইনার · ${item.cat} · #${idx + 1}`,
+                            source: 'library',
+                          })
+                        }
+                        className="shrink-0 rounded-md p-1 text-ink-soft hover:bg-bad-bg hover:text-bad cursor-pointer"
+                        title="ভুল রিপোর্ট"
+                      >
+                        <Flag className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="rounded-lg border border-ok-line bg-ok-bg px-3 py-1.5 text-xs font-bold text-ok">
+                    উত্তর:{' '}
+                    <MathText
+                      text={item.opts[item.ans] || ''}
+                      cat={item.cat}
+                    />
+                  </div>
+                  {item.exp && (
+                    <div className="rounded-lg border border-brass-line bg-brass-tint px-3 py-1.5 text-xs leading-relaxed text-ink whitespace-pre-wrap">
+                      <span className="font-bold text-[#7c5308] dark:text-brass">ব্যাখ্যা: </span>
+                      <MathText text={item.exp} cat={item.cat} />
+                    </div>
+                  )}
+                </article>
+              ))}
+              {deck.length > 200 && (
+                <p className="text-center text-xs text-ink-muted py-2">
+                  প্রথম {toBanglaDigits(200)}টি ওয়ান-লাইনার দেখানো হয়েছে — বিষয় ফিল্টার করে পড়ুন।
+                </p>
+              )}
             </div>
           ) : finished ? (
             <div className="rounded-2xl border border-line bg-surface p-6 sm:p-8 text-center shadow-sm space-y-5">
@@ -426,8 +497,8 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
           ) : null}
         </div>
 
-        {/* Bottom Controls */}
-        {deck.length > 0 && !finished && (
+        {/* Bottom Controls (Card Mode only) */}
+        {deck.length > 0 && !finished && viewMode === 'card' && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface px-4 py-3">
             <button
               type="button"

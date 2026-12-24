@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  ClipboardCheck,
   Download,
   Eye,
   EyeOff,
@@ -17,6 +18,7 @@ import {
   Timer,
   Trash2,
   Upload,
+  WifiOff,
   X,
   Pencil,
   AlertCircle,
@@ -99,6 +101,10 @@ interface LibraryViewProps {
   onChangeDailyGoal: (goal: number) => void;
   appZoom?: number;
   onSetAppZoom?: (zoom: number) => void;
+  onOpenSyllabus?: () => void;
+  offlinePackCount?: number;
+  offlineQueueCount?: number;
+  onSaveOfflinePack?: () => void;
 }
 
 const PAGE_STEP = 60;
@@ -147,6 +153,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onChangeDailyGoal,
   appZoom = 1,
   onSetAppZoom,
+  onOpenSyllabus,
+  offlinePackCount = 0,
+  offlineQueueCount = 0,
+  onSaveOfflinePack,
 }) => {
   const [visibleLimit, setVisibleLimit] = useState(PAGE_STEP);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -515,7 +525,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <Swords className="h-4 w-4 shrink-0 text-brass" />
               <span className="text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
                 <span className="sm:hidden">চ্যালেঞ্জ</span>
-                <span className="hidden sm:inline">১-বনাম-১ চ্যালেঞ্জ</span>
+                <span className="hidden sm:inline">লাইভ চ্যালেঞ্জ</span>
               </span>
             </button>
           </div>
@@ -563,15 +573,46 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
       {/* Sync Bar & Quick Actions */}
       <div className="surface-card flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl p-4 text-sm overflow-hidden">
-        <div className="flex items-center gap-2 text-ink-muted min-w-0">
+        <div className="flex flex-wrap items-center gap-2 text-ink-muted min-w-0">
           <span className="truncate text-[13.5px] font-medium">
             Google Sheet সিঙ্ক · শেষ: {formatRelativeTime(sync.last)}
           </span>
+          {offlinePackCount > 0 && (
+            <span className="text-[11.5px] font-semibold text-emerald-brand tabular-nums shrink-0">
+              · অফলাইন প্যাক: {toBanglaDigits(offlinePackCount)}
+            </span>
+          )}
+          {offlineQueueCount > 0 && (
+            <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-warn tabular-nums shrink-0">
+              <WifiOff className="h-3 w-3" />
+              সিঙ্ক বাকি: {toBanglaDigits(offlineQueueCount)}
+            </span>
+          )}
           {syncStatus === 'er' && (
             <span className="font-semibold text-bad shrink-0">· সমস্যা</span>
           )}
         </div>
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:justify-end">
+          {onOpenSyllabus && (
+            <button
+              type="button"
+              onClick={onOpenSyllabus}
+              className="btn-secondary w-full sm:w-auto min-h-[42px] px-3 sm:px-3.5 text-[13px]"
+            >
+              <ClipboardCheck className="h-4 w-4 text-emerald-brand shrink-0" />
+              <span className="truncate">সিলেবাস</span>
+            </button>
+          )}
+          {onSaveOfflinePack && (
+            <button
+              type="button"
+              onClick={onSaveOfflinePack}
+              className="btn-secondary w-full sm:w-auto min-h-[42px] px-3 sm:px-3.5 text-[13px]"
+            >
+              <Download className="h-4 w-4 text-emerald-brand shrink-0" />
+              <span className="truncate">অফলাইন প্যাক</span>
+            </button>
+          )}
           {onOpenSubmitQuestion && (
             <button
               type="button"

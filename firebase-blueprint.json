@@ -705,7 +705,7 @@
     },
     "LiveChallenge": {
       "title": "LiveChallenge",
-      "description": "Shared 1v1 live challenge room storing zero PII and deterministic question IDs for up to two participants.",
+      "description": "Shared 1v1 or 2-5 player live challenge room storing zero PII and deterministic question IDs.",
       "type": "object",
       "properties": {
         "code": { "type": "string", "maxLength": 12 },
@@ -714,10 +714,12 @@
         "questionCount": { "type": "number" },
         "neg": { "type": "number" },
         "timeLimitMin": { "type": "number" },
+        "maxPlayers": { "type": "number" },
         "creatorUid": { "type": "string", "maxLength": 128 },
         "creatorName": { "type": "string", "maxLength": 60 },
         "creatorUsername": { "type": "string", "maxLength": 24 },
         "participantUids": { "type": "array" },
+        "hiddenByUids": { "type": "array" },
         "status": { "type": "string", "enum": ["open", "active", "completed"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -726,6 +728,18 @@
         "code", "label", "questionIds", "questionCount", "neg", "timeLimitMin",
         "creatorUid", "creatorName", "participantUids", "status", "createdAt", "updatedAt"
       ]
+    },
+    "ChallengeCodeEntry": {
+      "title": "ChallengeCodeEntry",
+      "description": "Direct room-code to challengeId lookup doc (get-only, list blocked).",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 12 },
+        "roomId": { "type": "string", "maxLength": 128 },
+        "creatorUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "roomId", "creatorUid", "createdAt"]
     },
     "LiveChallengePlayer": {
       "title": "LiveChallengePlayer",
@@ -839,11 +853,15 @@
     },
     "/challenges/{challengeId}": {
       "schema": { "$ref": "#/entities/LiveChallenge" },
-      "description": "1v1 live challenge rooms with deterministic question IDs and up to two participants."
+      "description": "1v1 and 2-5 player live challenge rooms with deterministic question IDs."
+    },
+    "/challengeCodes/{code}": {
+      "schema": { "$ref": "#/entities/ChallengeCodeEntry" },
+      "description": "Exact-code room lookup documents (get-only, zero list scraping)."
     },
     "/challenges/{challengeId}/players/{playerUid}": {
       "schema": { "$ref": "#/entities/LiveChallengePlayer" },
-      "description": "Live scorecard docs per participant in a 1v1 challenge room."
+      "description": "Live scorecard docs per participant in a challenge room."
     }
   }
 }

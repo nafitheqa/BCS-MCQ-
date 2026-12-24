@@ -160,6 +160,19 @@ import {
   triggerHaptic,
   type ChallengePayload,
 } from './lib/studyTools';
+import { SyllabusTrackerModal } from './components/SyllabusTrackerModal';
+import {
+  analyzeWeakSubjects,
+  buildBcs200MockExam,
+  buildWeaknessFocusPool,
+  enqueueOfflineSession,
+  getSyllabusCoveragePct,
+  loadOfflineQuestionPack,
+  loadOfflineSessionQueue,
+  loadSyllabusDoneMap,
+  saveOfflineQuestionPack,
+  saveOfflineSessionQueue,
+} from './lib/bcsFeatures';
 import { Toast } from './components/Toast';
 import type {
   ActiveSession,
@@ -229,9 +242,29 @@ function readInitialZoom(): number {
 }
 
 export default function App() {
-  const [db, setDb] = useState<AppDB>(() => loadDB());
+  const [db, setDb] = useState<AppDB>(() => {
+    const loaded = loadDB();
+    if (!loaded.questions.length) {
+      const pack = loadOfflineQuestionPack();
+      if (pack?.questions.length) {
+        return { ...loaded, questions: pack.questions };
+      }
+    }
+    return loaded;
+  });
   const dbRef = useRef(db);
   dbRef.current = db;
+
+  const [syllabusOpen, setSyllabusOpen] = useState(false);
+  const [syllabusCoverage, setSyllabusCoverage] = useState(() =>
+    getSyllabusCoveragePct(loadSyllabusDoneMap()),
+  );
+  const [offlinePackCount, setOfflinePackCount] = useState<number>(
+    () => loadOfflineQuestionPack()?.count || loadDB().questions.length,
+  );
+  const [offlineQueueCount, setOfflineQueueCount] = useState<number>(
+    () => loadOfflineSessionQueue().length,
+  );
 
   const [initialContestId, setInitialContestId] = useState<string | null>(() => {
     try {
@@ -466,6 +499,54 @@ export default function App() {
   const setExactZoom = useCallback((nextZoom: number) => {
     setZoom(Math.min(1.3, Math.max(0.85, Math.round(nextZoom * 100) / 100)));
   }, []);
+
+  useEffect(() => {
+    setSyllabusCoverage(getSyllabusCoveragePct(loadSyllabusDoneMap()));
+  }, [syllabusOpen]);
+
+  const flushOfflineSessions = useCallback(
+    async (activeUser: User) => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const queued = loadOfflineSessionQueue();
+      if (!queued.length) return;
+      const remaining: HistoryEntry[] = [];
+      const synced: HistoryEntry[] = [];
+      for (const item of queued) {
+        try {
+          const savedId = await saveCloudSession(activeUser.uid, item);
+          synced.push({ ...item, id: savedId });
+        } catch {
+          remaining.push(item);
+        }
+      }
+      saveOfflineSessionQueue(remaining);
+      setOfflineQueueCount(remaining.length);
+      if (synced.length > 0) {
+        setCloudHistory((prev) => {
+          const seen = new Set(prev.map((x) => x.d));
+          const merged = [...synced.filter((x) => !seen.has(x.d)), ...prev]
+            .sort((a, b) => b.d - a.d)
+            .slice(0, 100);
+          return merged;
+        });
+        showToast(`অফলাইনের ${synced.length}টি পরীক্ষা ক্লাউডে সিঙ্ক হয়েছে!`);
+      }
+    },
+    [showToast],
+  );
+
+  useEffect(() => {
+    if (user) {
+      void flushOfflineSessions(user);
+    }
+    const onOnline = () => {
+      if (userRef.current) {
+        void flushOfflineSessions(userRef.current);
+      }
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [user, flushOfflineSessions]);
 
   // Pre-select all categories once questions first load
   useEffect(() => {
@@ -1521,6 +1602,8 @@ export default function App() {
             msg: result.msg,
           },
         }));
+        const pack = saveOfflineQuestionPack(result.questions);
+        if (pack) setOfflinePackCount(pack.count);
         if (!silent) {
           showToast(`সিঙ্ক সম্পন্ন: মোট ${result.questions.length}টি প্রশ্ন`);
         }
@@ -1743,17 +1826,25 @@ export default function App() {
           void syncUserLeaderboard(nextList, activeUser);
           return nextList;
         });
-        void saveCloudSession(activeUser.uid, entry)
-          .then((savedId) => {
-            setCloudHistory((prev) =>
-              prev.map((item) =>
-                item.d === entry.d && !item.id ? { ...item, id: savedId } : item,
-              ),
-            );
-          })
-          .catch(() => {
-            showToast('ক্লাউডে সেভ করা যায়নি। ইন্টারনেট সংযোগ দেখুন।');
-          });
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          const q = enqueueOfflineSession(entry);
+          setOfflineQueueCount(q.length);
+          showToast('অফলাইনে সংরক্ষিত হয়েছে — অনলাইন হলে সিঙ্ক হবে।');
+        } else {
+          void saveCloudSession(activeUser.uid, entry)
+            .then((savedId) => {
+              setCloudHistory((prev) =>
+                prev.map((item) =>
+                  item.d === entry.d && !item.id ? { ...item, id: savedId } : item,
+                ),
+              );
+            })
+            .catch(() => {
+              const q = enqueueOfflineSession(entry);
+              setOfflineQueueCount(q.length);
+              showToast('অফলাইন কিউতে রাখা হয়েছে — ইন্টারনেট এলে ক্লাউডে সেভ হবে।');
+            });
+        }
       } else {
         persistDB((prev) => ({
           ...prev,
@@ -2472,6 +2563,95 @@ export default function App() {
     [db.questions, approvedSubmitted],
   );
 
+  const weakSubjects = useMemo(
+    () => analyzeWeakSubjects(displayedHistory, allQuestions, mistakeIds),
+    [displayedHistory, allQuestions, mistakeIds],
+  );
+
+  const handleSaveOfflinePack = useCallback(() => {
+    if (!allQuestions.length) {
+      showToast('অফলাইন প্যাক সেভ করার জন্য কোনো প্রশ্ন পাওয়া যায়নি।');
+      return;
+    }
+    const pack = saveOfflineQuestionPack(allQuestions);
+    if (pack) {
+      setOfflinePackCount(pack.count);
+      showToast(`অফলাইন প্যাক প্রস্তুত: ${pack.count}টি প্রশ্ন অফলাইনেও চলবে!`);
+    } else {
+      showToast('ব্রাউজার স্টোরেজ পূর্ণ — কিছু ডেটা খালি করে আবার চেষ্টা করুন।');
+    }
+  }, [allQuestions, showToast]);
+
+  const handleStartBcs200Mock = useCallback(() => {
+    if (!allQuestions.length) {
+      showToast('মক টেস্ট শুরু করার জন্য প্রশ্নব্যাংক লোড হতে দিন।');
+      return;
+    }
+    const built = buildBcs200MockExam(allQuestions);
+    if (!built.questions.length) return;
+    activeExamRoomIdRef.current = null;
+    startSession(built.questions, {
+      ...setup,
+      cats: Array.from(new Set(built.questions.map((q) => q.cat))),
+      mode: 'exam',
+      n: String(built.questions.length),
+      min: '120',
+      neg: '0.5',
+      shuf: false,
+      sopt: true,
+    });
+    showToast(`২০০ নম্বরের বিসিএস প্রিলি মক শুরু হয়েছে (${built.questions.length}টি প্রশ্ন · ১২০ মিনিট)`);
+  }, [allQuestions, setup, showToast, startSession]);
+
+  const handleStartWeaknessFocus = useCallback(() => {
+    const pool = buildWeaknessFocusPool(allQuestions, weakSubjects, mistakeIds, 20);
+    if (!pool.length) {
+      showToast('দুর্বল বিষয়ের জন্য পর্যাপ্ত প্রশ্ন পাওয়া যায়নি।');
+      return;
+    }
+    activeExamRoomIdRef.current = null;
+    startSession(pool, {
+      ...setup,
+      cats: Array.from(new Set(pool.map((q) => q.cat))),
+      mode: 'practice',
+      n: String(pool.length),
+      min: '',
+      neg: '0',
+      shuf: true,
+      sopt: true,
+    });
+    showToast(`দুর্বল বিষয়ের ${pool.length}টি প্রশ্ন নিয়ে অনুশীলন শুরু হয়েছে!`);
+  }, [allQuestions, mistakeIds, setup, showToast, startSession, weakSubjects]);
+
+  const handleStartTopicPractice = useCallback(
+    (keywords: string[], title: string) => {
+      const matched = shuffleArray(
+        allQuestions.filter((q) => {
+          const low = q.cat.toLowerCase();
+          return keywords.some((kw) => low.includes(kw.toLowerCase()));
+        }),
+      );
+      const pool = (matched.length ? matched : shuffleArray(allQuestions)).slice(0, 20);
+      if (!pool.length) {
+        showToast('অনুশীলনের জন্য প্রশ্ন পাওয়া যায়নি।');
+        return;
+      }
+      activeExamRoomIdRef.current = null;
+      startSession(pool, {
+        ...setup,
+        cats: Array.from(new Set(pool.map((q) => q.cat))),
+        mode: 'practice',
+        n: String(pool.length),
+        min: '',
+        neg: '0',
+        shuf: true,
+        sopt: true,
+      });
+      showToast(`${title}: ${pool.length}টি প্রশ্ন নিয়ে অনুশীলন শুরু!`);
+    },
+    [allQuestions, setup, showToast, startSession],
+  );
+
   const handleStartBookmarkExam = useCallback(
     (mode: 'practice' | 'exam', customQs?: Question[]) => {
       const bmSet = new Set(bookmarkedIds);
@@ -2583,7 +2763,7 @@ export default function App() {
           if (!room.participantUids.includes(activeUser.uid)) {
             const joinRes = await joinChallengeRoom(room, activeUser);
             if (joinRes.status === 'full') {
-              showToast('এই চ্যালেঞ্জ রুমটি পূর্ণ (২/২)।');
+              showToast('এই চ্যালেঞ্জ রুমটি পূর্ণ।');
               return;
             }
             readyRoom = joinRes.room;
@@ -3044,6 +3224,10 @@ export default function App() {
                 }}
                 appZoom={zoom}
                 onSetAppZoom={setExactZoom}
+                onOpenSyllabus={() => setSyllabusOpen(true)}
+                offlinePackCount={offlinePackCount}
+                offlineQueueCount={offlineQueueCount}
+                onSaveOfflinePack={handleSaveOfflinePack}
               />
             )}
 
@@ -3134,6 +3318,10 @@ export default function App() {
                 onClearActiveChallenge={clearActiveChallengeAll}
                 creatorName={sanitizePublicDisplayName(user?.displayName || userUsername || 'বন্ধু')}
                 onToast={showToast}
+                weakSubjects={weakSubjects}
+                onStartBcs200Mock={handleStartBcs200Mock}
+                onStartWeaknessFocus={handleStartWeaknessFocus}
+                onOpenSyllabus={() => setSyllabusOpen(true)}
               />
             )}
 
@@ -3244,6 +3432,10 @@ export default function App() {
                 onOpenMistakeNotebook={() => setMistakeModalOpen(true)}
                 mistakeCount={mistakeIds.length}
                 onOpenFeedback={openFeedbackModal}
+                weakSubjects={weakSubjects}
+                onStartWeaknessFocus={handleStartWeaknessFocus}
+                onOpenSyllabus={() => setSyllabusOpen(true)}
+                syllabusCoverage={syllabusCoverage}
               />
             )}
 
@@ -3653,7 +3845,15 @@ export default function App() {
         onToast={showToast}
       />
 
-      {/* Incoming 1v1 Challenge Accept Banner */}
+      <SyllabusTrackerModal
+        open={syllabusOpen}
+        onClose={() => setSyllabusOpen(false)}
+        history={displayedHistory}
+        onStartTopicPractice={handleStartTopicPractice}
+        onToast={showToast}
+      />
+
+      {/* Incoming Live Challenge Accept Banner */}
       {(activeChallenge || activeRoomId) &&
         (!session || !session.live) &&
         activeTab !== 'exam' &&
@@ -3661,7 +3861,7 @@ export default function App() {
           <div className="fixed bottom-[76px] left-3 right-3 z-40 mx-auto max-w-lg rounded-2xl border border-brass-line bg-surface p-3.5 shadow-xl flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs font-bold text-brass">
-                {activeRoom ? `লাইভ ১-বনাম-১ চ্যালেঞ্জ · #${activeRoom.code}` : '১-বনাম-১ চ্যালেঞ্জ আমন্ত্রণ!'}
+                {activeRoom ? `লাইভ চ্যালেঞ্জ · #${activeRoom.code}` : 'লাইভ চ্যালেঞ্জ আমন্ত্রণ!'}
               </p>
               <p className="truncate text-xs text-ink-muted">
                 {activeRoom

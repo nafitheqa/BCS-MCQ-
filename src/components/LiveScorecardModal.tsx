@@ -5,26 +5,33 @@ import {
   Clock,
   Copy,
   Crown,
+  Download,
+  MinusCircle,
   Play,
   RefreshCw,
   Share2,
   Swords,
+  Users,
   X,
   XCircle,
-  MinusCircle,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
   buildChallengeRoomUrl,
   fetchChallengeRoom,
   joinChallengeRoom,
+  rankChallengePlayers,
   resolveChallengeWinner,
   subscribeChallengePlayers,
   subscribeChallengeRoom,
   type LiveChallenge,
   type LiveChallengePlayer,
 } from '../lib/challengesApi';
-import { toBanglaDigits } from '../lib/bangladesh';
+import {
+  ensureAppFontsLoaded,
+  toBanglaDigits,
+  triggerBlobDownload,
+} from '../lib/bangladesh';
 
 interface LiveScorecardModalProps {
   open: boolean;
@@ -45,6 +52,133 @@ function formatMmSs(secs: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+async function renderScorecardPng(
+  room: LiveChallenge,
+  ranked: LiveChallengePlayer[],
+  winnerUid?: string,
+): Promise<Blob> {
+  await ensureAppFontsLoaded(true);
+  const rowCount = Math.max(2, ranked.length);
+  const W = 1200;
+  const H = 310 + rowCount * 124 + 90;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas unavailable');
+
+  // Warm parchment background
+  ctx.fillStyle = '#f3ecdd';
+  ctx.fillRect(0, 0, W, H);
+
+  // Outer card frame
+  ctx.fillStyle = '#fdf7eb';
+  ctx.strokeStyle = '#d4c3a3';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(28, 28, W - 56, H - 56, 28);
+  ctx.fill();
+  ctx.stroke();
+
+  // Top emerald header bar
+  ctx.fillStyle = '#064e3b';
+  ctx.beginPath();
+  ctx.roundRect(28, 28, W - 56, 152, [28, 28, 0, 0]);
+  ctx.fill();
+
+  ctx.fillStyle = '#f5d27b';
+  ctx.font = '700 22px "Noto Sans Bengali", sans-serif';
+  ctx.fillText(
+    room.maxPlayers > 2
+      ? `প্রজ্ঞাচর্চা · গ্রুপ লাইভ স্কোরকার্ড (#${room.code})`
+      : `প্রজ্ঞাচর্চা · ১-বনাম-১ লাইভ স্কোরকার্ড (#${room.code})`,
+    72,
+    84,
+  );
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '700 34px "Noto Sans Bengali", sans-serif';
+  ctx.fillText(
+    `${room.label} · ${toBanglaDigits(room.questionCount)}টি প্রশ্ন`,
+    72,
+    136,
+  );
+
+  let y = 220;
+  ranked.forEach((p, idx) => {
+    const isWin = winnerUid && p.uid === winnerUid;
+    ctx.fillStyle = isWin ? '#f8eed3' : '#f7f0e0';
+    ctx.strokeStyle = isWin ? '#c49635' : '#e0d3bb';
+    ctx.lineWidth = isWin ? 3 : 2;
+    ctx.beginPath();
+    ctx.roundRect(64, y, W - 128, 104, 18);
+    ctx.fill();
+    ctx.stroke();
+
+    // Rank pill
+    ctx.fillStyle = isWin ? '#b5811c' : '#064e3b';
+    ctx.beginPath();
+    ctx.roundRect(84, y + 26, 52, 52, 14);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.font = '700 24px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(`#${idx + 1}`, 110, y + 60);
+
+    // Name + stats
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#221c13';
+    ctx.font = '700 26px "Noto Sans Bengali", sans-serif';
+    ctx.fillText(
+      `${p.displayName}${isWin ? ' ★ বিজয়ী' : ''}`,
+      156,
+      y + 46,
+    );
+
+    const acc =
+      p.correct + p.wrong > 0
+        ? Math.round((p.correct / (p.correct + p.wrong)) * 100)
+        : 0;
+    ctx.fillStyle = '#5a4f3f';
+    ctx.font = '600 20px "Noto Sans Bengali", sans-serif';
+    ctx.fillText(
+      p.status === 'submitted'
+        ? `সঠিক ${p.correct} · ভুল ${p.wrong} · বাদ ${p.skipped} · নির্ভুলতা ${acc}% · সময় ${formatMmSs(p.secsTaken)}`
+        : `চলছে (${p.answeredCount}/${room.questionCount}) · ${formatMmSs(p.secsTaken)}`,
+      156,
+      y + 82,
+    );
+
+    // Score on right
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#064e3b';
+    ctx.font = '700 34px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(
+      p.status === 'submitted' ? `${Number(p.score.toFixed(2))}` : '—',
+      W - 92,
+      y + 56,
+    );
+    ctx.fillStyle = '#746652';
+    ctx.font = '600 18px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(`/ ${room.questionCount}`, W - 92, y + 84);
+    ctx.textAlign = 'left';
+
+    y += 124;
+  });
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#746652';
+  ctx.font = '600 18px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText('proggachorcha.github.io/BCS-MCQ-', W / 2, H - 52);
+
+  return await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error('PNG export failed'))),
+      'image/png',
+    );
+  });
+}
+
 export const LiveScorecardModal: React.FC<LiveScorecardModalProps> = ({
   open,
   roomId,
@@ -62,6 +196,7 @@ export const LiveScorecardModal: React.FC<LiveScorecardModalProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const [roomFull, setRoomFull] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [downloadingPng, setDownloadingPng] = useState(false);
 
   useEffect(() => {
     if (!open || !roomId || !user) {
@@ -95,7 +230,6 @@ export const LiveScorecardModal: React.FC<LiveScorecardModalProps> = ({
           return;
         }
 
-        // Ensure current user is a participant before subscribing to /players
         if (!activeRoom.participantUids.includes(user.uid)) {
           const joinRes = await joinChallengeRoom(activeRoom, user);
           if (cancelled) return;
@@ -152,15 +286,15 @@ export const LiveScorecardModal: React.FC<LiveScorecardModalProps> = ({
     };
   }, [open, roomId, user, initialRoom, reloadKey]);
 
-  const { me, opponent, verdict } = useMemo(() => {
+  const { me, ranked, verdict } = useMemo(() => {
     const myDoc = user ? players.find((p) => p.uid === user.uid) : undefined;
-    const oppDoc = user ? players.find((p) => p.uid !== user.uid) : undefined;
+    const sorted = rankChallengePlayers(players);
     return {
       me: myDoc,
-      opponent: oppDoc,
-      verdict: resolveChallengeWinner(players),
+      ranked: sorted,
+      verdict: resolveChallengeWinner(players, room?.maxPlayers || 2),
     };
-  }, [players, user]);
+  }, [players, user, room?.maxPlayers]);
 
   if (!open) return null;
 
@@ -185,10 +319,10 @@ export const LiveScorecardModal: React.FC<LiveScorecardModalProps> = ({
 
   const handleShare = async () => {
     if (!room || !shareUrl) return;
-    const text = `প্রজ্ঞাচর্চা ১-বনাম-১ লাইভ চ্যালেঞ্জ (${room.label}, ${toBanglaDigits(room.questionCount)} প্রশ্ন, কোড: ${room.code})। লাইভ স্কোরকার্ডসহ খেলুন: ${shareUrl}`;
+    const text = `প্রজ্ঞাচর্চা লাইভ চ্যালেঞ্জ (${room.label}, ${toBanglaDigits(room.questionCount)} প্রশ্ন, রুম কোড: ${room.code})। লাইভ স্কোরকার্ডসহ খেলুন: ${shareUrl}`;
     if (navigator.share) {
       try {
-        await navigator.share({ title: '১-বনাম-১ লাইভ চ্যালেঞ্জ', text, url: shareUrl });
+        await navigator.share({ title: 'প্রজ্ঞাচর্চা লাইভ চ্যালেঞ্জ', text, url: shareUrl });
         return;
       } catch {
         // fallback copy
@@ -197,20 +331,37 @@ export const LiveScorecardModal: React.FC<LiveScorecardModalProps> = ({
     await handleCopy();
   };
 
+  const handleDownloadScorecard = async () => {
+    if (!room || ranked.length === 0 || downloadingPng) return;
+    setDownloadingPng(true);
+    try {
+      const blob = await renderScorecardPng(room, ranked, verdict.winnerUid);
+      triggerBlobDownload(blob, `Scorecard-${room.code}.png`);
+      onToast('স্কোরকার্ড ইমেজ ডাউনলোড হয়েছে।');
+    } catch {
+      onToast('স্কোরকার্ড ডাউনলোড করা যায়নি।');
+    } finally {
+      setDownloadingPng(false);
+    }
+  };
+
   const renderPlayerCard = (
     p: LiveChallengePlayer | undefined,
     isSelf: boolean,
+    rankNo?: number,
   ) => {
     const total = room?.questionCount || 1;
     const isWinner = verdict.state === 'winner' && p && verdict.winnerUid === p.uid;
     const isSubmitted = p?.status === 'submitted';
     const progressPct = p ? Math.min(100, Math.round((p.answeredCount / total) * 100)) : 0;
-    const acc = p && p.correct + p.wrong > 0
-      ? Math.round((p.correct / (p.correct + p.wrong)) * 100)
-      : 0;
+    const acc =
+      p && p.correct + p.wrong > 0
+        ? Math.round((p.correct / (p.correct + p.wrong)) * 100)
+        : 0;
 
     return (
       <div
+        key={p?.uid || (isSelf ? 'self-slot' : 'opp-slot')}
         className={`rounded-2xl border p-4 transition-colors ${
           isWinner
             ? 'border-brass-line bg-brass-tint'
@@ -222,6 +373,11 @@ export const LiveScorecardModal: React.FC<LiveScorecardModalProps> = ({
         <div className="flex items-start justify-between gap-2 mb-3">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
+              {typeof rankNo === 'number' && (
+                <span className="shrink-0 rounded-md bg-surface-subtle px-1.5 py-0.5 text-[10.5px] font-bold text-ink tabular-nums">
+                  #{rankNo}
+                </span>
+              )}
               <span className="truncate text-sm font-bold text-ink">
                 {p ? p.displayName : isSelf ? 'আপনি' : 'প্রতিপক্ষ'}
               </span>
@@ -323,6 +479,11 @@ export const LiveScorecardModal: React.FC<LiveScorecardModalProps> = ({
       ? players.find((p) => p.uid === verdict.winnerUid)
       : undefined;
 
+  const isGroup = (room?.maxPlayers || 2) > 2;
+  const opponentIn1v1 = !isGroup
+    ? players.find((p) => user && p.uid !== user.uid)
+    : undefined;
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-[2px]"
@@ -348,10 +509,12 @@ export const LiveScorecardModal: React.FC<LiveScorecardModalProps> = ({
               </button>
             )}
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-[#f5d27b]">
-              <Swords className="h-5 w-5" />
+              {isGroup ? <Users className="h-5 w-5" /> : <Swords className="h-5 w-5" />}
             </span>
             <div className="min-w-0">
-              <h3 className="truncate text-base font-bold leading-tight">লাইভ স্কোরকার্ড</h3>
+              <h3 className="truncate text-base font-bold leading-tight">
+                {isGroup ? 'গ্রুপ লাইভ স্কোরকার্ড' : 'লাইভ স্কোরকার্ড'}
+              </h3>
               {room && (
                 <p className="truncate text-xs text-white/80 tabular-nums">
                   {room.label} · {toBanglaDigits(room.questionCount)} প্রশ্ন · #{room.code}
@@ -417,9 +580,11 @@ export const LiveScorecardModal: React.FC<LiveScorecardModalProps> = ({
             </div>
           ) : roomFull ? (
             <div className="rounded-xl border border-warn-line bg-warn-bg p-5 text-center space-y-2">
-              <p className="text-sm font-bold text-warn">এই চ্যালেঞ্জ রুমটি পূর্ণ (২/২)</p>
+              <p className="text-sm font-bold text-warn">
+                এই চ্যালেঞ্জ রুমটি পূর্ণ ({toBanglaDigits(room?.maxPlayers || 2)}/{toBanglaDigits(room?.maxPlayers || 2)})
+              </p>
               <p className="text-xs text-ink-muted">
-                নতুন ১-বনাম-১ চ্যালেঞ্জ তৈরি করে বন্ধুকে পাঠান।
+                নতুন চ্যালেঞ্জ তৈরি করে বন্ধুদের পাঠান।
               </p>
             </div>
           ) : room ? (
@@ -452,23 +617,35 @@ export const LiveScorecardModal: React.FC<LiveScorecardModalProps> = ({
                   <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink-muted">
                     <span className="h-2 w-2 rounded-full bg-emerald-brand animate-pulse" />
                     {me?.status === 'submitted'
-                      ? 'প্রতিপক্ষের ফলাফলের অপেক্ষায়'
+                      ? 'অন্যান্য খেলোয়াড়ের ফলাফলের অপেক্ষায়'
                       : 'রিয়েল-টাইম লাইভ স্কোরকার্ড'}
                   </span>
                   <span className="text-xs font-bold text-ink tabular-nums">
-                    {toBanglaDigits(room.participantUids.length)}/২
+                    {toBanglaDigits(room.participantUids.length)}/{toBanglaDigits(room.maxPlayers)}
                   </span>
                 </div>
               )}
 
-              {/* Side-by-Side Live Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {renderPlayerCard(me, true)}
-                {renderPlayerCard(opponent, false)}
-              </div>
+              {/* Player Cards */}
+              {isGroup ? (
+                <div className="space-y-3">
+                  {ranked.length > 0 ? (
+                    ranked.map((p, idx) =>
+                      renderPlayerCard(p, Boolean(user && p.uid === user.uid), idx + 1),
+                    )
+                  ) : (
+                    renderPlayerCard(undefined, true)
+                  )}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {renderPlayerCard(me, true)}
+                  {renderPlayerCard(opponentIn1v1, false)}
+                </div>
+              )}
 
               {/* Actions */}
-              <div className="flex flex-wrap gap-2.5 pt-1">
+              <div className="flex flex-wrap gap-2 pt-1">
                 {(!me || me.status !== 'submitted') && onPlayRoom && (
                   <button
                     type="button"
@@ -476,23 +653,34 @@ export const LiveScorecardModal: React.FC<LiveScorecardModalProps> = ({
                       onClose();
                       onPlayRoom(room);
                     }}
-                    className="btn-primary h-10 flex-1 min-w-[140px] text-sm"
+                    className="btn-primary h-10 flex-1 min-w-[130px] text-sm"
                   >
                     <Play className="h-4 w-4 fill-current" />
                     {me ? 'খেলা চালিয়ে যান' : 'এখনই খেলুন'}
                   </button>
                 )}
+                {ranked.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={downloadingPng}
+                    onClick={() => void handleDownloadScorecard()}
+                    className="btn-secondary h-10 px-3.5 text-xs sm:text-sm"
+                  >
+                    <Download className="h-4 w-4" />
+                    {downloadingPng ? 'সেভ হচ্ছে…' : 'স্কোরকার্ড PNG'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => void handleShare()}
-                  className="btn-brass h-10 flex-1 min-w-[140px] text-sm"
+                  className="btn-brass h-10 flex-1 min-w-[130px] text-sm"
                 >
                   {typeof navigator !== 'undefined' && typeof navigator.share === 'function' ? (
                     <Share2 className="h-4 w-4" />
                   ) : (
                     <Copy className="h-4 w-4" />
                   )}
-                  রুম লিংক শেয়ার
+                  কোড: #{room.code}
                 </button>
               </div>
             </>

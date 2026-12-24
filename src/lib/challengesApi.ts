@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -10,6 +11,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type Timestamp,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -30,10 +32,12 @@ export interface LiveChallenge {
   questionCount: number;
   neg: number;
   timeLimitMin: number;
+  maxPlayers: number;
   creatorUid: string;
   creatorName: string;
   creatorUsername?: string;
   participantUids: string[];
+  hiddenByUids: string[];
   status: LiveChallengeStatus;
   createdAtMs: number;
   updatedAtMs: number;
@@ -54,6 +58,9 @@ export interface LiveChallengePlayer {
   submittedAtMs?: number;
   updatedAtMs: number;
 }
+
+const OPEN_ROOM_TTL_MS = 24 * 60 * 60 * 1000;
+const COMPLETED_ROOM_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 function toMs(val: unknown): number {
   if (!val) return Date.now();
@@ -96,13 +103,22 @@ function generateRoomId(): string {
 
 function mapChallengeDoc(id: string, data: Record<string, unknown>): LiveChallenge {
   const questionIds = Array.isArray(data.questionIds)
-    ? data.questionIds.filter((x): x is string => typeof x === 'string' && x.length > 0).slice(0, 25)
+    ? data.questionIds.filter((x): x is string => typeof x === 'string' && x.length > 0).slice(0, 50)
     : [];
   const participantUids = Array.isArray(data.participantUids)
-    ? data.participantUids.filter((x): x is string => typeof x === 'string' && x.length > 0).slice(0, 2)
+    ? data.participantUids.filter((x): x is string => typeof x === 'string' && x.length > 0).slice(0, 5)
+    : [];
+  const hiddenByUids = Array.isArray(data.hiddenByUids)
+    ? data.hiddenByUids.filter((x): x is string => typeof x === 'string' && x.length > 0).slice(0, 5)
     : [];
   const status: LiveChallengeStatus =
     data.status === 'active' || data.status === 'completed' ? data.status : 'open';
+  const maxPlayersRaw = Number(data.maxPlayers);
+  const maxPlayers =
+    Number.isFinite(maxPlayersRaw) && maxPlayersRaw >= 2 && maxPlayersRaw <= 5
+      ? Math.round(maxPlayersRaw)
+      : 2;
+
   return {
     id,
     code: typeof data.code === 'string' ? data.code : id.slice(-6).toUpperCase(),
@@ -111,14 +127,16 @@ function mapChallengeDoc(id: string, data: Record<string, unknown>): LiveChallen
     questionCount: Math.max(1, Number(data.questionCount) || questionIds.length || 1),
     neg: Number.isFinite(Number(data.neg)) ? Math.max(0, Math.min(5, Number(data.neg))) : 0.25,
     timeLimitMin: Number.isFinite(Number(data.timeLimitMin))
-      ? Math.max(1, Math.min(60, Math.round(Number(data.timeLimitMin))))
+      ? Math.max(1, Math.min(120, Math.round(Number(data.timeLimitMin))))
       : 10,
+    maxPlayers,
     creatorUid: typeof data.creatorUid === 'string' ? data.creatorUid : '',
     creatorName: safeDisplayName(typeof data.creatorName === 'string' ? data.creatorName : 'বন্ধু'),
     ...(typeof data.creatorUsername === 'string' && data.creatorUsername
       ? { creatorUsername: data.creatorUsername }
       : {}),
     participantUids,
+    hiddenByUids,
     status,
     createdAtMs: toMs(data.createdAt),
     updatedAtMs: toMs(data.updatedAt),
@@ -132,11 +150,11 @@ function mapPlayerDoc(id: string, data: Record<string, unknown>): LiveChallengeP
     displayName: safeDisplayName(typeof data.displayName === 'string' ? data.displayName : 'বন্ধু'),
     ...(typeof data.username === 'string' && data.username ? { username: data.username } : {}),
     status: data.status === 'submitted' ? 'submitted' : 'playing',
-    answeredCount: Math.max(0, Math.min(25, Math.round(Number(data.answeredCount) || 0))),
+    answeredCount: Math.max(0, Math.min(50, Math.round(Number(data.answeredCount) || 0))),
     score: Number.isFinite(Number(data.score)) ? Number(Number(data.score).toFixed(2)) : 0,
-    correct: Math.max(0, Math.min(25, Math.round(Number(data.correct) || 0))),
-    wrong: Math.max(0, Math.min(25, Math.round(Number(data.wrong) || 0))),
-    skipped: Math.max(0, Math.min(25, Math.round(Number(data.skipped) || 0))),
+    correct: Math.max(0, Math.min(50, Math.round(Number(data.correct) || 0))),
+    wrong: Math.max(0, Math.min(50, Math.round(Number(data.wrong) || 0))),
+    skipped: Math.max(0, Math.min(50, Math.round(Number(data.skipped) || 0))),
     secsTaken: Math.max(0, Math.min(7200, Math.round(Number(data.secsTaken) || 0))),
     ...(data.submittedAt ? { submittedAtMs: toMs(data.submittedAt) } : {}),
     updatedAtMs: toMs(data.updatedAt),
@@ -166,12 +184,13 @@ export async function createChallengeRoom(params: {
   label: string;
   neg?: number;
   timeLimitMin?: number;
+  maxPlayers?: number;
   user: User;
   username?: string;
 }): Promise<LiveChallenge> {
   const uid = params.user.uid;
   const ids = params.questions
-    .slice(0, 25)
+    .slice(0, 50)
     .map((q) => stableQuestionId(q.cat, q.q))
     .filter((id) => id.length > 0 && id.length <= 64);
 
@@ -185,8 +204,9 @@ export async function createChallengeRoom(params: {
   const neg = Math.max(0, Math.min(5, Number(params.neg ?? 0.25)));
   const timeLimitMin = Math.max(
     1,
-    Math.min(60, Math.round(params.timeLimitMin ?? Math.max(5, Math.ceil(ids.length * 0.75)))),
+    Math.min(120, Math.round(params.timeLimitMin ?? Math.max(5, Math.ceil(ids.length * 0.75)))),
   );
+  const maxPlayers = Math.max(2, Math.min(5, Math.round(params.maxPlayers ?? 2)));
   const creatorName = safeDisplayName(params.user.displayName || params.username || 'বন্ধু');
   const creatorUsername = safeUsername(params.username);
 
@@ -197,6 +217,7 @@ export async function createChallengeRoom(params: {
     questionCount: ids.length,
     neg,
     timeLimitMin,
+    maxPlayers,
     creatorUid: uid,
     creatorName,
     ...(creatorUsername ? { creatorUsername } : {}),
@@ -208,7 +229,15 @@ export async function createChallengeRoom(params: {
 
   const path = `challenges/${roomId}`;
   try {
-    await setDoc(doc(db, 'challenges', roomId), payload);
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'challenges', roomId), payload);
+    batch.set(doc(db, 'challengeCodes', code), {
+      code,
+      roomId,
+      creatorUid: uid,
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
   }
@@ -221,10 +250,12 @@ export async function createChallengeRoom(params: {
     questionCount: ids.length,
     neg,
     timeLimitMin,
+    maxPlayers,
     creatorUid: uid,
     creatorName,
     ...(creatorUsername ? { creatorUsername } : {}),
     participantUids: [uid],
+    hiddenByUids: [],
     status: 'open',
     createdAtMs: Date.now(),
     updatedAtMs: Date.now(),
@@ -243,6 +274,24 @@ export async function fetchChallengeRoom(roomId: string): Promise<LiveChallenge 
   }
 }
 
+export async function findChallengeRoomByCode(
+  rawCode: string,
+): Promise<LiveChallenge | null> {
+  if (!auth.currentUser) return null;
+  const cleanCode = rawCode.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 12);
+  if (cleanCode.length < 4) return null;
+  const codePath = `challengeCodes/${cleanCode}`;
+  try {
+    const codeSnap = await getDoc(doc(db, 'challengeCodes', cleanCode));
+    if (!codeSnap.exists()) return null;
+    const roomId = String((codeSnap.data() as Record<string, unknown>).roomId || '');
+    if (!roomId) return null;
+    return await fetchChallengeRoom(roomId);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, codePath);
+  }
+}
+
 export async function joinChallengeRoom(
   room: LiveChallenge,
   user: User,
@@ -251,12 +300,11 @@ export async function joinChallengeRoom(
   if (room.participantUids.includes(uid)) {
     return { status: 'already', room };
   }
-  if (room.participantUids.length >= 2) {
+  if (room.participantUids.length >= room.maxPlayers) {
     return { status: 'full', room };
   }
   const path = `challenges/${room.id}`;
   try {
-    // Re-read fresh state to prevent race overwriting
     const freshSnap = await getDoc(doc(db, 'challenges', room.id));
     if (!freshSnap.exists()) {
       return { status: 'full', room };
@@ -265,10 +313,10 @@ export async function joinChallengeRoom(
     if (fresh.participantUids.includes(uid)) {
       return { status: 'already', room: fresh };
     }
-    if (fresh.participantUids.length >= 2) {
+    if (fresh.participantUids.length >= fresh.maxPlayers || fresh.status === 'completed') {
       return { status: 'full', room: fresh };
     }
-    const nextParticipants = [fresh.participantUids[0], uid];
+    const nextParticipants = [...fresh.participantUids, uid];
     await updateDoc(doc(db, 'challenges', room.id), {
       participantUids: nextParticipants,
       status: 'active',
@@ -288,6 +336,44 @@ export async function joinChallengeRoom(
   }
 }
 
+export async function removeOrHideChallengeRoom(
+  room: LiveChallenge,
+  uid: string,
+): Promise<'deleted' | 'hidden'> {
+  if (!auth.currentUser) throw new Error('লগইন প্রয়োজন।');
+  const isUnusedOwnRoom = room.creatorUid === uid && room.participantUids.length <= 1;
+  if (isUnusedOwnRoom) {
+    try {
+      try {
+        await deleteDoc(doc(db, 'challenges', room.id, 'players', uid));
+      } catch {
+        // player doc may not exist if never started
+      }
+      try {
+        await deleteDoc(doc(db, 'challengeCodes', room.code));
+      } catch {
+        // ignore if code doc missing
+      }
+      await deleteDoc(doc(db, 'challenges', room.id));
+      return 'deleted';
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `challenges/${room.id}`);
+    }
+  }
+
+  // Multi-player room: hide from this user's own list so the other player keeps access
+  const nextHidden = Array.from(new Set([...room.hiddenByUids, uid])).slice(0, 5);
+  try {
+    await updateDoc(doc(db, 'challenges', room.id), {
+      hiddenByUids: nextHidden,
+      updatedAt: serverTimestamp(),
+    });
+    return 'hidden';
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `challenges/${room.id}`);
+  }
+}
+
 export async function startChallengePlayerAttempt(
   room: LiveChallenge,
   user: User,
@@ -300,9 +386,7 @@ export async function startChallengePlayerAttempt(
   const path = `challenges/${room.id}/players/${uid}`;
   try {
     const existingSnap = await getDoc(ref);
-    if (existingSnap.exists()) {
-      return; // Never reset an already started or submitted doc
-    }
+    if (existingSnap.exists()) return;
     const displayName = safeDisplayName(user.displayName || username || 'বন্ধু');
     const cleanUser = safeUsername(username);
     await setDoc(ref, {
@@ -336,7 +420,7 @@ export async function updateChallengePlayerProgress(
   const ref = doc(db, 'challenges', roomId, 'players', uid);
   const displayName = safeDisplayName(user.displayName || username || 'বন্ধু');
   const cleanUser = safeUsername(username);
-  const safeAnswered = Math.max(0, Math.min(25, Math.round(answeredCount)));
+  const safeAnswered = Math.max(0, Math.min(50, Math.round(answeredCount)));
   const safeSecs = Math.max(0, Math.min(7200, Math.round(secsTaken)));
 
   try {
@@ -389,18 +473,18 @@ export async function submitChallengePlayerResult(params: {
   const displayName = safeDisplayName(params.user.displayName || params.username || 'বন্ধু');
   const cleanUser = safeUsername(params.username);
 
-  const safeCorrect = Math.max(0, Math.min(25, Math.round(params.correct)));
-  const safeWrong = Math.max(0, Math.min(25, Math.round(params.wrong)));
-  const safeSkipped = Math.max(0, Math.min(25, Math.round(params.skipped)));
-  const safeAnswered = Math.max(0, Math.min(25, safeCorrect + safeWrong));
-  const safeScore = Math.max(-100, Math.min(100, Number(params.score.toFixed(2))));
+  const safeCorrect = Math.max(0, Math.min(50, Math.round(params.correct)));
+  const safeWrong = Math.max(0, Math.min(50, Math.round(params.wrong)));
+  const safeSkipped = Math.max(0, Math.min(50, Math.round(params.skipped)));
+  const safeAnswered = Math.max(0, Math.min(50, safeCorrect + safeWrong));
+  const safeScore = Math.max(-200, Math.min(200, Number(params.score.toFixed(2))));
   const safeSecs = Math.max(0, Math.min(7200, Math.round(params.secsTaken)));
 
   try {
     const existingSnap = await getDoc(ref);
     if (existingSnap.exists()) {
       const existingData = existingSnap.data() as Record<string, unknown>;
-      if (existingData.status === 'submitted') return; // Already locked
+      if (existingData.status === 'submitted') return;
       await updateDoc(ref, {
         displayName,
         ...(cleanUser ? { username: cleanUser } : {}),
@@ -435,22 +519,22 @@ export async function submitChallengePlayerResult(params: {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
 
-  // If both players are now submitted, mark the room completed (best-effort)
+  // Mark room completed once all expected players have submitted
   try {
     const playersSnap = await getDocs(
-      query(collection(db, 'challenges', params.room.id, 'players'), limit(2)),
+      query(collection(db, 'challenges', params.room.id, 'players'), limit(5)),
     );
     const submittedCount = playersSnap.docs.filter(
       (d) => (d.data() as Record<string, unknown>).status === 'submitted',
     ).length;
-    if (submittedCount >= 2 && params.room.status !== 'completed') {
+    if (submittedCount >= params.room.maxPlayers && params.room.status !== 'completed') {
       await updateDoc(doc(db, 'challenges', params.room.id), {
         status: 'completed',
         updatedAt: serverTimestamp(),
       });
     }
   } catch {
-    // Non-fatal; status is derived directly from player docs as well
+    // Non-fatal
   }
 }
 
@@ -461,12 +545,32 @@ export async function fetchMyChallengeRooms(uid: string): Promise<LiveChallenge[
     const q = query(
       collection(db, 'challenges'),
       where('participantUids', 'array-contains', uid),
-      limit(25),
+      limit(30),
     );
     const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => mapChallengeDoc(d.id, d.data() as Record<string, unknown>))
-      .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+    const now = Date.now();
+    const visible: LiveChallenge[] = [];
+    for (const d of snap.docs) {
+      const room = mapChallengeDoc(d.id, d.data() as Record<string, unknown>);
+      if (room.hiddenByUids.includes(uid)) continue;
+      // Auto-clean stale open unused rooms older than 24h created by this user
+      const isStaleOpen =
+        room.status === 'open' &&
+        room.participantUids.length <= 1 &&
+        now - room.createdAtMs > OPEN_ROOM_TTL_MS;
+      if (isStaleOpen) {
+        if (room.creatorUid === uid) {
+          void removeOrHideChallengeRoom(room, uid).catch(() => {});
+        }
+        continue;
+      }
+      // Hide completed rooms older than 30 days
+      if (room.status === 'completed' && now - room.updatedAtMs > COMPLETED_ROOM_TTL_MS) {
+        continue;
+      }
+      visible.push(room);
+    }
+    return visible.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
   }
@@ -499,7 +603,7 @@ export function subscribeChallengePlayers(
   onData: (players: LiveChallengePlayer[]) => void,
   onError?: (err: Error) => void,
 ): Unsubscribe {
-  const q = query(collection(db, 'challenges', roomId, 'players'), limit(2));
+  const q = query(collection(db, 'challenges', roomId, 'players'), limit(5));
   return onSnapshot(
     q,
     (snap) => {
@@ -515,30 +619,38 @@ export function subscribeChallengePlayers(
   );
 }
 
+export function rankChallengePlayers(
+  players: LiveChallengePlayer[],
+): LiveChallengePlayer[] {
+  return [...players].sort((a, b) => {
+    if (a.status !== b.status) return a.status === 'submitted' ? -1 : 1;
+    if (b.score !== a.score) return b.score - a.score;
+    if (a.secsTaken !== b.secsTaken) return a.secsTaken - b.secsTaken;
+    return b.correct - a.correct;
+  });
+}
+
 export function resolveChallengeWinner(
   players: LiveChallengePlayer[],
+  expectedPlayers = 2,
 ): {
   state: 'waiting' | 'winner' | 'draw';
   winnerUid?: string;
   reason?: 'score' | 'time';
 } {
   const submitted = players.filter((p) => p.status === 'submitted');
-  if (submitted.length < 2) {
+  const minNeeded = Math.max(2, Math.min(expectedPlayers, players.length || expectedPlayers));
+  if (submitted.length < minNeeded || submitted.length < 2) {
     return { state: 'waiting' };
   }
-  const [a, b] = submitted;
-  if (a.score > b.score) {
-    return { state: 'winner', winnerUid: a.uid, reason: 'score' };
+  const ranked = rankChallengePlayers(submitted);
+  const first = ranked[0];
+  const second = ranked[1];
+  if (first.score > second.score) {
+    return { state: 'winner', winnerUid: first.uid, reason: 'score' };
   }
-  if (b.score > a.score) {
-    return { state: 'winner', winnerUid: b.uid, reason: 'score' };
-  }
-  // Tie-breaker: faster completion wins
-  if (a.secsTaken < b.secsTaken) {
-    return { state: 'winner', winnerUid: a.uid, reason: 'time' };
-  }
-  if (b.secsTaken < a.secsTaken) {
-    return { state: 'winner', winnerUid: b.uid, reason: 'time' };
+  if (first.secsTaken < second.secsTaken) {
+    return { state: 'winner', winnerUid: first.uid, reason: 'time' };
   }
   return { state: 'draw' };
 }

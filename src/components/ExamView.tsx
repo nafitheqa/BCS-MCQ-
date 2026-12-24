@@ -2,11 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Award,
   BarChart3,
   Bookmark,
   BookOpenCheck,
   Check,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   Flag,
   MinusCircle,
@@ -14,6 +16,7 @@ import {
   RotateCcw,
   Share2,
   Swords,
+  Target,
   Timer,
   XCircle,
   ChevronDown,
@@ -21,6 +24,7 @@ import {
 } from 'lucide-react';
 import { OPTION_LETTERS } from '../lib/constants';
 import { toBanglaDigits } from '../lib/bangladesh';
+import type { WeakSubjectSummary } from '../lib/bcsFeatures';
 import { countCategories, formatDuration, stableQuestionId } from '../lib/parser';
 import { buildChallengeShareUrl, type ChallengePayload } from '../lib/studyTools';
 import { buildChallengeRoomUrl, type LiveChallenge } from '../lib/challengesApi';
@@ -62,6 +66,10 @@ interface ExamViewProps {
   onClearActiveChallenge?: () => void;
   creatorName?: string;
   onToast?: (msg: string) => void;
+  weakSubjects?: WeakSubjectSummary[];
+  onStartBcs200Mock?: () => void;
+  onStartWeaknessFocus?: () => void;
+  onOpenSyllabus?: () => void;
 }
 
 type ReviewFilter = 'all' | 'wrong' | 'skipped' | 'correct';
@@ -95,6 +103,10 @@ export const ExamView: React.FC<ExamViewProps> = ({
   onClearActiveChallenge,
   creatorName = 'বন্ধু',
   onToast,
+  weakSubjects = [],
+  onStartBcs200Mock,
+  onStartWeaknessFocus,
+  onOpenSyllabus,
 }) => {
   const [setupError, setSetupError] = useState('');
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('all');
@@ -994,7 +1006,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
               পরীক্ষা ও অনুশীলন সাজান
             </h2>
           </div>
-          <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+          <div className={`grid w-full ${onOpenSyllabus ? 'grid-cols-2 sm:flex' : 'grid-cols-3 sm:flex'} gap-2 sm:w-auto sm:flex-wrap sm:items-center`}>
             {onStartBookmarkExam && (
               <button
                 type="button"
@@ -1034,12 +1046,70 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 <Swords className="h-4 w-4 text-brass shrink-0" />
                 <span className="text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
                   <span className="sm:hidden">চ্যালেঞ্জ</span>
-                  <span className="hidden sm:inline">১-বনাম-১ চ্যালেঞ্জ</span>
+                  <span className="hidden sm:inline">লাইভ চ্যালেঞ্জ</span>
                 </span>
+              </button>
+            )}
+            {onOpenSyllabus && (
+              <button
+                type="button"
+                onClick={onOpenSyllabus}
+                className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-emerald-brand/60 hover:bg-emerald-tint/50 active:scale-[0.97] cursor-pointer"
+              >
+                <ClipboardCheck className="h-4 w-4 text-emerald-brand shrink-0" />
+                <span className="text-[12px] font-semibold leading-tight">সিলেবাস</span>
               </button>
             )}
           </div>
         </div>
+
+        {/* Full 200-Mark BCS Prelim Mock Test Card */}
+        {onStartBcs200Mock && questions.length > 0 && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-emerald-brand/35 bg-emerald-tint/55 p-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-sm font-bold text-ink">
+                <Award className="h-4 w-4 text-emerald-brand shrink-0" />
+                <span>২০০ নম্বরের পূর্ণাঙ্গ বিসিএস প্রিলি মক</span>
+              </div>
+              <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
+                {toBanglaDigits(Math.min(200, questions.length))} প্রশ্ন · ১২০ মিনিট · নেগেটিভ ০.৫০
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onStartBcs200Mock}
+              className="btn-primary w-full sm:w-auto min-h-[40px] px-4 text-xs shrink-0"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" />
+              মক শুরু করুন
+            </button>
+          </div>
+        )}
+
+        {/* Weakness Focus Quick Launch */}
+        {onStartWeaknessFocus && weakSubjects.length > 0 && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-warn-line bg-warn-bg/65 p-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-sm font-bold text-ink">
+                <Target className="h-4 w-4 text-warn shrink-0" />
+                <span>দুর্বলতা বিশ্লেষণ ({toBanglaDigits(weakSubjects.length)}টি বিষয়)</span>
+              </div>
+              <p className="mt-0.5 truncate text-xs text-ink-muted tabular-nums">
+                {weakSubjects
+                  .slice(0, 3)
+                  .map((w) => `${w.subject} (${toBanglaDigits(w.accuracy)}%)`)
+                  .join(' · ')}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onStartWeaknessFocus}
+              className="btn-secondary w-full sm:w-auto min-h-[38px] px-3.5 text-xs shrink-0"
+            >
+              দুর্বল বিষয় চর্চা
+            </button>
+          </div>
+        )}
 
         {/* Dedicated Bookmark Exam Card */}
         {onStartBookmarkExam && bookmarkedIds.length > 0 && (

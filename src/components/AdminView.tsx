@@ -50,6 +50,7 @@ import { normalizeTicketCode } from '../lib/firebase';
 import { isActionableAdminTicket } from './AdminNotificationsModal';
 import { AdminMistakeReportsSection } from './AdminMistakeReportsSection';
 import { AdminSubmittedQuestionsSection } from './AdminSubmittedQuestionsSection';
+import { AdminMemberCertSection } from './AdminMemberCertSection';
 import type {
   ConfirmModalState,
   FeedbackCategory,
@@ -678,6 +679,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
           </p>
         )}
       </section>
+
+      {/* Admin Member Certificate Download */}
+      <AdminMemberCertSection onToast={onToast} />
 
       {/* Question Mistake Reports Inbox */}
       <AdminMistakeReportsSection

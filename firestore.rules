@@ -428,38 +428,45 @@ service cloud.firestore {
         && data.issuedDate is timestamp;
     }
 
+    function isValidRoomCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 12 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function isValidChallengeCodeEntry(data, code) {
+      return data.keys().hasAll(['code', 'roomId', 'creatorUid', 'createdAt'])
+        && data.keys().hasOnly(['code', 'roomId', 'creatorUid', 'createdAt'])
+        && data.code is string && data.code == code
+        && data.roomId is string && isValidId(data.roomId)
+        && data.creatorUid is string && isValidId(data.creatorUid)
+        && data.createdAt is timestamp;
+    }
+
     function isValidLiveChallenge(data) {
       return data.keys().hasAll([
           'code', 'label', 'questionIds', 'questionCount', 'neg', 'timeLimitMin',
           'creatorUid', 'creatorName', 'participantUids', 'status', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'code', 'label', 'questionIds', 'questionCount', 'neg', 'timeLimitMin',
-          'creatorUid', 'creatorName', 'creatorUsername', 'participantUids', 'status', 'createdAt', 'updatedAt'
+          'code', 'label', 'questionIds', 'questionCount', 'neg', 'timeLimitMin', 'maxPlayers',
+          'creatorUid', 'creatorName', 'creatorUsername', 'participantUids', 'hiddenByUids', 'status',
+          'createdAt', 'updatedAt'
         ])
-        && data.code is string && data.code.size() >= 4 && data.code.size() <= 12
-        && data.code.matches('^[A-Z0-9]+$')
+        && isValidRoomCode(data.code)
         && data.label is string && data.label.size() >= 1 && data.label.size() <= 60
-        && data.questionIds is list && data.questionIds.size() >= 1 && data.questionIds.size() <= 25
+        && data.questionIds is list && data.questionIds.size() >= 1 && data.questionIds.size() <= 50
         && data.questionIds[0] is string && data.questionIds[0].size() >= 1 && data.questionIds[0].size() <= 64
         && data.questionCount is number && data.questionCount == data.questionIds.size()
         && data.neg is number && data.neg >= 0 && data.neg <= 5
-        && data.timeLimitMin is number && data.timeLimitMin >= 1 && data.timeLimitMin <= 60
+        && data.timeLimitMin is number && data.timeLimitMin >= 1 && data.timeLimitMin <= 120
+        && (!('maxPlayers' in data) || (data.maxPlayers is number && data.maxPlayers >= 2 && data.maxPlayers <= 5))
         && data.creatorUid is string && isValidId(data.creatorUid)
         && data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 60
         && !data.creatorName.matches('.*@.*')
         && (!('creatorUsername' in data) || isValidUsername(data.creatorUsername))
-        && data.participantUids is list && data.participantUids.size() >= 1 && data.participantUids.size() <= 2
+        && data.participantUids is list && data.participantUids.size() >= 1 && data.participantUids.size() <= 5
         && data.participantUids[0] is string && isValidId(data.participantUids[0])
         && data.participantUids[0] == data.creatorUid
-        && (
-          data.participantUids.size() == 1
-          || (
-            data.participantUids[1] is string
-            && isValidId(data.participantUids[1])
-            && data.participantUids[1] != data.participantUids[0]
-          )
-        )
+        && (!('hiddenByUids' in data) || (data.hiddenByUids is list && data.hiddenByUids.size() <= 5 && (data.hiddenByUids.size() == 0 || (data.hiddenByUids[0] is string && isValidId(data.hiddenByUids[0])))))
         && data.status is string && (data.status == 'open' || data.status == 'active' || data.status == 'completed')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -480,12 +487,12 @@ service cloud.firestore {
         && !data.displayName.matches('.*@.*')
         && (!('username' in data) || isValidUsername(data.username))
         && data.status is string && (data.status == 'playing' || data.status == 'submitted')
-        && data.answeredCount is number && data.answeredCount >= 0 && data.answeredCount <= 25
-        && data.score is number && data.score >= -100 && data.score <= 100
-        && data.correct is number && data.correct >= 0 && data.correct <= 25
-        && data.wrong is number && data.wrong >= 0 && data.wrong <= 25
-        && data.skipped is number && data.skipped >= 0 && data.skipped <= 25
-        && data.correct + data.wrong + data.skipped <= 25
+        && data.answeredCount is number && data.answeredCount >= 0 && data.answeredCount <= 50
+        && data.score is number && data.score >= -200 && data.score <= 200
+        && data.correct is number && data.correct >= 0 && data.correct <= 50
+        && data.wrong is number && data.wrong >= 0 && data.wrong <= 50
+        && data.skipped is number && data.skipped >= 0 && data.skipped <= 50
+        && data.correct + data.wrong + data.skipped <= 50
         && data.secsTaken is number && data.secsTaken >= 0 && data.secsTaken <= 7200
         && (!('submittedAt' in data) || data.submittedAt is timestamp)
         && data.updatedAt is timestamp;
@@ -1075,7 +1082,22 @@ service cloud.firestore {
       allow delete: if isValidId(certId) && isAdmin();
     }
 
-    // ---------- /challenges/{challengeId} (1v1 Live Challenge Rooms & Scorecard) ----------
+    // ---------- /challengeCodes/{code} (Exact Room Code Lookup, Zero Scraping) ----------
+    match /challengeCodes/{code} {
+      allow get: if isValidRoomCode(code) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidRoomCode(code)
+        && isSignedIn()
+        && isValidChallengeCodeEntry(incoming(), code)
+        && incoming().creatorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/challenges/$(incoming().roomId));
+      allow update: if false;
+      allow delete: if isValidRoomCode(code)
+        && (isAdmin() || (isSignedIn() && existing().creatorUid == request.auth.uid));
+    }
+
+    // ---------- /challenges/{challengeId} (1v1 & 2-5 Player Live Challenge Rooms) ----------
     match /challenges/{challengeId} {
       allow get: if isValidId(challengeId) && isSignedIn();
       allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
@@ -1085,6 +1107,7 @@ service cloud.firestore {
         && incoming().creatorUid == request.auth.uid
         && incoming().participantUids.size() == 1
         && incoming().participantUids[0] == request.auth.uid
+        && !('hiddenByUids' in incoming())
         && incoming().status == 'open'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -1097,6 +1120,7 @@ service cloud.firestore {
         && incoming().questionCount == existing().questionCount
         && incoming().neg == existing().neg
         && incoming().timeLimitMin == existing().timeLimitMin
+        && ((!('maxPlayers' in existing()) && !('maxPlayers' in incoming())) || (('maxPlayers' in existing()) && incoming().maxPlayers == existing().maxPlayers))
         && incoming().creatorUid == existing().creatorUid
         && incoming().creatorName == existing().creatorName
         && ((!('creatorUsername' in existing()) && !('creatorUsername' in incoming())) || (('creatorUsername' in existing()) && incoming().creatorUsername == existing().creatorUsername))
@@ -1105,13 +1129,16 @@ service cloud.firestore {
         && (
           isAdmin()
           || (
-            // Action: Second player joins an open room (max 2 participants)
+            // Action: Join an open/active room while capacity remains
             existing().status != 'completed'
-            && existing().participantUids.size() == 1
             && !(request.auth.uid in existing().participantUids)
-            && incoming().participantUids.size() == 2
-            && incoming().participantUids[0] == existing().participantUids[0]
-            && incoming().participantUids[1] == request.auth.uid
+            && (
+              (!('maxPlayers' in existing()) && existing().participantUids.size() < 2)
+              || (('maxPlayers' in existing()) && existing().participantUids.size() < existing().maxPlayers)
+            )
+            && incoming().participantUids.size() == existing().participantUids.size() + 1
+            && request.auth.uid in incoming().participantUids
+            && incoming().participantUids.hasAll(existing().participantUids)
             && incoming().status == 'active'
             && incoming().diff(existing()).affectedKeys().hasOnly(['participantUids', 'status', 'updatedAt'])
           )
@@ -1122,6 +1149,15 @@ service cloud.firestore {
             && incoming().participantUids == existing().participantUids
             && (incoming().status == 'active' || incoming().status == 'completed')
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          || (
+            // Action: Participant hides a finished/old room from their own recent list
+            request.auth.uid in existing().participantUids
+            && incoming().participantUids == existing().participantUids
+            && incoming().status == existing().status
+            && request.auth.uid in incoming().hiddenByUids
+            && (!('hiddenByUids' in existing()) || incoming().hiddenByUids.hasAll(existing().hiddenByUids))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['hiddenByUids', 'updatedAt'])
           )
         );
       allow delete: if isValidId(challengeId)
@@ -1183,7 +1219,16 @@ service cloud.firestore {
               ])
             )
           );
-        allow delete: if isValidId(challengeId) && isValidId(playerUid) && isAdmin();
+        allow delete: if isValidId(challengeId)
+          && isValidId(playerUid)
+          && (
+            isAdmin()
+            || (
+              isSignedIn()
+              && get(/databases/$(database)/documents/challenges/$(challengeId)).data.creatorUid == request.auth.uid
+              && get(/databases/$(database)/documents/challenges/$(challengeId)).data.participantUids.size() <= 1
+            )
+          );
       }
     }
   }
