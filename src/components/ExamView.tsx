@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  BarChart3,
   Bookmark,
   BookOpenCheck,
   Check,
@@ -20,8 +21,9 @@ import {
 } from 'lucide-react';
 import { OPTION_LETTERS } from '../lib/constants';
 import { toBanglaDigits } from '../lib/bangladesh';
-import { countCategories, formatDuration } from '../lib/parser';
+import { countCategories, formatDuration, stableQuestionId } from '../lib/parser';
 import { buildChallengeShareUrl, type ChallengePayload } from '../lib/studyTools';
+import { buildChallengeRoomUrl, type LiveChallenge } from '../lib/challengesApi';
 import { CelebrationBurst } from './CelebrationBurst';
 import { MathText } from './MathText';
 import type {
@@ -55,6 +57,8 @@ interface ExamViewProps {
   onOpenMistakeNotebook?: () => void;
   onOpenChallengeModal?: () => void;
   activeChallenge?: ChallengePayload | null;
+  activeRoom?: LiveChallenge | null;
+  onOpenScorecard?: (roomId: string, room?: LiveChallenge) => void;
   onClearActiveChallenge?: () => void;
   creatorName?: string;
   onToast?: (msg: string) => void;
@@ -86,6 +90,8 @@ export const ExamView: React.FC<ExamViewProps> = ({
   onOpenMistakeNotebook,
   onOpenChallengeModal,
   activeChallenge,
+  activeRoom,
+  onOpenScorecard,
   onClearActiveChallenge,
   creatorName = 'বন্ধু',
   onToast,
@@ -561,16 +567,21 @@ export const ExamView: React.FC<ExamViewProps> = ({
       });
 
     const shareChallengeWithScore = async () => {
-      const label = activeChallenge?.l || '১-বনাম-১ কুইজ';
-      const url = buildChallengeShareUrl({
+      const label = activeRoom?.label || activeChallenge?.l || '১-বনাম-১ কুইজ';
+      const payload: ChallengePayload = {
         c: creatorName || 'বন্ধু',
-        ids: session.qs.map((q) => q.id),
+        ids: session.qs.map((q) => stableQuestionId(q.cat, q.q)),
         sc: session.score,
         cr: session.c,
         t: session.max,
         l: label,
-      });
-      const text = `প্রজ্ঞাচর্চায় আমি ${toBanglaDigits(session.max)}টি প্রশ্নে ${toBanglaDigits(session.c)}টি সঠিক (স্কোর ${Number(session.score.toFixed(2))}) পেয়েছি! পারলে হারিয়ে দেখাও: ${url}`;
+      };
+      const url = activeRoom
+        ? buildChallengeRoomUrl(activeRoom.id, payload)
+        : buildChallengeShareUrl(payload);
+      const text = activeRoom
+        ? `প্রজ্ঞাচর্চা ১-বনাম-১ লাইভ চ্যালেঞ্জ (${label}, কোড: #${activeRoom.code}) — আমার স্কোর ${Number(session.score.toFixed(2))}! লাইভ স্কোরকার্ডে খেলুন: ${url}`
+        : `প্রজ্ঞাচর্চায় আমি ${toBanglaDigits(session.max)}টি প্রশ্নে ${toBanglaDigits(session.c)}টি সঠিক (স্কোর ${Number(session.score.toFixed(2))}) পেয়েছি! পারলে হারিয়ে দেখাও: ${url}`;
       if (navigator.share) {
         try {
           await navigator.share({ title: '১-বনাম-১ বিসিএস চ্যালেঞ্জ', text, url });
@@ -581,7 +592,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
       }
       try {
         await navigator.clipboard.writeText(url);
-        onToast?.('আপনার স্কোরসহ চ্যালেঞ্জ লিংক কপি হয়েছে!');
+        onToast?.(activeRoom ? 'লাইভ রুম লিংক কপি হয়েছে!' : 'আপনার স্কোরসহ চ্যালেঞ্জ লিংক কপি হয়েছে!');
       } catch {
         onToast?.('লিংক কপি করা যায়নি।');
       }
@@ -596,8 +607,42 @@ export const ExamView: React.FC<ExamViewProps> = ({
       <div className="animate-soft-enter space-y-6">
         <CelebrationBurst active={celebrate} />
 
-        {/* 1v1 Head-to-Head Comparison Card */}
-        {activeChallenge && typeof activeChallenge.sc === 'number' && (
+        {/* Live 1v1 Scorecard Banner */}
+        {activeRoom && onOpenScorecard && (
+          <section className="hero-surface rounded-2xl p-4 sm:p-5 text-white flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#f5d27b]">
+                <Swords className="h-4 w-4" />
+                লাইভ ১-বনাম-১ রুম · #{activeRoom.code}
+              </div>
+              <h3 className="mt-1 text-base font-bold">
+                {activeRoom.label} · {toBanglaDigits(activeRoom.questionCount)} প্রশ্ন
+              </h3>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onOpenScorecard(activeRoom.id, activeRoom)}
+                className="btn-brass !min-h-0 h-9 px-3.5 text-xs font-bold"
+              >
+                <BarChart3 className="h-4 w-4" />
+                লাইভ স্কোরকার্ড দেখুন
+              </button>
+              {onClearActiveChallenge && (
+                <button
+                  type="button"
+                  onClick={onClearActiveChallenge}
+                  className="rounded-xl border border-white/25 bg-white/10 px-3 h-9 text-xs font-semibold text-white hover:bg-white/20 cursor-pointer"
+                >
+                  বন্ধ করুন
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* Legacy URL-only 1v1 Comparison Card */}
+        {!activeRoom && activeChallenge && typeof activeChallenge.sc === 'number' && (
           <section className="hero-surface rounded-2xl p-5 text-white flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#f5d27b]">

@@ -702,6 +702,54 @@
         "issuedDate": { "type": "string", "format": "date-time" }
       },
       "required": ["name", "contestTitle", "rank", "serial", "issuedDate"]
+    },
+    "LiveChallenge": {
+      "title": "LiveChallenge",
+      "description": "Shared 1v1 live challenge room storing zero PII and deterministic question IDs for up to two participants.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 12 },
+        "label": { "type": "string", "maxLength": 60 },
+        "questionIds": { "type": "array" },
+        "questionCount": { "type": "number" },
+        "neg": { "type": "number" },
+        "timeLimitMin": { "type": "number" },
+        "creatorUid": { "type": "string", "maxLength": 128 },
+        "creatorName": { "type": "string", "maxLength": 60 },
+        "creatorUsername": { "type": "string", "maxLength": 24 },
+        "participantUids": { "type": "array" },
+        "status": { "type": "string", "enum": ["open", "active", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "code", "label", "questionIds", "questionCount", "neg", "timeLimitMin",
+        "creatorUid", "creatorName", "participantUids", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "LiveChallengePlayer": {
+      "title": "LiveChallengePlayer",
+      "description": "Per-player live scorecard record inside a 1v1 challenge room (owner-writable, immutable once submitted).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["creator", "opponent"] },
+        "displayName": { "type": "string", "maxLength": 60 },
+        "username": { "type": "string", "maxLength": 24 },
+        "status": { "type": "string", "enum": ["playing", "submitted"] },
+        "answeredCount": { "type": "number" },
+        "score": { "type": "number" },
+        "correct": { "type": "number" },
+        "wrong": { "type": "number" },
+        "skipped": { "type": "number" },
+        "secsTaken": { "type": "number" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "role", "displayName", "status", "answeredCount",
+        "score", "correct", "wrong", "skipped", "secsTaken", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -788,6 +836,14 @@
     "/questions/{questionId}": {
       "schema": { "$ref": "#/entities/CloudQuestion" },
       "description": "Legacy question bank collection retained strictly so owner admin can remove existing docs."
+    },
+    "/challenges/{challengeId}": {
+      "schema": { "$ref": "#/entities/LiveChallenge" },
+      "description": "1v1 live challenge rooms with deterministic question IDs and up to two participants."
+    },
+    "/challenges/{challengeId}/players/{playerUid}": {
+      "schema": { "$ref": "#/entities/LiveChallengePlayer" },
+      "description": "Live scorecard docs per participant in a 1v1 challenge room."
     }
   }
 }

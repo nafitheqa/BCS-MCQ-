@@ -428,6 +428,69 @@ service cloud.firestore {
         && data.issuedDate is timestamp;
     }
 
+    function isValidLiveChallenge(data) {
+      return data.keys().hasAll([
+          'code', 'label', 'questionIds', 'questionCount', 'neg', 'timeLimitMin',
+          'creatorUid', 'creatorName', 'participantUids', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'label', 'questionIds', 'questionCount', 'neg', 'timeLimitMin',
+          'creatorUid', 'creatorName', 'creatorUsername', 'participantUids', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.code is string && data.code.size() >= 4 && data.code.size() <= 12
+        && data.code.matches('^[A-Z0-9]+$')
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 60
+        && data.questionIds is list && data.questionIds.size() >= 1 && data.questionIds.size() <= 25
+        && data.questionIds[0] is string && data.questionIds[0].size() >= 1 && data.questionIds[0].size() <= 64
+        && data.questionCount is number && data.questionCount == data.questionIds.size()
+        && data.neg is number && data.neg >= 0 && data.neg <= 5
+        && data.timeLimitMin is number && data.timeLimitMin >= 1 && data.timeLimitMin <= 60
+        && data.creatorUid is string && isValidId(data.creatorUid)
+        && data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 60
+        && !data.creatorName.matches('.*@.*')
+        && (!('creatorUsername' in data) || isValidUsername(data.creatorUsername))
+        && data.participantUids is list && data.participantUids.size() >= 1 && data.participantUids.size() <= 2
+        && data.participantUids[0] is string && isValidId(data.participantUids[0])
+        && data.participantUids[0] == data.creatorUid
+        && (
+          data.participantUids.size() == 1
+          || (
+            data.participantUids[1] is string
+            && isValidId(data.participantUids[1])
+            && data.participantUids[1] != data.participantUids[0]
+          )
+        )
+        && data.status is string && (data.status == 'open' || data.status == 'active' || data.status == 'completed')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLiveChallengePlayer(data, playerUid) {
+      return data.keys().hasAll([
+          'uid', 'role', 'displayName', 'status', 'answeredCount',
+          'score', 'correct', 'wrong', 'skipped', 'secsTaken', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'role', 'displayName', 'username', 'status', 'answeredCount',
+          'score', 'correct', 'wrong', 'skipped', 'secsTaken', 'submittedAt', 'updatedAt'
+        ])
+        && data.uid is string && isValidId(data.uid) && data.uid == playerUid
+        && data.role is string && (data.role == 'creator' || data.role == 'opponent')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && !data.displayName.matches('.*@.*')
+        && (!('username' in data) || isValidUsername(data.username))
+        && data.status is string && (data.status == 'playing' || data.status == 'submitted')
+        && data.answeredCount is number && data.answeredCount >= 0 && data.answeredCount <= 25
+        && data.score is number && data.score >= -100 && data.score <= 100
+        && data.correct is number && data.correct >= 0 && data.correct <= 25
+        && data.wrong is number && data.wrong >= 0 && data.wrong <= 25
+        && data.skipped is number && data.skipped >= 0 && data.skipped <= 25
+        && data.correct + data.wrong + data.skipped <= 25
+        && data.secsTaken is number && data.secsTaken >= 0 && data.secsTaken <= 7200
+        && (!('submittedAt' in data) || data.submittedAt is timestamp)
+        && data.updatedAt is timestamp;
+    }
+
     // ---------- /users/{userId} (Strict PII Isolation) ----------
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -1010,6 +1073,118 @@ service cloud.firestore {
         && isValidCertificateVerification(incoming())
         && incoming().issuedDate == request.time;
       allow delete: if isValidId(certId) && isAdmin();
+    }
+
+    // ---------- /challenges/{challengeId} (1v1 Live Challenge Rooms & Scorecard) ----------
+    match /challenges/{challengeId} {
+      allow get: if isValidId(challengeId) && isSignedIn();
+      allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
+      allow create: if isValidId(challengeId)
+        && isSignedIn()
+        && isValidLiveChallenge(incoming())
+        && incoming().creatorUid == request.auth.uid
+        && incoming().participantUids.size() == 1
+        && incoming().participantUids[0] == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(challengeId)
+        && isSignedIn()
+        && isValidLiveChallenge(incoming())
+        && incoming().code == existing().code
+        && incoming().label == existing().label
+        && incoming().questionIds == existing().questionIds
+        && incoming().questionCount == existing().questionCount
+        && incoming().neg == existing().neg
+        && incoming().timeLimitMin == existing().timeLimitMin
+        && incoming().creatorUid == existing().creatorUid
+        && incoming().creatorName == existing().creatorName
+        && ((!('creatorUsername' in existing()) && !('creatorUsername' in incoming())) || (('creatorUsername' in existing()) && incoming().creatorUsername == existing().creatorUsername))
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            // Action: Second player joins an open room (max 2 participants)
+            existing().status != 'completed'
+            && existing().participantUids.size() == 1
+            && !(request.auth.uid in existing().participantUids)
+            && incoming().participantUids.size() == 2
+            && incoming().participantUids[0] == existing().participantUids[0]
+            && incoming().participantUids[1] == request.auth.uid
+            && incoming().status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['participantUids', 'status', 'updatedAt'])
+          )
+          || (
+            // Action: Participant updates room status to active/completed (terminal lock after completed)
+            existing().status != 'completed'
+            && request.auth.uid in existing().participantUids
+            && incoming().participantUids == existing().participantUids
+            && (incoming().status == 'active' || incoming().status == 'completed')
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(challengeId)
+        && (isAdmin() || (isSignedIn() && existing().creatorUid == request.auth.uid));
+
+      // Per-player live scorecard doc (owner-only writes, locked once submitted)
+      match /players/{playerUid} {
+        allow get: if isValidId(challengeId)
+          && isValidId(playerUid)
+          && isSignedIn()
+          && (
+            isAdmin()
+            || request.auth.uid in get(/databases/$(database)/documents/challenges/$(challengeId)).data.participantUids
+          );
+        allow list: if isValidId(challengeId)
+          && isSignedIn()
+          && (
+            isAdmin()
+            || request.auth.uid in get(/databases/$(database)/documents/challenges/$(challengeId)).data.participantUids
+          );
+        allow create: if isValidId(challengeId)
+          && isValidId(playerUid)
+          && isOwner(playerUid)
+          && isValidLiveChallengePlayer(incoming(), playerUid)
+          && incoming().updatedAt == request.time
+          && (
+            (incoming().status == 'playing' && !('submittedAt' in incoming()))
+            || (incoming().status == 'submitted' && ('submittedAt' in incoming()) && incoming().submittedAt == request.time)
+          )
+          && request.auth.uid in get(/databases/$(database)/documents/challenges/$(challengeId)).data.participantUids
+          && (
+            (incoming().role == 'creator' && get(/databases/$(database)/documents/challenges/$(challengeId)).data.creatorUid == request.auth.uid)
+            || (incoming().role == 'opponent' && get(/databases/$(database)/documents/challenges/$(challengeId)).data.creatorUid != request.auth.uid)
+          );
+        allow update: if isValidId(challengeId)
+          && isValidId(playerUid)
+          && isOwner(playerUid)
+          && isValidLiveChallengePlayer(incoming(), playerUid)
+          && existing().status != 'submitted'
+          && incoming().uid == existing().uid
+          && incoming().role == existing().role
+          && incoming().updatedAt == request.time
+          && request.auth.uid in get(/databases/$(database)/documents/challenges/$(challengeId)).data.participantUids
+          && (
+            (
+              incoming().status == 'playing'
+              && !('submittedAt' in incoming())
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName', 'username', 'answeredCount', 'secsTaken', 'updatedAt'
+              ])
+            )
+            || (
+              incoming().status == 'submitted'
+              && ('submittedAt' in incoming())
+              && incoming().submittedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName', 'username', 'status', 'answeredCount', 'score',
+                'correct', 'wrong', 'skipped', 'secsTaken', 'submittedAt', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidId(challengeId) && isValidId(playerUid) && isAdmin();
+      }
     }
   }
 }

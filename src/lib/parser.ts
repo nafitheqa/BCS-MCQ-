@@ -11,6 +11,21 @@ export const normText = (s: unknown) =>
     .replace(/(^|\|)['\u2018\u2019"\u201c\u201d]+/g, '$1')
     .toLowerCase();
 
+/** Cross-device deterministic short ID so shared challenge links and bookmarks match identically on every phone */
+export function stableQuestionId(cat: string, q: string): string {
+  const input = normText(cat ? `${cat}|${q}` : q);
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b1;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch + (i & 0xff);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `q_${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}`;
+}
+
 export function countCategories(questions: Question[]): Record<string, number> {
   const m: Record<string, number> = {};
   questions.forEach((q) => {
@@ -241,9 +256,10 @@ export function normalizeQuestionRow(
     return `উত্তর "${a.slice(0, 20)}" বোঝা যায়নি: ${q.slice(0, 30)}`;
   }
 
+  const resolvedCat = forceCat || g('category', 'cat', 'ক্যাটাগরি', 'বিষয়') || 'Uncategorized';
   return {
-    id: uid(),
-    cat: forceCat || g('category', 'cat', 'ক্যাটাগরি', 'বিষয়') || 'Uncategorized',
+    id: stableQuestionId(resolvedCat, q),
+    cat: resolvedCat,
     q,
     opts,
     ans: idx,

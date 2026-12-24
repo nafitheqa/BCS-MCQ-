@@ -31,6 +31,7 @@ import {
   questionsToCsv,
   shuffleArray,
   shuffleQuestionOptions,
+  stableQuestionId,
   uid,
 } from './lib/parser';
 import { autoCategorize } from './lib/categorizer';
@@ -136,6 +137,15 @@ import { LoginModal, type LoginMode } from './components/LoginModal';
 import { ResetPasswordModal } from './components/ResetPasswordModal';
 import { MistakeNotebookModal } from './components/MistakeNotebookModal';
 import { ChallengeModal } from './components/ChallengeModal';
+import { LiveScorecardModal } from './components/LiveScorecardModal';
+import {
+  fetchChallengeRoom,
+  joinChallengeRoom,
+  startChallengePlayerAttempt,
+  submitChallengePlayerResult,
+  updateChallengePlayerProgress,
+  type LiveChallenge,
+} from './lib/challengesApi';
 import {
   addTodayQuestionCount,
   decodeChallengePayload,
@@ -283,6 +293,25 @@ export default function App() {
       return null;
     }
   });
+  const [activeRoomId, setActiveRoomId] = useState<string | null>(() => {
+    try {
+      const url = new URL(window.location.href);
+      const r = url.searchParams.get('room');
+      return r && /^[a-zA-Z0-9_-]{4,128}$/.test(r) ? r : null;
+    } catch {
+      return null;
+    }
+  });
+  const [activeRoom, setActiveRoom] = useState<LiveChallenge | null>(null);
+  const activeRoomRef = useRef<LiveChallenge | null>(null);
+  activeRoomRef.current = activeRoom;
+  const activeExamRoomIdRef = useRef<string | null>(null);
+  const [scorecardModal, setScorecardModal] = useState<{
+    open: boolean;
+    roomId: string | null;
+    room: LiveChallenge | null;
+    fromList?: boolean;
+  }>({ open: false, roomId: null, room: null, fromList: false });
   const [verifyCertId, setVerifyCertId] = useState<string | null>(() => {
     try {
       const url = new URL(window.location.href);
@@ -1686,6 +1715,28 @@ export default function App() {
         cm,
       };
       const activeUser = userRef.current;
+      const liveRoom = activeRoomRef.current;
+      if (
+        activeUser &&
+        liveRoom &&
+        activeExamRoomIdRef.current === liveRoom.id &&
+        cur.exam &&
+        cur.qs.length === liveRoom.questionCount
+      ) {
+        activeExamRoomIdRef.current = null;
+        void submitChallengePlayerResult({
+          room: liveRoom,
+          user: activeUser,
+          username: userUsernameRef.current || undefined,
+          score,
+          correct: c,
+          wrong: w,
+          skipped: s,
+          secsTaken: secs,
+        }).catch(() => {
+          showToast('লাইভ স্কোরকার্ডে ফলাফল সেভ করা যায়নি।');
+        });
+      }
       if (activeUser) {
         setCloudHistory((prev) => {
           const nextList = [entry, ...prev].slice(0, 100);
@@ -1808,6 +1859,28 @@ export default function App() {
         triggerHaptic(optionIdx === q.ans ? 'ok' : 'bad');
       } else {
         triggerHaptic('tap');
+      }
+      const liveRoom = activeRoomRef.current;
+      const activeUser = userRef.current;
+      if (
+        liveRoom &&
+        activeUser &&
+        activeExamRoomIdRef.current === liveRoom.id &&
+        prev.exam &&
+        prev.qs.length === liveRoom.questionCount
+      ) {
+        const answeredCount = nextPick.filter((x) => x >= 0).length;
+        const secsTaken = Math.floor((Date.now() - prev.start) / 1000);
+        const role: 'creator' | 'opponent' =
+          liveRoom.creatorUid === activeUser.uid ? 'creator' : 'opponent';
+        void updateChallengePlayerProgress(
+          liveRoom.id,
+          activeUser,
+          userUsernameRef.current || undefined,
+          answeredCount,
+          secsTaken,
+          role,
+        );
       }
       return { ...prev, pick: nextPick, showExp: false };
     });
@@ -2430,6 +2503,122 @@ export default function App() {
     [allQuestions, bookmarkedIds, setup.cats, setup.neg, setup.shuf, setup.sopt, showToast, startSession],
   );
 
+  // Load incoming ?room=<challengeId> metadata once user signs in
+  useEffect(() => {
+    if (!activeRoomId || !user) return;
+    let cancelled = false;
+    void fetchChallengeRoom(activeRoomId)
+      .then((rm) => {
+        if (!cancelled && rm) setActiveRoom(rm);
+      })
+      .catch(() => {
+        // leave null; user can retry via scorecard modal
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeRoomId, user]);
+
+  const clearActiveChallengeAll = useCallback(() => {
+    activeExamRoomIdRef.current = null;
+    setActiveChallenge(null);
+    setActiveRoom(null);
+    setActiveRoomId(null);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('challenge');
+      url.searchParams.delete('room');
+      window.history.replaceState(null, '', url.pathname + url.search);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const openScorecard = useCallback(
+    (roomId: string, room?: LiveChallenge | null, fromList = false) => {
+      setScorecardModal({
+        open: true,
+        roomId,
+        room: room || null,
+        fromList,
+      });
+    },
+    [],
+  );
+
+  const matchChallengeQuestions = useCallback(
+    (ids: string[]): Question[] => {
+      const byId = new Map(allQuestions.map((q) => [q.id, q]));
+      const byStableCatQ = new Map(
+        allQuestions.map((q) => [stableQuestionId(q.cat, q.q), q]),
+      );
+      const byStableQ = new Map(
+        allQuestions.map((q) => [stableQuestionId('', q.q), q]),
+      );
+      const seen = new Set<string>();
+      const matched: Question[] = [];
+      for (const id of ids) {
+        const found = byId.get(id) || byStableCatQ.get(id) || byStableQ.get(id);
+        if (found && !seen.has(found.id)) {
+          seen.add(found.id);
+          matched.push(found);
+        }
+      }
+      return matched;
+    },
+    [allQuestions],
+  );
+
+  const handleStartLiveRoom = useCallback(
+    async (room: LiveChallenge) => {
+      const matched = matchChallengeQuestions(room.questionIds);
+      if (!matched.length) {
+        showToast('এই রুমের প্রশ্নগুলো পাওয়া যায়নি।');
+        return;
+      }
+      const activeUser = userRef.current;
+      let readyRoom = room;
+      if (activeUser) {
+        try {
+          if (!room.participantUids.includes(activeUser.uid)) {
+            const joinRes = await joinChallengeRoom(room, activeUser);
+            if (joinRes.status === 'full') {
+              showToast('এই চ্যালেঞ্জ রুমটি পূর্ণ (২/২)।');
+              return;
+            }
+            readyRoom = joinRes.room;
+          }
+          await startChallengePlayerAttempt(
+            readyRoom,
+            activeUser,
+            userUsernameRef.current || undefined,
+          );
+        } catch {
+          showToast('লাইভ রুমে যোগ দিতে সমস্যা হয়েছে।');
+        }
+      }
+      activeExamRoomIdRef.current = readyRoom.id;
+      setActiveRoomId(readyRoom.id);
+      setActiveRoom(readyRoom);
+      setActiveChallenge({
+        c: readyRoom.creatorName,
+        ids: readyRoom.questionIds,
+        t: readyRoom.questionCount,
+        l: readyRoom.label,
+      });
+      startSession(matched, {
+        ...setup,
+        mode: 'exam',
+        n: String(matched.length),
+        min: String(readyRoom.timeLimitMin || Math.max(5, Math.ceil(matched.length * 0.75))),
+        neg: String(readyRoom.neg ?? 0.25),
+        shuf: false,
+        sopt: true,
+      });
+    },
+    [matchChallengeQuestions, setup, showToast, startSession],
+  );
+
   const navItems: { id: TabId; label: string; bn: string; mobileBn?: string; icon: typeof BookOpen }[] = [
     { id: 'lib', label: 'Library', bn: 'প্রশ্নব্যাংক', icon: BookOpen },
     { id: 'exam', label: 'Exam', bn: 'পরীক্ষা', icon: ClipboardCheck },
@@ -2888,7 +3077,10 @@ export default function App() {
                 onSetupChange={setSetup}
                 session={session}
                 timeLeft={timeLeft}
-                onStartSession={(custom) => startSession(custom)}
+                onStartSession={(custom) => {
+                  activeExamRoomIdRef.current = null;
+                  startSession(custom);
+                }}
                 onPickOption={handlePickOption}
                 onToggleFlag={handleToggleFlag}
                 onNavigate={handleNavigateQuestion}
@@ -2903,11 +3095,18 @@ export default function App() {
                     message: 'এই সেশন বন্ধ করবেন?',
                     confirmLabel: 'বন্ধ করুন',
                     destructive: true,
-                    onConfirm: () => setSession(null),
+                    onConfirm: () => {
+                      activeExamRoomIdRef.current = null;
+                      setSession(null);
+                    },
                   })
                 }
-                onResetToSetup={() => setSession(null)}
+                onResetToSetup={() => {
+                  activeExamRoomIdRef.current = null;
+                  setSession(null);
+                }}
                 onRetryMissed={() => {
+                  activeExamRoomIdRef.current = null;
                   if (!session) return;
                   const missed = session.qs.filter(
                     (q, idx) => session.pick[idx] !== q.ans,
@@ -2930,16 +3129,9 @@ export default function App() {
                 onOpenMistakeNotebook={() => setMistakeModalOpen(true)}
                 onOpenChallengeModal={() => setChallengeModalOpen(true)}
                 activeChallenge={activeChallenge}
-                onClearActiveChallenge={() => {
-                  setActiveChallenge(null);
-                  try {
-                    const url = new URL(window.location.href);
-                    url.searchParams.delete('challenge');
-                    window.history.replaceState(null, '', url.pathname + url.search);
-                  } catch {
-                    // ignore
-                  }
-                }}
+                activeRoom={activeRoom}
+                onOpenScorecard={(roomId, rm) => openScorecard(roomId, rm || null, false)}
+                onClearActiveChallenge={clearActiveChallengeAll}
                 creatorName={sanitizePublicDisplayName(user?.displayName || userUsername || 'বন্ধু')}
                 onToast={showToast}
               />
@@ -3408,10 +3600,19 @@ export default function App() {
         onClose={() => setChallengeModalOpen(false)}
         questions={allQuestions}
         creatorName={sanitizePublicDisplayName(user?.displayName || userUsername || 'বন্ধু')}
-        onStartChallenge={(picked, label) => {
+        user={user}
+        username={userUsername || undefined}
+        onRequireLogin={() => openLoginModal('login')}
+        onStartChallenge={(picked, label, room) => {
+          if (room) {
+            void handleStartLiveRoom(room);
+            return;
+          }
+          setActiveRoom(null);
+          setActiveRoomId(null);
           setActiveChallenge({
             c: sanitizePublicDisplayName(user?.displayName || userUsername || 'বন্ধু'),
-            ids: picked.map((q) => q.id),
+            ids: picked.map((q) => stableQuestionId(q.cat, q.q)),
             t: picked.length,
             l: label,
           });
@@ -3425,65 +3626,107 @@ export default function App() {
             sopt: true,
           });
         }}
+        onOpenScorecard={(roomId, rm) => openScorecard(roomId, rm || null, true)}
+        onToast={showToast}
+      />
+
+      <LiveScorecardModal
+        open={scorecardModal.open}
+        roomId={scorecardModal.roomId}
+        initialRoom={scorecardModal.room}
+        user={user}
+        onClose={() =>
+          setScorecardModal({ open: false, roomId: null, room: null, fromList: false })
+        }
+        onBackToList={
+          scorecardModal.fromList
+            ? () => {
+                setScorecardModal({ open: false, roomId: null, room: null, fromList: false });
+                setChallengeModalOpen(true);
+              }
+            : undefined
+        }
+        onRequireLogin={() => openLoginModal('login')}
+        onPlayRoom={(rm) => {
+          void handleStartLiveRoom(rm);
+        }}
         onToast={showToast}
       />
 
       {/* Incoming 1v1 Challenge Accept Banner */}
-      {activeChallenge && (!session || !session.live) && activeTab !== 'exam' && allQuestions.length > 0 && (
-        <div className="fixed bottom-[76px] left-3 right-3 z-40 mx-auto max-w-lg rounded-2xl border border-brass-line bg-surface p-3.5 shadow-xl flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-bold text-brass">১-বনাম-১ চ্যালেঞ্জ আমন্ত্রণ!</p>
-            <p className="truncate text-xs text-ink-muted">
-              {activeChallenge.c} আপনাকে {activeChallenge.ids.length}টি প্রশ্নের চ্যালেঞ্জ দিয়েছেন
-              {typeof activeChallenge.sc === 'number' ? ` (স্কোর: ${activeChallenge.sc})` : ''}
-            </p>
+      {(activeChallenge || activeRoomId) &&
+        (!session || !session.live) &&
+        activeTab !== 'exam' &&
+        allQuestions.length > 0 && (
+          <div className="fixed bottom-[76px] left-3 right-3 z-40 mx-auto max-w-lg rounded-2xl border border-brass-line bg-surface p-3.5 shadow-xl flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-brass">
+                {activeRoom ? `লাইভ ১-বনাম-১ চ্যালেঞ্জ · #${activeRoom.code}` : '১-বনাম-১ চ্যালেঞ্জ আমন্ত্রণ!'}
+              </p>
+              <p className="truncate text-xs text-ink-muted">
+                {activeRoom
+                  ? `${activeRoom.creatorName} · ${activeRoom.questionCount}টি প্রশ্ন`
+                  : activeChallenge
+                    ? `${activeChallenge.c} · ${activeChallenge.ids.length}টি প্রশ্ন${typeof activeChallenge.sc === 'number' ? ` (স্কোর: ${activeChallenge.sc})` : ''}`
+                    : 'লাইভ চ্যালেঞ্জ রুমে যোগ দিন'}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {(activeRoomId || activeRoom) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = activeRoom?.id || activeRoomId;
+                    if (id) openScorecard(id, activeRoom || null, false);
+                  }}
+                  className="btn-soft !min-h-0 h-8 px-2.5 text-xs"
+                >
+                  স্কোরকার্ড
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeRoom) {
+                    void handleStartLiveRoom(activeRoom);
+                    return;
+                  }
+                  if (activeRoomId && !user) {
+                    openLoginModal('login');
+                    return;
+                  }
+                  if (activeChallenge) {
+                    const matched = matchChallengeQuestions(activeChallenge.ids);
+                    if (!matched.length) {
+                      showToast('এই লিংকটি পুরোনো — নতুন চ্যালেঞ্জ লিংক পাঠিয়ে আবার চেষ্টা করুন।');
+                      return;
+                    }
+                    startSession(matched, {
+                      ...setup,
+                      mode: 'exam',
+                      n: String(matched.length),
+                      min: String(Math.max(5, Math.ceil(matched.length * 0.75))),
+                      neg: '0.25',
+                      shuf: false,
+                      sopt: true,
+                    });
+                  }
+                }}
+                className="btn-brass !min-h-0 h-8 px-3 text-xs"
+              >
+                খেলুন
+              </button>
+              <button
+                type="button"
+                onClick={clearActiveChallengeAll}
+                className="rounded-lg p-1.5 text-ink-soft hover:bg-surface-subtle hover:text-ink cursor-pointer"
+                aria-label="বন্ধ করুন"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                const byId = new Map(allQuestions.map((q) => [q.id, q]));
-                const matched = activeChallenge.ids
-                  .map((id) => byId.get(id))
-                  .filter((q): q is Question => Boolean(q));
-                if (!matched.length) {
-                  showToast('চ্যালেঞ্জের প্রশ্নগুলো পাওয়া যায়নি।');
-                  return;
-                }
-                startSession(matched, {
-                  ...setup,
-                  mode: 'exam',
-                  n: String(matched.length),
-                  min: String(Math.max(5, Math.ceil(matched.length * 0.75))),
-                  neg: '0.25',
-                  shuf: false,
-                  sopt: true,
-                });
-              }}
-              className="btn-brass !min-h-0 h-8 px-3 text-xs"
-            >
-              খেলুন
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveChallenge(null);
-                try {
-                  const url = new URL(window.location.href);
-                  url.searchParams.delete('challenge');
-                  window.history.replaceState(null, '', url.pathname + url.search);
-                } catch {
-                  // ignore
-                }
-              }}
-              className="rounded-lg p-1.5 text-ink-soft hover:bg-surface-subtle hover:text-ink cursor-pointer"
-              aria-label="বন্ধ করুন"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      )}
+        )}
 
       <ConfirmModal
         state={confirmState}
