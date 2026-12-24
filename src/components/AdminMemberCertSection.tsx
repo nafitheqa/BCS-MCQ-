@@ -4,15 +4,19 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  Eye,
   Loader2,
   RefreshCw,
   Search,
   UserCheck,
+  X,
 } from 'lucide-react';
 import { fetchLeaderboard } from '../lib/firebase';
 import {
-  downloadMembershipCertificateJpg,
+  buildMembershipCertificateDataUrl,
   downloadMembershipCertificatePdf,
+  downloadMembershipCertificatePng,
+  memberSlug,
   type MemberCertInput,
 } from '../lib/membershipCert';
 import { toBanglaDigits } from '../lib/bangladesh';
@@ -30,6 +34,10 @@ export const AdminMemberCertSection: React.FC<AdminMemberCertSectionProps> = ({
   const [members, setMembers] = useState<LeaderboardEntry[]>([]);
   const [query, setQuery] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [previewCert, setPreviewCert] = useState<{
+    member: MemberCertInput;
+    dataUrl: string;
+  } | null>(null);
 
   // Manual member fields (for members not yet ranked in leaderboard top 100)
   const [customOpen, setCustomOpen] = useState(false);
@@ -72,9 +80,22 @@ export const AdminMemberCertSection: React.FC<AdminMemberCertSectionProps> = ({
     });
   }, [members, query]);
 
+  const openPreview = async (member: MemberCertInput, key: string) => {
+    if (busyKey) return;
+    setBusyKey(key);
+    try {
+      const dataUrl = await buildMembershipCertificateDataUrl(member, 'png');
+      setPreviewCert({ member, dataUrl });
+    } catch {
+      onToast('সনদপত্র প্রিভিউ তৈরি করা যায়নি।');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const triggerDownload = async (
     member: MemberCertInput,
-    format: 'pdf' | 'jpg',
+    format: 'pdf' | 'png',
     key: string,
   ) => {
     if (busyKey) return;
@@ -84,8 +105,8 @@ export const AdminMemberCertSection: React.FC<AdminMemberCertSectionProps> = ({
         await downloadMembershipCertificatePdf(member);
         onToast(`${member.displayName || 'সদস্য'}-এর PDF সনদপত্র ডাউনলোড হয়েছে!`);
       } else {
-        await downloadMembershipCertificateJpg(member);
-        onToast(`${member.displayName || 'সদস্য'}-এর JPG সনদপত্র ডাউনলোড হয়েছে!`);
+        await downloadMembershipCertificatePng(member);
+        onToast(`${member.displayName || 'সদস্য'}-এর PNG সনদপত্র ডাউনলোড হয়েছে!`);
       }
     } catch {
       onToast('সনদপত্র তৈরি করা যায়নি।');
@@ -94,25 +115,33 @@ export const AdminMemberCertSection: React.FC<AdminMemberCertSectionProps> = ({
     }
   };
 
-  const handleCustomDownload = async (format: 'pdf' | 'jpg') => {
+  const buildCustomMember = (): MemberCertInput | null => {
     const cleanName = customName.trim();
     if (!cleanName) {
       onToast('সদস্যের নাম লিখুন।');
-      return;
+      return null;
     }
     const cleanHandle = customUsername.trim().replace(/^@+/, '');
     const cleanUid = (customUid.trim() || cleanHandle || cleanName).slice(0, 32);
     const parsedTime = customDate ? new Date(customDate).getTime() : Date.now();
-    await triggerDownload(
-      {
-        uid: cleanUid,
-        displayName: cleanName,
-        username: cleanHandle || undefined,
-        memberSinceMs: Number.isFinite(parsedTime) ? parsedTime : Date.now(),
-      },
-      format,
-      `custom_${format}`,
-    );
+    return {
+      uid: cleanUid,
+      displayName: cleanName,
+      username: cleanHandle || undefined,
+      memberSinceMs: Number.isFinite(parsedTime) ? parsedTime : Date.now(),
+    };
+  };
+
+  const handleCustomPreview = async () => {
+    const member = buildCustomMember();
+    if (!member) return;
+    await openPreview(member, 'custom_preview');
+  };
+
+  const handleCustomDownload = async (format: 'pdf' | 'png') => {
+    const member = buildCustomMember();
+    if (!member) return;
+    await triggerDownload(member, format, `custom_${format}`);
   };
 
   return (
@@ -133,7 +162,7 @@ export const AdminMemberCertSection: React.FC<AdminMemberCertSectionProps> = ({
             <p className="text-xs font-medium text-ink-soft tabular-nums">
               {members.length > 0
                 ? `${toBanglaDigits(members.length)} জন সদস্য তালিকাভুক্ত`
-                : 'যেকোনো সদস্যের PDF / JPG সনদপত্র নামান'}
+                : 'যেকোনো সদস্যের প্রিভিউ, PNG ও PDF সনদপত্র নামান'}
             </p>
           </div>
         </button>
@@ -221,6 +250,19 @@ export const AdminMemberCertSection: React.FC<AdminMemberCertSectionProps> = ({
                 <button
                   type="button"
                   disabled={Boolean(busyKey)}
+                  onClick={() => void handleCustomPreview()}
+                  className="btn-secondary !min-h-0 h-8 px-3 text-xs"
+                >
+                  {busyKey === 'custom_preview' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5" />
+                  )}
+                  প্রিভিউ দেখুন
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(busyKey)}
                   onClick={() => void handleCustomDownload('pdf')}
                   className="btn-primary !min-h-0 h-8 px-3 text-xs"
                 >
@@ -234,15 +276,15 @@ export const AdminMemberCertSection: React.FC<AdminMemberCertSectionProps> = ({
                 <button
                   type="button"
                   disabled={Boolean(busyKey)}
-                  onClick={() => void handleCustomDownload('jpg')}
+                  onClick={() => void handleCustomDownload('png')}
                   className="btn-brass !min-h-0 h-8 px-3 text-xs"
                 >
-                  {busyKey === 'custom_jpg' ? (
+                  {busyKey === 'custom_png' ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <Download className="h-3.5 w-3.5" />
                   )}
-                  JPG নামান
+                  PNG নামান
                 </button>
               </div>
             </div>
@@ -261,8 +303,9 @@ export const AdminMemberCertSection: React.FC<AdminMemberCertSectionProps> = ({
             <div className="max-h-[340px] space-y-2 overflow-y-auto pr-0.5">
               {filteredMembers.map((m) => {
                 const memberCode = `PRG-${m.uid.slice(0, 8).toUpperCase()}`;
+                const prevKey = `${m.uid}_prev`;
                 const pdfKey = `${m.uid}_pdf`;
-                const jpgKey = `${m.uid}_jpg`;
+                const pngKey = `${m.uid}_png`;
                 const certPayload: MemberCertInput = {
                   uid: m.uid,
                   displayName: m.displayName,
@@ -291,15 +334,29 @@ export const AdminMemberCertSection: React.FC<AdminMemberCertSectionProps> = ({
                       <button
                         type="button"
                         disabled={Boolean(busyKey)}
-                        onClick={() => void triggerDownload(certPayload, 'jpg', jpgKey)}
+                        onClick={() => void openPreview(certPayload, prevKey)}
+                        className="btn-secondary !min-h-0 h-8 px-2.5 text-[11.5px]"
+                        title="আগে ছবিটি দেখে নিন"
+                      >
+                        {busyKey === prevKey ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <Eye className="h-3 w-3" />
+                        )}
+                        প্রিভিউ
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(busyKey)}
+                        onClick={() => void triggerDownload(certPayload, 'png', pngKey)}
                         className="btn-secondary !min-h-0 h-8 px-2.5 text-[11.5px]"
                       >
-                        {busyKey === jpgKey ? (
+                        {busyKey === pngKey ? (
                           <Loader2 className="h-3 w-3 animate-spin" />
                         ) : (
                           <Download className="h-3 w-3" />
                         )}
-                        JPG
+                        PNG
                       </button>
                       <button
                         type="button"
@@ -320,6 +377,80 @@ export const AdminMemberCertSection: React.FC<AdminMemberCertSectionProps> = ({
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Certificate Preview Modal */}
+      {previewCert && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-6 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-label="সনদপত্র প্রিভিউ"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPreviewCert(null);
+          }}
+        >
+          <div className="animate-modal-enter surface-card flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-3">
+              <div className="min-w-0">
+                <h4 className="truncate text-sm font-bold text-ink">
+                  সনদপত্র প্রিভিউ — {previewCert.member.displayName}
+                </h4>
+                <p className="text-[11px] text-ink-muted">
+                  যাচাই করে PNG অথবা PDF হিসেবে ডাউনলোড করুন
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const a = document.createElement('a');
+                    a.href = previewCert.dataUrl;
+                    a.download = `Proggachorcha-Certificate-${memberSlug(previewCert.member)}.png`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    onToast(`${previewCert.member.displayName || 'সদস্য'}-এর PNG সনদপত্র ডাউনলোড হয়েছে!`);
+                  }}
+                  className="btn-secondary !min-h-0 h-8 px-3 text-xs"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  PNG
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(busyKey)}
+                  onClick={() =>
+                    void triggerDownload(previewCert.member, 'pdf', 'modal_pdf')
+                  }
+                  className="btn-primary !min-h-0 h-8 px-3 text-xs"
+                >
+                  {busyKey === 'modal_pdf' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5" />
+                  )}
+                  PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewCert(null)}
+                  aria-label="বন্ধ করুন"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-canvas text-ink-muted hover:text-ink cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto bg-[#eceae2] dark:bg-[#0d1613] p-3 sm:p-5 flex items-center justify-center">
+              <img
+                src={previewCert.dataUrl}
+                alt="সদস্য সনদপত্র প্রিভিউ"
+                className="w-full max-w-[820px] h-auto rounded-xl border border-[#d6ccb4] shadow-lg"
+              />
+            </div>
+          </div>
         </div>
       )}
     </section>

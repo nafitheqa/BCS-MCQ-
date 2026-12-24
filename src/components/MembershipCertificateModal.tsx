@@ -73,7 +73,7 @@ export const MembershipCertificateModal: React.FC<MembershipCertificateModalProp
     if (!certDataUrl) return;
     const a = document.createElement('a');
     a.href = certDataUrl;
-    a.download = `Proggachorcha-Certificate-${slug}.jpg`;
+    a.download = `Proggachorcha-Certificate-${slug}.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -132,7 +132,7 @@ export const MembershipCertificateModal: React.FC<MembershipCertificateModalProp
               className="btn-secondary !min-h-0 h-8 px-3 text-xs"
             >
               <Download className="h-3.5 w-3.5" />
-              ছবি (JPG)
+              ছবি (PNG)
             </button>
             <button
               type="button"

@@ -10,26 +10,38 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Download,
   Flag,
+  ImageDown,
+  Loader2,
   MinusCircle,
   Play,
   RotateCcw,
   Share2,
   Swords,
-  Target,
   Timer,
+  X,
   XCircle,
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
 import { OPTION_LETTERS } from '../lib/constants';
-import { toBanglaDigits } from '../lib/bangladesh';
-import type { WeakSubjectSummary } from '../lib/bcsFeatures';
-import { countCategories, formatDuration, stableQuestionId } from '../lib/parser';
+import { formatScoreBn, PUBLIC_SITE_URL, toBanglaDigits } from '../lib/bangladesh';
+import {
+  downloadExamResultCardBlob,
+  renderExamResultCardAsset,
+} from '../lib/examResultCard';
+import {
+  cleanExplanationText,
+  countCategories,
+  formatDuration,
+  stableQuestionId,
+} from '../lib/parser';
 import { buildChallengeShareUrl, type ChallengePayload } from '../lib/studyTools';
 import { buildChallengeRoomUrl, type LiveChallenge } from '../lib/challengesApi';
 import { CelebrationBurst } from './CelebrationBurst';
 import { MathText } from './MathText';
+import { SocialShareModal, type SocialSharePayload } from './SocialShareModal';
 import type {
   ActiveSession,
   ExamSetup,
@@ -66,9 +78,7 @@ interface ExamViewProps {
   onClearActiveChallenge?: () => void;
   creatorName?: string;
   onToast?: (msg: string) => void;
-  weakSubjects?: WeakSubjectSummary[];
   onStartBcs200Mock?: () => void;
-  onStartWeaknessFocus?: () => void;
   onOpenSyllabus?: () => void;
 }
 
@@ -103,15 +113,20 @@ export const ExamView: React.FC<ExamViewProps> = ({
   onClearActiveChallenge,
   creatorName = 'বন্ধু',
   onToast,
-  weakSubjects = [],
   onStartBcs200Mock,
-  onStartWeaknessFocus,
   onOpenSyllabus,
 }) => {
   const [setupError, setSetupError] = useState('');
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('all');
   const [openReviewExp, setOpenReviewExp] = useState<Record<string, boolean>>({});
   const [celebrate, setCelebrate] = useState(false);
+  const [savingCard, setSavingCard] = useState(false);
+  const [cardPreview, setCardPreview] = useState<{
+    url: string;
+    blob: Blob;
+    filename: string;
+  } | null>(null);
+  const [shareModalPayload, setShareModalPayload] = useState<SocialSharePayload | null>(null);
   const bookmarkedSet = useMemo(() => new Set(bookmarkedIds), [bookmarkedIds]);
 
   const catCounts = useMemo(() => countCategories(questions), [questions]);
@@ -145,6 +160,13 @@ export const ExamView: React.FC<ExamViewProps> = ({
     }
     return undefined;
   }, [session?.done, session?.c, session?.max]);
+
+  useEffect(() => {
+    const url = cardPreview?.url;
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [cardPreview?.url]);
 
   // Empty question bank state
   if (!questions.length) {
@@ -347,33 +369,37 @@ export const ExamView: React.FC<ExamViewProps> = ({
           )}
 
           {/* Expandable Explanation (Practice Mode) */}
-          {reveal && q.exp && (
-            <div className="mt-3">
-              <button
-                type="button"
-                onClick={onToggleExp}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-emerald-brand hover:bg-emerald-tint transition-colors"
-              >
-                {session.showExp ? (
-                  <ChevronUp className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronDown className="h-3.5 w-3.5" />
+          {(() => {
+            const cleanExp = cleanExplanationText(q.exp);
+            if (!reveal || !cleanExp) return null;
+            return (
+              <div className="mt-3">
+                <button
+                  type="button"
+                  onClick={onToggleExp}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-emerald-brand hover:bg-emerald-tint transition-colors"
+                >
+                  {session.showExp ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
+                  {session.showExp
+                    ? isMath
+                      ? 'সমাধান লুকান'
+                      : 'ব্যাখ্যা লুকান'
+                    : isMath
+                      ? 'সমাধান দেখুন'
+                      : 'ব্যাখ্যা দেখুন'}
+                </button>
+                {session.showExp && (
+                  <div className="mt-2.5 rounded-xl border border-brass-line bg-brass-tint px-4 py-3 text-[15px] leading-relaxed text-ink whitespace-pre-wrap">
+                    <MathText text={cleanExp} cat={q.cat} />
+                  </div>
                 )}
-                {session.showExp
-                  ? isMath
-                    ? 'সমাধান লুকান'
-                    : 'ব্যাখ্যা লুকান'
-                  : isMath
-                    ? 'সমাধান দেখুন'
-                    : 'ব্যাখ্যা দেখুন'}
-              </button>
-              {session.showExp && (
-                <div className="mt-2.5 rounded-xl border border-brass-line bg-brass-tint px-4 py-3 text-[15px] leading-relaxed text-ink whitespace-pre-wrap">
-                  <MathText text={q.exp} cat={q.cat} />
-                </div>
-              )}
-            </div>
-          )}
+              </div>
+            );
+          })()}
 
           {/* Clear Selection (Exam) & Report Mistake Button (No answers revealed in live exam) */}
           {((session.exam && picked >= 0) || onReportMistake) && (
@@ -598,16 +624,49 @@ export const ExamView: React.FC<ExamViewProps> = ({
         try {
           await navigator.share({ title: '১-বনাম-১ বিসিএস চ্যালেঞ্জ', text, url });
           return;
-        } catch {
-          // fallback copy
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') return;
         }
       }
+      setShareModalPayload({
+        title: '১-বনাম-১ বিসিএস চ্যালেঞ্জ',
+        text,
+        url,
+      });
+    };
+
+    const handleDownloadResultCard = async () => {
+      if (savingCard) return;
+      setSavingCard(true);
       try {
-        await navigator.clipboard.writeText(url);
-        onToast?.(activeRoom ? 'লাইভ রুম লিংক কপি হয়েছে!' : 'আপনার স্কোরসহ চ্যালেঞ্জ লিংক কপি হয়েছে!');
+        const asset = await renderExamResultCardAsset({
+          session,
+          learnerName: creatorName || 'শিক্ষার্থী',
+          challengeTitle: activeRoom?.label || activeChallenge?.l,
+        });
+        setCardPreview({
+          url: asset.previewUrl,
+          blob: asset.blob,
+          filename: asset.filename,
+        });
       } catch {
-        onToast?.('লিংক কপি করা যায়নি।');
+        onToast?.('রেজাল্ট কার্ড তৈরি করা যায়নি।');
+      } finally {
+        setSavingCard(false);
       }
+    };
+
+    const handleSharePreviewedCard = () => {
+      if (!cardPreview) return;
+      const pct = session.max ? Math.round((session.c / session.max) * 100) : 0;
+      setShareModalPayload({
+        title: 'প্রজ্ঞাচর্চা রেজাল্ট কার্ড',
+        text: `প্রজ্ঞাচর্চায় আমার স্কোর: ${formatScoreBn(session.score)}/${toBanglaDigits(session.max)} (সঠিক ${toBanglaDigits(session.c)}টি, নির্ভুলতা ${toBanglaDigits(pct)}%)! প্রিলিমিনারি অনুশীলন ও মডেল টেস্ট দিন প্রজ্ঞাচর্চায়:`,
+        url: PUBLIC_SITE_URL,
+        imageBlob: cardPreview.blob,
+        imageFilename: cardPreview.filename,
+        imagePreviewUrl: cardPreview.url,
+      });
     };
 
     const wonChallenge =
@@ -779,6 +838,19 @@ export const ExamView: React.FC<ExamViewProps> = ({
             </button>
             <button
               type="button"
+              disabled={savingCard}
+              onClick={() => void handleDownloadResultCard()}
+              className="inline-flex h-[42px] items-center gap-2 rounded-xl border border-emerald-brand/40 bg-emerald-tint px-4 text-xs sm:text-sm font-semibold text-emerald-deep hover:bg-emerald-brand/15 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              {savingCard ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <ImageDown className="h-4 w-4" />
+              )}
+              {savingCard ? 'তৈরি হচ্ছে…' : 'রেজাল্ট কার্ড (PNG)'}
+            </button>
+            <button
+              type="button"
               onClick={onResetToSetup}
               className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-5 py-2.5 text-sm font-semibold text-ink hover:bg-surface-subtle transition-colors whitespace-nowrap cursor-pointer"
             >
@@ -917,63 +989,136 @@ export const ExamView: React.FC<ExamViewProps> = ({
                       })}
                     </ul>
 
-                    {(q.exp || onReportMistake) && (
-                      <div className="mt-3 pt-2.5 border-t border-line/60 space-y-2">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          {q.exp ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setOpenReviewExp((prev) => ({
-                                  ...prev,
-                                  [q.id]: !prev[q.id],
-                                }))
-                              }
-                              className="inline-flex items-center gap-1 text-[13.5px] font-semibold text-emerald-brand hover:underline cursor-pointer"
-                            >
-                              {isExpOpen ? (
-                                <ChevronUp className="h-3.5 w-3.5" />
-                              ) : (
-                                <ChevronDown className="h-3.5 w-3.5" />
-                              )}
-                              {isMath ? 'সমাধান দেখুন' : 'ব্যাখ্যা দেখুন'}
-                            </button>
-                          ) : (
-                            <span />
-                          )}
+                    {(() => {
+                      const cleanExp = cleanExplanationText(q.exp);
+                      if (!cleanExp && !onReportMistake) return null;
+                      return (
+                        <div className="mt-3 pt-2.5 border-t border-line/60 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            {cleanExp ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setOpenReviewExp((prev) => ({
+                                    ...prev,
+                                    [q.id]: !prev[q.id],
+                                  }))
+                                }
+                                className="inline-flex items-center gap-1 text-[13.5px] font-semibold text-emerald-brand hover:underline cursor-pointer"
+                              >
+                                {isExpOpen ? (
+                                  <ChevronUp className="h-3.5 w-3.5" />
+                                ) : (
+                                  <ChevronDown className="h-3.5 w-3.5" />
+                                )}
+                                {isMath ? 'সমাধান দেখুন' : 'ব্যাখ্যা দেখুন'}
+                              </button>
+                            ) : (
+                              <span />
+                            )}
 
-                          {onReportMistake && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onReportMistake({
-                                  questionId: q.id,
-                                  questionCat: q.cat,
-                                  questionText: q.q,
-                                  questionRef: `ফলাফল রিভিউ · ${q.cat} · প্রশ্ন #${idx + 1}`,
-                                  source: 'review',
-                                })
-                              }
-                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-ink-soft hover:bg-bad-bg hover:text-bad transition-colors cursor-pointer"
-                            >
-                              <Flag className="h-3 w-3" />
-                              <span>ভুল রিপোর্ট</span>
-                            </button>
+                            {onReportMistake && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onReportMistake({
+                                    questionId: q.id,
+                                    questionCat: q.cat,
+                                    questionText: q.q,
+                                    questionRef: `ফলাফল রিভিউ · ${q.cat} · প্রশ্ন #${idx + 1}`,
+                                    source: 'review',
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-ink-soft hover:bg-bad-bg hover:text-bad transition-colors cursor-pointer"
+                              >
+                                <Flag className="h-3 w-3" />
+                                <span>ভুল রিপোর্ট</span>
+                              </button>
+                            )}
+                          </div>
+                          {cleanExp && isExpOpen && (
+                            <div className="rounded-xl border border-brass-line bg-brass-tint px-3.5 py-2.5 text-sm leading-relaxed text-ink whitespace-pre-wrap">
+                              <MathText text={cleanExp} cat={q.cat} />
+                            </div>
                           )}
                         </div>
-                        {q.exp && isExpOpen && (
-                          <div className="rounded-xl border border-brass-line bg-brass-tint px-3.5 py-2.5 text-sm leading-relaxed text-ink whitespace-pre-wrap">
-                            <MathText text={q.exp} cat={q.cat} />
-                          </div>
-                        )}
-                      </div>
-                    )}
+                      );
+                    })()}
                   </article>
                 );
               })}
             </div>
           )}
         </section>
+
+        {/* Result Card Preview Modal */}
+        {cardPreview && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-6 backdrop-blur-[2px]"
+            role="dialog"
+            aria-modal="true"
+            aria-label="রেজাল্ট কার্ড প্রিভিউ"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setCardPreview(null);
+            }}
+          >
+            <div className="animate-modal-enter surface-card flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-3">
+                <div className="min-w-0">
+                  <h4 className="truncate text-sm font-bold text-ink">
+                    রেজাল্ট কার্ড প্রিভিউ (৪:৪ HD PNG)
+                  </h4>
+                  <p className="text-[11px] text-ink-muted">
+                    ডাউনলোড বা শেয়ার করার আগে কার্ডটি দেখে নিন
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      downloadExamResultCardBlob(cardPreview.blob, cardPreview.filename);
+                      onToast?.('রেজাল্ট কার্ড PNG ডাউনলোড হয়েছে!');
+                    }}
+                    className="btn-primary !min-h-0 h-8 px-3 text-xs"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    ডাউনলোড (PNG)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSharePreviewedCard}
+                    className="btn-brass !min-h-0 h-8 px-3 text-xs"
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                    শেয়ার
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCardPreview(null)}
+                    aria-label="বন্ধ করুন"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-canvas text-ink-muted hover:text-ink cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+              <div className="flex-1 overflow-y-auto bg-[#eceae2] dark:bg-[#0d1613] p-3 sm:p-5 flex items-center justify-center">
+                <img
+                  src={cardPreview.url}
+                  alt="রেজাল্ট কার্ড প্রিভিউ"
+                  className="max-h-[72vh] w-full max-w-[540px] object-contain rounded-xl border border-line shadow-lg"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        <SocialShareModal
+          open={Boolean(shareModalPayload)}
+          payload={shareModalPayload}
+          onClose={() => setShareModalPayload(null)}
+          onToast={onToast}
+        />
       </div>
     );
   }
@@ -1082,31 +1227,6 @@ export const ExamView: React.FC<ExamViewProps> = ({
             >
               <Play className="h-3.5 w-3.5 fill-current" />
               মক শুরু করুন
-            </button>
-          </div>
-        )}
-
-        {/* Weakness Focus Quick Launch */}
-        {onStartWeaknessFocus && weakSubjects.length > 0 && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-warn-line bg-warn-bg/65 p-4">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-sm font-bold text-ink">
-                <Target className="h-4 w-4 text-warn shrink-0" />
-                <span>দুর্বলতা বিশ্লেষণ ({toBanglaDigits(weakSubjects.length)}টি বিষয়)</span>
-              </div>
-              <p className="mt-0.5 truncate text-xs text-ink-muted tabular-nums">
-                {weakSubjects
-                  .slice(0, 3)
-                  .map((w) => `${w.subject} (${toBanglaDigits(w.accuracy)}%)`)
-                  .join(' · ')}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onStartWeaknessFocus}
-              className="btn-secondary w-full sm:w-auto min-h-[38px] px-3.5 text-xs shrink-0"
-            >
-              দুর্বল বিষয় চর্চা
             </button>
           </div>
         )}

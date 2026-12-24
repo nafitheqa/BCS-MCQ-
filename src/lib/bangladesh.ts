@@ -28,6 +28,39 @@ export function getBangladeshDateKey(ms: number = Date.now()): string {
 }
 
 /**
+ * Returns the ISO week key (YYYY-Www) in Bangladesh Time (Asia/Dhaka, UTC+6).
+ */
+export function getBangladeshWeekKey(ms: number = Date.now()): string {
+  const shifted = new Date(ms + DHAKA_OFFSET_MS);
+  const d = new Date(
+    Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()),
+  );
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+/**
+ * Returns the epoch ms for Monday 00:00:00 Bangladesh Time of the week containing `ms`.
+ */
+export function getBangladeshWeekStartMs(ms: number = Date.now()): number {
+  const shifted = new Date(ms + DHAKA_OFFSET_MS);
+  const dayNum = shifted.getUTCDay() || 7;
+  const mondayUtc = Date.UTC(
+    shifted.getUTCFullYear(),
+    shifted.getUTCMonth(),
+    shifted.getUTCDate() - (dayNum - 1),
+    0,
+    0,
+    0,
+    0,
+  );
+  return mondayUtc - DHAKA_OFFSET_MS;
+}
+
+/**
  * Formats an epoch ms into YYYY-MM-DDTHH:mm for <input type="datetime-local">
  * representing Bangladesh local time (UTC+6).
  */
@@ -213,7 +246,11 @@ export async function ensureAppFontsLoaded(includeSignatureFont = false): Promis
         document.fonts.load('400 24px "Noto Sans Bengali"'),
         document.fonts.load('600 24px "Noto Sans Bengali"'),
         document.fonts.load('700 24px "Noto Sans Bengali"'),
+        document.fonts.load('600 24px "Hind Siliguri"'),
+        document.fonts.load('700 24px "Hind Siliguri"'),
+        document.fonts.load('700 24px "Noto Serif Bengali"'),
         document.fonts.load('600 24px "Plus Jakarta Sans"'),
+        document.fonts.load('800 24px "Plus Jakarta Sans"'),
         document.fonts.load('700 24px "Cinzel"'),
         document.fonts.load('600 24px "Cormorant Garamond"'),
         document.fonts.load('500 24px "IBM Plex Mono"'),

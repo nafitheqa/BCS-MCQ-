@@ -21,7 +21,7 @@ export const POSTER_ASPECT_META: Record<
   { labelBn: string; subBn: string; w: number; h: number; suffix: string }
 > = {
   '4:5': { labelBn: '৪:৫ ফিড', subBn: '1200×1500', w: 1200, h: 1500, suffix: '4x5' },
-  '1:1': { labelBn: '১:১ স্কয়ার', subBn: '1200×1200', w: 1200, h: 1200, suffix: '1x1' },
+  '1:1': { labelBn: '৪:৪ (১:১) স্কয়ার', subBn: '1200×1200', w: 1200, h: 1200, suffix: '4x4' },
   '16:9': { labelBn: '১৬:৯ ল্যান্ডস্কেপ', subBn: '1600×900', w: 1600, h: 900, suffix: '16x9' },
 };
 

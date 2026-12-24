@@ -26,6 +26,7 @@ import {
   hashString,
   SET_CODES,
 } from './bangladesh';
+import { cleanExplanationText } from './parser';
 import {
   normalizeUsername,
   sanitizePublicDisplayName,
@@ -80,7 +81,7 @@ function mapSubmittedQuestion(id: string, data: Record<string, unknown>): Submit
     q: String(data.q || ''),
     opts,
     ans: Math.max(0, Math.min(3, Math.floor(Number(data.ans) || 0))),
-    exp: typeof data.exp === 'string' ? data.exp : '',
+    exp: typeof data.exp === 'string' ? cleanExplanationText(data.exp) : '',
     source: String(data.source || ''),
     status,
     adminNote: typeof data.adminNote === 'string' ? data.adminNote : undefined,
@@ -312,7 +313,15 @@ function mapContest(id: string, data: Record<string, unknown>): Contest {
     rawType === 'monthly' || rawType === 'special' || rawType === 'model'
       ? rawType
       : 'weekly';
-  const status: ContestStatus = data.status === 'published' ? 'published' : 'draft';
+  const rawStatus = String(data.status || 'draft');
+  const status: ContestStatus =
+    rawStatus === 'published' || rawStatus === 'trashed' ? rawStatus : 'draft';
+  const trashedFromStatus: 'draft' | 'published' | undefined =
+    data.trashedFromStatus === 'published'
+      ? 'published'
+      : data.trashedFromStatus === 'draft'
+        ? 'draft'
+        : undefined;
   const qCount: 30 | 50 = Number(data.questionCount) === 50 ? 50 : 30;
   return {
     id,
@@ -320,6 +329,8 @@ function mapContest(id: string, data: Record<string, unknown>): Contest {
     description: typeof data.description === 'string' ? data.description : '',
     type,
     status,
+    trashedFromStatus,
+    trashedAtMs: tsToMs(data.trashedAt),
     questionCount: qCount,
     marksPerQuestion: Number(data.marksPerQuestion) || 1,
     negativeMark: Math.max(0, Number(data.negativeMark) || 0),
@@ -569,7 +580,7 @@ export async function fetchPublishedContestPaper(
       return {
         ...q,
         ans: k ? k.ans : 0,
-        exp: k ? k.exp : '',
+        exp: k ? cleanExplanationText(k.exp) : '',
         origin: 'bank',
       };
     });
@@ -625,6 +636,37 @@ export async function updateContestDeadlineAdmin(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `contests/${contestId}`);
+  }
+}
+
+export async function trashContestAdmin(contest: Contest): Promise<void> {
+  const prevStatus: 'draft' | 'published' =
+    contest.status === 'published' ? 'published' : 'draft';
+  try {
+    await updateDoc(doc(db, 'contests', contest.id), {
+      status: 'trashed',
+      trashedFromStatus: prevStatus,
+      trashedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `contests/${contest.id}`);
+  }
+}
+
+export async function restoreContestAdmin(contest: Contest): Promise<'draft' | 'published'> {
+  const targetStatus: 'draft' | 'published' =
+    contest.trashedFromStatus === 'published' ? 'published' : 'draft';
+  try {
+    await updateDoc(doc(db, 'contests', contest.id), {
+      status: targetStatus,
+      trashedFromStatus: deleteField(),
+      trashedAt: deleteField(),
+      updatedAt: serverTimestamp(),
+    });
+    return targetStatus;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `contests/${contest.id}`);
   }
 }
 

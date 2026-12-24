@@ -235,7 +235,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     () => feedbackItems.some(isActionableAdminTicket) || Boolean(focusTicketRequest),
   );
   const [feedbackFilter, setFeedbackFilter] = useState<
-    'all' | 'new' | 'reviewed' | 'resolved' | 'closed'
+    'all' | 'new' | 'reviewed' | 'resolved'
   >('all');
   const [ticketSearch, setTicketSearch] = useState('');
   const [searchingTicketId, setSearchingTicketId] = useState(false);
@@ -252,10 +252,6 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   const activeFeedbackItems = useMemo(
     () => feedbackItems.filter((item) => item.status !== 'closed'),
-    [feedbackItems],
-  );
-  const closedFeedbackCount = useMemo(
-    () => feedbackItems.filter((item) => item.status === 'closed').length,
     [feedbackItems],
   );
   const newFeedbackCount = useMemo(
@@ -291,8 +287,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
     const targetTicket = feedbackItems.find((item) => item.id === targetId);
     setOpenFeedbackBox(true);
     if (targetTicket?.status === 'closed') {
-      setTicketSearch('');
-      setFeedbackFilter('closed');
+      setTicketSearch(targetTicket.ticketId || '');
+      setFeedbackFilter('all');
     } else {
       setTicketSearch('');
       setFeedbackFilter('all');
@@ -336,9 +332,6 @@ export const AdminView: React.FC<AdminViewProps> = ({
           .toLowerCase();
         return hay.includes(q) || (qCode.length >= 4 && item.ticketId.toLowerCase().includes(qCode));
       });
-    }
-    if (feedbackFilter === 'closed') {
-      return feedbackItems.filter((item) => item.status === 'closed');
     }
     return feedbackFilter === 'all'
       ? activeFeedbackItems
@@ -730,11 +723,6 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       · {waitingReplyCount}টি রিপ্লাই অপেক্ষমান
                     </span>
                   )}
-                  {closedFeedbackCount > 0 && (
-                    <span className="ml-1 text-ink-soft">
-                      · {closedFeedbackCount}টি বন্ধ
-                    </span>
-                  )}
                 </span>
               </div>
               <p className="text-[11.5px] text-ink-muted truncate">
@@ -840,7 +828,6 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         label: `সমাধান`,
                         count: activeFeedbackItems.filter((f) => f.status === 'resolved').length,
                       },
-                      { id: 'closed', label: `বন্ধ`, count: closedFeedbackCount },
                     ] as const
                   ).map((tab) => (
                     <button
@@ -881,16 +868,6 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   সার্চ বন্ধ করুন
                 </button>
               </div>
-            ) : feedbackFilter === 'closed' ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-canvas/70 px-3.5 py-2 text-[11.5px] text-ink-muted">
-                <span>
-                  আর্কাইভ করা বন্ধ টিকেটসমূহ — যেকোনো টিকেট থেকে <strong className="text-ink">“পুনরায় খুলুন”</strong> চেপে পুনরায় সক্রিয় করতে পারবেন।
-                </span>
-              </div>
-            ) : closedFeedbackCount > 0 ? (
-              <p className="text-[11.5px] text-ink-soft">
-                বন্ধ হওয়া <span className="font-semibold tabular-nums text-ink-muted">{closedFeedbackCount}টি</span> টিকেট আর্কাইভে আছে — উপরের <button type="button" onClick={() => setFeedbackFilter('closed')} className="font-semibold text-emerald-deep underline underline-offset-2 hover:text-emerald-brand cursor-pointer">বন্ধ ({closedFeedbackCount})</button> ট্যাব অথবা সার্চ থেকে খুলতে ও পুনরায় সক্রিয় করতে পারবেন।
-              </p>
             ) : null}
 
             {feedbackLoading && feedbackItems.length === 0 ? (
@@ -1070,7 +1047,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                               disabled={isBusy}
                               onClick={() =>
                                 onConfirm({
-                                  message: `Ticket #${item.ticketId} সম্পূর্ণ বন্ধ (Closed) করবেন? বন্ধ করলে এটি আর্কাইভে চলে যাবে এবং কেউ রিপ্লাই দিতে পারবে না। প্রয়োজনে পরে “বন্ধ” ট্যাব থেকে পুনরায় খোলা যাবে।`,
+                                  message: `Ticket #${item.ticketId} সম্পূর্ণ বন্ধ (Closed) করবেন? বন্ধ করলে এটি তালিকা থেকে লুকানো থাকবে এবং কেউ রিপ্লাই দিতে পারবে না। প্রয়োজনে পরে Ticket ID দিয়ে সার্চ করে পুনরায় খোলা যাবে।`,
                                   confirmLabel: 'সম্পূর্ণ বন্ধ করুন',
                                   onConfirm: () => {
                                     setBusyFeedbackId(item.id);

@@ -222,6 +222,16 @@
           "type": "number",
           "description": "Total correct answers across all sessions."
         },
+        "weeklyXp": {
+          "type": "number",
+          "description": "Experience points earned in the active Bangladesh week."
+        },
+        "weeklyKey": {
+          "type": "string",
+          "description": "ISO week key (YYYY-Www) in Bangladesh Time (Asia/Dhaka) matching weeklyXp.",
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-W[0-9]{2}$"
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
@@ -583,7 +593,9 @@
         "title": { "type": "string", "maxLength": 150 },
         "description": { "type": "string", "maxLength": 1000 },
         "type": { "type": "string", "enum": ["weekly", "monthly", "special", "model"] },
-        "status": { "type": "string", "enum": ["draft", "published"] },
+        "status": { "type": "string", "enum": ["draft", "published", "trashed"] },
+        "trashedFromStatus": { "type": "string", "enum": ["draft", "published"] },
+        "trashedAt": { "type": "string", "format": "date-time" },
         "questionCount": { "type": "number" },
         "marksPerQuestion": { "type": "number" },
         "negativeMark": { "type": "number" },

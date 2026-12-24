@@ -9,6 +9,8 @@ export interface LeaderboardEntry {
   accuracy: number;
   sessionsCount: number;
   correctTotal: number;
+  weeklyXp?: number;
+  weeklyKey?: string;
   updatedAtMs?: number;
 }
 
@@ -134,7 +136,7 @@ export interface SubmittedQuestion {
 // ==================== Features 3–9: Contests, Registration, Exam, Results, Print ====================
 
 export type ContestType = 'weekly' | 'monthly' | 'special' | 'model';
-export type ContestStatus = 'draft' | 'published';
+export type ContestStatus = 'draft' | 'published' | 'trashed';
 
 export interface Contest {
   id: string;
@@ -142,6 +144,8 @@ export interface Contest {
   description?: string;
   type: ContestType;
   status: ContestStatus;
+  trashedFromStatus?: 'draft' | 'published';
+  trashedAtMs?: number;
   questionCount: 30 | 50;
   marksPerQuestion: number;
   negativeMark: number;

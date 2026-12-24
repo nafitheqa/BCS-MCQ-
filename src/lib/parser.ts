@@ -11,6 +11,27 @@ export const normText = (s: unknown) =>
     .replace(/(^|\|)['\u2018\u2019"\u201c\u201d]+/g, '$1')
     .toLowerCase();
 
+/** Strips BCS batch/edition citations (e.g. "(৪৬তম বিসিএস)", "[45th BCS]") from explanation text */
+export function cleanExplanationText(raw?: string): string {
+  if (!raw) return '';
+  let text = String(raw);
+  // 1. Parenthesized or bracketed BCS batch tags: (৪৬তম বিসিএস), [45th BCS Preliminary], (৩৮তম ও ৪১তম বিসিএস)
+  text = text.replace(
+    /\s*[\(\[【]\s*(?:[০-৯0-9]+(?:\s*(?:তম|st|nd|rd|th))?(?:\s*[,/&ও\-]\s*[০-৯0-9]+(?:\s*(?:তম|st|nd|rd|th))?)*)\s*(?:বিসিএস|বি\.সি\.এস\.?|BCS)(?:\s*(?:প্রিলিমিনারি|প্রিলি\.?|লিখিত|ভাইভা|পরীক্ষা|প্রশ্ন|Prelim(?:inary)?|Written))?\s*[\)\]】]/gi,
+    '',
+  );
+  // 2. Leading or dash/comma separated BCS batch tags: "৪৬তম বিসিএস:", "— ৪৫তম বিসিএস"
+  text = text.replace(
+    /(?:^|\s*[—–\-|,/]\s*)(?:[০-৯0-9]+(?:\s*(?:তম|st|nd|rd|th))?(?:\s*[,/&ও]\s*[০-৯0-9]+(?:\s*(?:তম|st|nd|rd|th))?)*)\s*(?:বিসিএস|বি\.সি\.এস\.?|BCS)(?:\s*(?:প্রিলিমিনারি|প্রিলি\.?|লিখিত|ভাইভা|পরীক্ষা|প্রশ্ন|Prelim(?:inary)?|Written))?\s*[:：\-—–]?\s*/gi,
+    ' ',
+  );
+  return text
+    .replace(/\s+([।.,;!?])/g, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 /** Cross-device deterministic short ID so shared challenge links and bookmarks match identically on every phone */
 export function stableQuestionId(cat: string, q: string): string {
   const input = normText(cat ? `${cat}|${q}` : q);
@@ -263,7 +284,9 @@ export function normalizeQuestionRow(
     q,
     opts,
     ans: idx,
-    exp: g('explanation', 'exp', 'definition', 'def', 'ব্যাখ্যা', 'bekkha'),
+    exp: cleanExplanationText(
+      g('explanation', 'exp', 'definition', 'def', 'ব্যাখ্যা', 'bekkha'),
+    ),
   };
 }
 

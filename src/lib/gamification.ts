@@ -1,4 +1,5 @@
 import type { ArchivedStats, HistoryEntry } from '../types';
+import { getBangladeshWeekKey, getBangladeshWeekStartMs } from './bangladesh';
 
 export interface DayActivity {
   key: string;
@@ -24,6 +25,8 @@ export interface AchievementItem {
 
 export interface UserStats {
   xp: number;
+  weeklyXp: number;
+  weeklyKey: string;
   level: number;
   levelTitle: string;
   levelMinXp: number;
@@ -278,6 +281,13 @@ export function computeUserStats(
     });
   });
 
+  const nowMs = Date.now();
+  const weeklyKey = getBangladeshWeekKey(nowMs);
+  const weekStartMs = getBangladeshWeekStartMs(nowMs);
+  let weekCorrect = 0;
+  let weekSessions = 0;
+  let weekExams = 0;
+
   history.forEach((entry) => {
     const c = Math.max(0, Math.round(entry.c || 0));
     const w = Math.max(0, Math.round(entry.w || 0));
@@ -291,6 +301,12 @@ export function computeUserStats(
     }
     if (entry.mode === 'exam') examSessions++;
     totalTimeSecs += Math.max(0, Math.round(entry.secs || 0));
+
+    if (entry.d && entry.d >= weekStartMs) {
+      weekCorrect += c;
+      weekSessions++;
+      if (entry.mode === 'exam') weekExams++;
+    }
 
     if (entry.d) {
       const key = toLocalDayKey(entry.d);
@@ -317,6 +333,10 @@ export function computeUserStats(
   const xp = Math.min(
     1000000,
     correctTotal * 10 + sessionsCount * 25 + examSessions * 15,
+  );
+  const weeklyXp = Math.min(
+    1000000,
+    weekCorrect * 10 + weekSessions * 25 + weekExams * 15,
   );
 
   // Compute level & progress bar
@@ -474,6 +494,8 @@ export function computeUserStats(
 
   return {
     xp,
+    weeklyXp,
+    weeklyKey,
     level,
     levelTitle: currentStep.title,
     levelMinXp,

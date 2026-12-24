@@ -26,7 +26,7 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
-  getFirestore,
+  initializeFirestore,
   increment,
   limit,
   onSnapshot,
@@ -39,6 +39,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { cleanExplanationText } from './parser';
 import {
   normalizeUsername,
   sanitizeArchivedStats,
@@ -63,8 +64,12 @@ import type {
 export const OWNER_ADMIN_EMAIL = 'nafitheqa@gmail.com';
 
 const app = initializeApp(firebaseConfig);
-// Pass explicit firestoreDatabaseId per provisioned Enterprise database
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+// Pass explicit firestoreDatabaseId per provisioned Enterprise database + auto-detect long-polling for restricted networks/iframes
+export const db = initializeFirestore(
+  app,
+  { experimentalAutoDetectLongPolling: true },
+  firebaseConfig.firestoreDatabaseId,
+);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -433,6 +438,7 @@ export function handleFirestoreError(
 }
 
 export async function testConnection(): Promise<void> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
@@ -565,6 +571,8 @@ export async function claimUsername(
     accuracy: number;
     sessionsCount: number;
     correctTotal: number;
+    weeklyXp?: number;
+    weeklyKey?: string;
   },
 ): Promise<string> {
   if (!user.email) {
@@ -639,6 +647,15 @@ export async function claimUsername(
         user.displayName || user.email.split('@')[0],
         'শিক্ষার্থী',
       );
+      const weeklyPayload =
+        typeof stats.weeklyXp === 'number' &&
+        typeof stats.weeklyKey === 'string' &&
+        /^[0-9]{4}-W[0-9]{2}$/.test(stats.weeklyKey)
+          ? {
+              weeklyXp: Math.max(0, Math.min(1000000, Math.round(stats.weeklyXp))),
+              weeklyKey: stats.weeklyKey,
+            }
+          : {};
       batch.set(lbRef, {
         uid: user.uid,
         displayName: publicName,
@@ -648,6 +665,7 @@ export async function claimUsername(
         accuracy: Math.max(0, Math.min(100, Math.round(stats.accuracy || 0))),
         sessionsCount: Math.max(0, Math.min(100000, Math.round(stats.sessionsCount || 0))),
         correctTotal: Math.max(0, Math.min(1000000, Math.round(stats.correctTotal || 0))),
+        ...weeklyPayload,
         updatedAt: serverTimestamp(),
       });
     }
@@ -840,7 +858,7 @@ function sanitizeQuestionPayload(q: Question) {
     q: String(q.q || '').trim().slice(0, 2000),
     opts,
     ans,
-    exp: String(q.exp || '').trim().slice(0, 4000),
+    exp: cleanExplanationText(String(q.exp || '')).slice(0, 4000),
   };
 }
 
@@ -860,7 +878,7 @@ export async function fetchCloudQuestions(): Promise<Question[]> {
           q: String(data.q),
           opts,
           ans: Math.max(0, Math.min(opts.length - 1, Number(data.ans) || 0)),
-          exp: typeof data.exp === 'string' ? data.exp : '',
+          exp: typeof data.exp === 'string' ? cleanExplanationText(data.exp) : '',
           src: 'cloud' as const,
         };
       })
@@ -952,6 +970,8 @@ export async function upsertLeaderboardEntry(
     accuracy: number;
     sessionsCount: number;
     correctTotal: number;
+    weeklyXp?: number;
+    weeklyKey?: string;
   },
   overrideName?: string,
   overrideUsername?: string,
@@ -990,6 +1010,14 @@ export async function upsertLeaderboardEntry(
     correctTotal: Math.max(0, Math.min(1000000, Math.round(stats.correctTotal || 0))),
     updatedAt: serverTimestamp(),
   };
+  if (
+    typeof stats.weeklyXp === 'number' &&
+    typeof stats.weeklyKey === 'string' &&
+    /^[0-9]{4}-W[0-9]{2}$/.test(stats.weeklyKey)
+  ) {
+    payload.weeklyXp = Math.max(0, Math.min(1000000, Math.round(stats.weeklyXp)));
+    payload.weeklyKey = stats.weeklyKey;
+  }
   if (resolvedUsername) {
     payload.username = resolvedUsername;
   }
@@ -1024,6 +1052,11 @@ export async function fetchLeaderboard(max = 50): Promise<LeaderboardEntry[]> {
         accuracy: Math.max(0, Math.min(100, Number(data.accuracy) || 0)),
         sessionsCount: Math.max(0, Number(data.sessionsCount) || 0),
         correctTotal: Math.max(0, Number(data.correctTotal) || 0),
+        weeklyXp: typeof data.weeklyXp === 'number' ? Math.max(0, data.weeklyXp) : undefined,
+        weeklyKey:
+          typeof data.weeklyKey === 'string' && /^[0-9]{4}-W[0-9]{2}$/.test(data.weeklyKey)
+            ? data.weeklyKey
+            : undefined,
         updatedAtMs: typeof ts?.toMillis === 'function' ? ts.toMillis() : undefined,
       };
     });

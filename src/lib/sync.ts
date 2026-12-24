@@ -1,5 +1,6 @@
 import { PUBLIC_SHEET_URL, STORAGE_KEY } from './constants';
 import {
+  cleanExplanationText,
   hasCategoryField,
   normText,
   normalizeQuestionRow,
@@ -39,8 +40,8 @@ export function loadDB(): AppDB {
           ? sync.queue.filter((o) => o && o.t !== 'del')
           : [];
         const cachedQuestions: Question[] = Array.isArray(parsed.questions)
-          ? parsed.questions.filter(
-              (q: unknown): q is Question => {
+          ? parsed.questions
+              .filter((q: unknown): q is Question => {
                 if (!q || typeof q !== 'object') return false;
                 const item = q as Partial<Question>;
                 return (
@@ -52,8 +53,11 @@ export function loadDB(): AppDB {
                   item.opts.length >= 2 &&
                   typeof item.ans === 'number'
                 );
-              },
-            )
+              })
+              .map((q: Question) => ({
+                ...q,
+                exp: cleanExplanationText(q.exp),
+              }))
           : [];
         return {
           questions: cachedQuestions,

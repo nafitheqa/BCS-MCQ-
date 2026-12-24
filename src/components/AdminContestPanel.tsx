@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Award,
   Check,
   Copy,
@@ -52,7 +53,9 @@ import {
   fetchContestResults,
   grantAttemptRetryAdmin,
   markContestRepeatCreatedAdmin,
+  restoreContestAdmin,
   saveContestDraftOrPublish,
+  trashContestAdmin,
   updateContestDeadlineAdmin,
   updateRegistrationStatusAdmin,
 } from '../lib/contestsApi';
@@ -74,7 +77,7 @@ interface AdminContestPanelProps {
   onToast: (msg: string) => void;
 }
 
-type AdminSubTab = 'list' | 'editor' | 'manage';
+type AdminSubTab = 'list' | 'trash' | 'editor' | 'manage';
 
 const CONTEST_TYPE_LABELS: Record<ContestType, string> = {
   weekly: 'সাপ্তাহিক',
@@ -98,6 +101,11 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
   onToast,
 }) => {
   const [subTab, setSubTab] = useState<AdminSubTab>('list');
+  const [pendingContestAction, setPendingContestAction] = useState<{
+    mode: 'trash' | 'permanent_delete';
+    contest: Contest;
+  } | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingWasPublished, setEditingWasPublished] = useState(false);
   const [emergencyUnlock, setEmergencyUnlock] = useState(false);
@@ -160,6 +168,18 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
   const [omrModalAttempt, setOmrModalAttempt] = useState<ContestAttempt | null>(null);
   const [omrModalAnsKey, setOmrModalAnsKey] = useState<{ idx: number; ans: number; exp: string }[]>([]);
   const [certModalEntry, setCertModalEntry] = useState<ContestResultEntry | null>(null);
+
+  const activeContests = useMemo(
+    () => contests.filter((c) => c.status !== 'trashed'),
+    [contests],
+  );
+  const trashedContests = useMemo(
+    () =>
+      contests
+        .filter((c) => c.status === 'trashed')
+        .sort((a, b) => (b.trashedAtMs || b.updatedAtMs || 0) - (a.trashedAtMs || a.updatedAtMs || 0)),
+    [contests],
+  );
 
   // STRICT exclusion of submitted questions from contests!
   const eligibleBank = useMemo(
@@ -499,11 +519,51 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
     }
   };
 
+  const handleConfirmContestAction = async () => {
+    if (!pendingContestAction || actionBusy) return;
+    setActionBusy(true);
+    try {
+      const { mode, contest } = pendingContestAction;
+      if (mode === 'trash') {
+        await trashContestAdmin(contest);
+        await onRefreshContests();
+        onToast('প্রতিযোগিতা ট্র্যাশে সরানো হয়েছে — চাইলে পুনরুদ্ধার করতে পারবেন।');
+      } else {
+        await deleteContestAdmin(contest.id);
+        await onRefreshContests();
+        onToast('প্রতিযোগিতা স্থায়ীভাবে মুছে ফেলা হয়েছে।');
+      }
+      setPendingContestAction(null);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'কাজটি সম্পন্ন করা যায়নি।');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleRestoreContest = async (contest: Contest) => {
+    if (actionBusy) return;
+    setActionBusy(true);
+    try {
+      const restoredTo = await restoreContestAdmin(contest);
+      await onRefreshContests();
+      onToast(
+        restoredTo === 'published'
+          ? 'প্রতিযোগিতাটি প্রকাশিত অবস্থায় পুনরুদ্ধার করা হয়েছে।'
+          : 'প্রতিযোগিতাটি খসড়া হিসেবে পুনরুদ্ধার করা হয়েছে।',
+      );
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'পুনরুদ্ধার করা যায়নি।');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Top Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
             onClick={() => setSubTab('list')}
@@ -513,7 +573,19 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                 : 'bg-[var(--color-surface-subtle)] text-[var(--color-ink-muted)]'
             }`}
           >
-            সকল প্রতিযোগিতা ({toBanglaDigits(contests.length)})
+            সকল প্রতিযোগিতা ({toBanglaDigits(activeContests.length)})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('trash')}
+            className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold ${
+              subTab === 'trash'
+                ? 'bg-[var(--color-bad)] text-white'
+                : 'bg-[var(--color-surface-subtle)] text-[var(--color-ink-muted)] hover:text-[var(--color-bad)]'
+            }`}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            ট্র্যাশ ({toBanglaDigits(trashedContests.length)})
           </button>
           <button
             type="button"
@@ -537,12 +609,12 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
       {/* LIST VIEW */}
       {subTab === 'list' && (
         <div className="space-y-3">
-          {contests.length === 0 ? (
+          {activeContests.length === 0 ? (
             <div className="surface-card rounded-2xl p-8 text-center text-sm text-[var(--color-ink-muted)]">
-              এখনো কোনো প্রতিযোগিতা তৈরি করা হয়নি।
+              এখনো কোনো সক্রিয় প্রতিযোগিতা তৈরি করা হয়নি।
             </div>
           ) : (
-            contests.map((c) => {
+            activeContests.map((c) => {
               const started = Date.now() >= c.startAtMs && c.status === 'published';
               return (
                 <div key={c.id} className="surface-card rounded-2xl p-4">
@@ -632,13 +704,8 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={() =>
-                        void deleteContestAdmin(c.id).then(async () => {
-                          await onRefreshContests();
-                          onToast('প্রতিযোগিতা মুছে ফেলা হয়েছে।');
-                        })
-                      }
-                      title="মুছে ফেলুন"
+                      onClick={() => setPendingContestAction({ mode: 'trash', contest: c })}
+                      title="ট্র্যাশে সরান"
                       className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-bad)] hover:bg-[var(--color-bad-bg)]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -647,6 +714,66 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                 </div>
               );
             })
+          )}
+        </div>
+      )}
+
+      {/* TRASH VIEW */}
+      {subTab === 'trash' && (
+        <div className="space-y-3">
+          <div className="rounded-xl border border-[var(--color-warn-line)] bg-[var(--color-warn-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--color-warn)]">
+            ট্র্যাশে থাকা প্রতিযোগিতাগুলো সাধারণ শিক্ষার্থীরা দেখতে পাবেন না। প্রয়োজনে যেকোনো সময় পুনরুদ্ধার করতে পারবেন অথবা স্থায়ীভাবে মুছে ফেলতে পারবেন।
+          </div>
+          {trashedContests.length === 0 ? (
+            <div className="surface-card rounded-2xl p-8 text-center text-sm text-[var(--color-ink-muted)]">
+              ট্র্যাশ খালি রয়েছে। কোনো প্রতিযোগিতা মুছে ফেললে সেটি আগে এখানে সংরক্ষিত থাকবে।
+            </div>
+          ) : (
+            trashedContests.map((c) => (
+              <div key={c.id} className="surface-card rounded-2xl p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-base font-bold text-[var(--color-ink)]">
+                        {c.title}
+                      </span>
+                      <span className="rounded bg-[var(--color-bad-bg)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--color-bad)]">
+                        ট্র্যাশে আছে
+                      </span>
+                      <span className="rounded bg-[var(--color-surface-subtle)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--color-ink-muted)]">
+                        আগে ছিল: {c.trashedFromStatus === 'published' ? 'প্রকাশিত' : 'খসড়া'}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-[var(--color-ink-muted)]">
+                      {CONTEST_TYPE_LABELS[c.type]} • {toBanglaDigits(c.questionCount)} প্রশ্ন • শুরু: {formatDhakaDateTime(c.startAtMs)}
+                      {c.trashedAtMs ? ` • ট্র্যাশে নেওয়া: ${formatDhakaDateTime(c.trashedAtMs)}` : ''}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--color-line)] pt-3">
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={() => void handleRestoreContest(c)}
+                    className="btn-primary disabled:opacity-60"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    পুনরুদ্ধার করুন
+                  </button>
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={() =>
+                      setPendingContestAction({ mode: 'permanent_delete', contest: c })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--color-bad-line)] bg-[var(--color-bad-bg)] px-3 py-2 text-xs font-bold text-[var(--color-bad)] hover:brightness-95 disabled:opacity-60"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    স্থায়ীভাবে মুছুন
+                  </button>
+                </div>
+              </div>
+            ))
           )}
         </div>
       )}
@@ -1556,6 +1683,68 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
           registration={regFormState.registration}
           onToast={onToast}
         />
+      )}
+
+      {/* Safe Trash / Permanent Delete Confirmation Dialog */}
+      {pendingContestAction && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
+          <div className="surface-card w-full max-w-md rounded-2xl border border-[var(--color-line)] p-5 shadow-xl">
+            <div className="flex items-start gap-3">
+              <div
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                  pendingContestAction.mode === 'permanent_delete'
+                    ? 'bg-[var(--color-bad-bg)] text-[var(--color-bad)]'
+                    : 'bg-[var(--color-warn-bg)] text-[var(--color-warn)]'
+                }`}
+              >
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h4 className="text-base font-bold text-[var(--color-ink)]">
+                  {pendingContestAction.mode === 'trash'
+                    ? 'প্রতিযোগিতাটি কি ট্র্যাশে সরাবেন?'
+                    : 'স্থায়ীভাবে মুছে ফেলবেন কি?'}
+                </h4>
+                <p className="mt-1 text-xs font-semibold text-[var(--color-emerald-deep)]">
+                  “{pendingContestAction.contest.title}”
+                </p>
+                <p className="mt-2 text-xs leading-relaxed text-[var(--color-ink-muted)]">
+                  {pendingContestAction.mode === 'trash'
+                    ? 'ট্র্যাশে সরালে পরীক্ষার্থীদের তালিকা থেকে এটি লুকিয়ে যাবে, তবে প্রশ্নপত্র, নিবন্ধন ও ফলাফল অক্ষত থাকবে এবং ট্র্যাশ ট্যাব থেকে যেকোনো সময় পুনরুদ্ধার করা যাবে।'
+                    : 'সতর্কতা: স্থায়ীভাবে মুছে ফেললে এই প্রতিযোগিতাটি আর কখনোই পুনরুদ্ধার করা যাবে না।'}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={actionBusy}
+                onClick={() => setPendingContestAction(null)}
+                className="btn-secondary disabled:opacity-60"
+              >
+                বাতিল করুন
+              </button>
+              <button
+                type="button"
+                disabled={actionBusy}
+                onClick={() => void handleConfirmContestAction()}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white shadow-sm disabled:opacity-60 ${
+                  pendingContestAction.mode === 'permanent_delete'
+                    ? 'bg-[var(--color-bad)] hover:brightness-95'
+                    : 'bg-[var(--color-emerald-brand)] hover:brightness-95'
+                }`}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {actionBusy
+                  ? 'অপেক্ষা করুন...'
+                  : pendingContestAction.mode === 'trash'
+                    ? 'ট্র্যাশে সরান'
+                    : 'হ্যাঁ, স্থায়ীভাবে মুছুন'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

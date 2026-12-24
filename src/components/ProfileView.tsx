@@ -33,7 +33,6 @@ import type { User } from 'firebase/auth';
 import { GoogleIcon } from './GoogleIcon';
 import { MembershipCertificateModal } from './MembershipCertificateModal';
 import { toBanglaDigits } from '../lib/bangladesh';
-import type { WeakSubjectSummary } from '../lib/bcsFeatures';
 import {
   formatDurationCompact,
   getInitials,
@@ -75,8 +74,6 @@ interface ProfileViewProps {
   onOpenMistakeNotebook?: () => void;
   mistakeCount?: number;
   onOpenFeedback: () => void;
-  weakSubjects?: WeakSubjectSummary[];
-  onStartWeaknessFocus?: () => void;
   onOpenSyllabus?: () => void;
   syllabusCoverage?: { completed: number; total: number; pct: number };
 }
@@ -121,8 +118,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenMistakeNotebook,
   mistakeCount = 0,
   onOpenFeedback,
-  weakSubjects = [],
-  onStartWeaknessFocus,
   onOpenSyllabus,
   syllabusCoverage,
 }) => {
@@ -907,88 +902,42 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </section>
       </div>
 
-      {/* Weakness Tracker & BCS Syllabus Coverage */}
-      {(onStartWeaknessFocus || onOpenSyllabus) && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <section className="surface-card rounded-2xl p-6 space-y-3.5">
+      {/* BCS Syllabus Coverage */}
+      {onOpenSyllabus && (
+        <section className="surface-card rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex-1 min-w-0 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-warn-bg text-warn">
-                  <Target className="h-4 w-4" />
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-tint text-emerald-deep">
+                  <ClipboardCheck className="h-4 w-4" />
                 </span>
-                <h3 className="text-base font-bold text-ink truncate">দুর্বলতা বিশ্লেষণ</h3>
+                <h3 className="text-base font-bold text-ink truncate">সিলেবাস ট্র্যাকার</h3>
               </div>
-              {onStartWeaknessFocus && weakSubjects.length > 0 && (
-                <button
-                  type="button"
-                  onClick={onStartWeaknessFocus}
-                  className="btn-primary !min-h-0 h-8 px-3 text-xs shrink-0"
-                >
-                  দুর্বল বিষয় চর্চা
-                </button>
-              )}
+              <span className="text-xs font-bold text-emerald-deep tabular-nums">
+                {toBanglaDigits(syllabusCoverage?.pct || 0)}%
+              </span>
             </div>
-
-            {weakSubjects.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-line-strong bg-canvas/50 p-4 text-xs text-ink-muted">
-                {stats.sessionsCount > 0
-                  ? 'এই মুহূর্তে কোনো দুর্বল বিষয় চিহ্নিত হয়নি — চমৎকার অগ্রগতি!'
-                  : 'কয়েকটি সেশন শেষ করলে আপনার দুর্বল বিষয়গুলো এখানে দেখা যাবে।'}
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {weakSubjects.slice(0, 4).map((w) => (
-                  <div
-                    key={w.subject}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-line bg-canvas/60 px-3.5 py-2 text-xs"
-                  >
-                    <span className="font-semibold text-ink truncate">{w.subject}</span>
-                    <span className="shrink-0 font-bold text-warn tabular-nums">
-                      {toBanglaDigits(w.accuracy)}% · ভুল {toBanglaDigits(w.mistakeCount + w.wrong)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {onOpenSyllabus && (
-            <section className="surface-card rounded-2xl p-6 flex flex-col justify-between gap-4">
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-tint text-emerald-deep">
-                      <ClipboardCheck className="h-4 w-4" />
-                    </span>
-                    <h3 className="text-base font-bold text-ink truncate">সিলেবাস ট্র্যাকার</h3>
-                  </div>
-                  <span className="text-xs font-bold text-emerald-deep tabular-nums">
-                    {toBanglaDigits(syllabusCoverage?.pct || 0)}%
-                  </span>
-                </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
-                  <div
-                    className="h-full rounded-full bg-emerald-brand transition-transform duration-300 origin-left"
-                    style={{
-                      transform: `scaleX(${(syllabusCoverage?.pct || 0) / 100})`,
-                    }}
-                  />
-                </div>
-                <p className="text-xs text-ink-muted tabular-nums">
-                  {toBanglaDigits(syllabusCoverage?.completed || 0)}/
-                  {toBanglaDigits(syllabusCoverage?.total || 25)} অধ্যায় সম্পন্ন
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenSyllabus}
-                className="btn-secondary h-9 w-full text-xs"
-              >
-                বিসিএস সিলেবাস চেকলিস্ট খুলুন
-              </button>
-            </section>
-          )}
-        </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
+              <div
+                className="h-full rounded-full bg-emerald-brand transition-transform duration-300 origin-left"
+                style={{
+                  transform: `scaleX(${(syllabusCoverage?.pct || 0) / 100})`,
+                }}
+              />
+            </div>
+            <p className="text-xs text-ink-muted tabular-nums">
+              {toBanglaDigits(syllabusCoverage?.completed || 0)}/
+              {toBanglaDigits(syllabusCoverage?.total || 25)} অধ্যায় সম্পন্ন
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenSyllabus}
+            className="btn-secondary h-9 w-full sm:w-auto px-4 text-xs shrink-0"
+          >
+            বিসিএস সিলেবাস চেকলিস্ট খুলুন
+          </button>
+        </section>
       )}
 
       {/* Achievements Grid */}

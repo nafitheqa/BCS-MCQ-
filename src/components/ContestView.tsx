@@ -59,6 +59,7 @@ import { CertificateModal } from './CertificateModal';
 import { QuestionPaperModal } from './QuestionPaperModal';
 import { ContestPosterModal } from './ContestPosterModal';
 import { RegistrationFormModal } from './RegistrationFormModal';
+import { SocialShareModal, type SocialSharePayload } from './SocialShareModal';
 
 interface ContestViewProps {
   user: User | null;
@@ -151,6 +152,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
     contest: Contest;
     registration?: ContestRegistration;
   } | null>(null);
+  const [shareModalPayload, setShareModalPayload] = useState<SocialSharePayload | null>(null);
 
   // Contest Detail modal (holds all secondary contest actions inside)
   const [detailContest, setDetailContest] = useState<Contest | null>(null);
@@ -211,24 +213,25 @@ export const ContestView: React.FC<ContestViewProps> = ({
 
   const handleShareContest = async (c: Contest) => {
     const shareUrl = buildContestShareUrl(c.id);
+    const title = `${c.title} — প্রজ্ঞাচর্চা`;
+    const text = `প্রজ্ঞাচর্চার “${c.title}” প্রতিযোগিতায় অংশ নিন!`;
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         await navigator.share({
-          title: `${c.title} — প্রজ্ঞাচর্চা`,
-          text: `প্রজ্ঞাচর্চার “${c.title}” প্রতিযোগিতায় অংশ নিন!`,
+          title,
+          text,
           url: shareUrl,
         });
         return;
-      } catch {
-        // User cancelled or share unsupported — fallback to clipboard
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
       }
     }
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      onToast('প্রতিযোগিতার লিংক কপি করা হয়েছে! যেকোনো জায়গায় শেয়ার করুন।');
-    } catch {
-      onToast(shareUrl);
-    }
+    setShareModalPayload({
+      title,
+      text,
+      url: shareUrl,
+    });
   };
 
   const handleOpenPublishedPaper = async (c: Contest) => {
@@ -1135,6 +1138,13 @@ export const ContestView: React.FC<ContestViewProps> = ({
           onToast={onToast}
         />
       )}
+
+      <SocialShareModal
+        open={Boolean(shareModalPayload)}
+        payload={shareModalPayload}
+        onClose={() => setShareModalPayload(null)}
+        onToast={onToast}
+      />
     </section>
   );
 };

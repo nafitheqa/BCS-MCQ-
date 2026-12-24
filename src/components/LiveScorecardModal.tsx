@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   CheckCircle2,
   Clock,
-  Copy,
   Crown,
   Download,
   MinusCircle,
@@ -32,6 +31,7 @@ import {
   toBanglaDigits,
   triggerBlobDownload,
 } from '../lib/bangladesh';
+import { SocialShareModal, type SocialSharePayload } from './SocialShareModal';
 
 interface LiveScorecardModalProps {
   open: boolean;
@@ -197,6 +197,7 @@ export const LiveScorecardModal: React.FC<LiveScorecardModalProps> = ({
   const [roomFull, setRoomFull] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [downloadingPng, setDownloadingPng] = useState(false);
+  const [shareModalPayload, setShareModalPayload] = useState<SocialSharePayload | null>(null);
 
   useEffect(() => {
     if (!open || !roomId || !user) {
@@ -307,28 +308,23 @@ export const LiveScorecardModal: React.FC<LiveScorecardModalProps> = ({
       })
     : '';
 
-  const handleCopy = async () => {
-    if (!shareUrl) return;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      onToast('লাইভ রুম লিংক কপি হয়েছে!');
-    } catch {
-      onToast('লিংক কপি করা যায়নি।');
-    }
-  };
-
   const handleShare = async () => {
     if (!room || !shareUrl) return;
-    const text = `প্রজ্ঞাচর্চা লাইভ চ্যালেঞ্জ (${room.label}, ${toBanglaDigits(room.questionCount)} প্রশ্ন, রুম কোড: ${room.code})। লাইভ স্কোরকার্ডসহ খেলুন: ${shareUrl}`;
+    const title = 'প্রজ্ঞাচর্চা লাইভ চ্যালেঞ্জ';
+    const text = `প্রজ্ঞাচর্চা লাইভ চ্যালেঞ্জ (${room.label}, ${toBanglaDigits(room.questionCount)} প্রশ্ন, রুম কোড: #${room.code})। লাইভ স্কোরকার্ডসহ খেলুন:`;
     if (navigator.share) {
       try {
-        await navigator.share({ title: 'প্রজ্ঞাচর্চা লাইভ চ্যালেঞ্জ', text, url: shareUrl });
+        await navigator.share({ title, text: `${text} ${shareUrl}`, url: shareUrl });
         return;
-      } catch {
-        // fallback copy
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
       }
     }
-    await handleCopy();
+    setShareModalPayload({
+      title,
+      text,
+      url: shareUrl,
+    });
   };
 
   const handleDownloadScorecard = async () => {
@@ -675,18 +671,21 @@ export const LiveScorecardModal: React.FC<LiveScorecardModalProps> = ({
                   onClick={() => void handleShare()}
                   className="btn-brass h-10 flex-1 min-w-[130px] text-sm"
                 >
-                  {typeof navigator !== 'undefined' && typeof navigator.share === 'function' ? (
-                    <Share2 className="h-4 w-4" />
-                  ) : (
-                    <Copy className="h-4 w-4" />
-                  )}
-                  কোড: #{room.code}
+                  <Share2 className="h-4 w-4" />
+                  শেয়ার (#{room.code})
                 </button>
               </div>
             </>
           ) : null}
         </div>
       </div>
+
+      <SocialShareModal
+        open={Boolean(shareModalPayload)}
+        payload={shareModalPayload}
+        onClose={() => setShareModalPayload(null)}
+        onToast={onToast}
+      />
     </div>
   );
 };

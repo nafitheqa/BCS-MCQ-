@@ -330,6 +330,7 @@ function drawOfficialSeal(ctx: CanvasRenderingContext2D, cx: number, cy: number)
 
 export async function buildMembershipCertificateDataUrl(
   member: MemberCertInput,
+  format: 'png' | 'jpeg' = 'png',
 ): Promise<string> {
   await ensureAppFontsLoaded(true);
 
@@ -340,6 +341,8 @@ export async function buildMembershipCertificateDataUrl(
   canvas.height = H;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas unavailable');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 
   ctx.fillStyle = '#fdfaf2';
   ctx.fillRect(0, 0, W, H);
@@ -591,7 +594,9 @@ export async function buildMembershipCertificateDataUrl(
   ctx.font = '600 22px "Plus Jakarta Sans", sans-serif';
   ctx.fillText('proggachorcha.github.io/BCS-MCQ-', W / 2, 1574);
 
-  return canvas.toDataURL('image/jpeg', 0.93);
+  return format === 'jpeg'
+    ? canvas.toDataURL('image/jpeg', 0.98)
+    : canvas.toDataURL('image/png');
 }
 
 export function memberSlug(member: MemberCertInput): string {
@@ -603,10 +608,22 @@ export function memberSlug(member: MemberCertInput): string {
   );
 }
 
+export async function downloadMembershipCertificatePng(
+  member: MemberCertInput,
+): Promise<void> {
+  const dataUrl = await buildMembershipCertificateDataUrl(member, 'png');
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = `Proggachorcha-Certificate-${memberSlug(member)}.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 export async function downloadMembershipCertificateJpg(
   member: MemberCertInput,
 ): Promise<void> {
-  const dataUrl = await buildMembershipCertificateDataUrl(member);
+  const dataUrl = await buildMembershipCertificateDataUrl(member, 'jpeg');
   const a = document.createElement('a');
   a.href = dataUrl;
   a.download = `Proggachorcha-Certificate-${memberSlug(member)}.jpg`;
@@ -618,14 +635,14 @@ export async function downloadMembershipCertificateJpg(
 export async function downloadMembershipCertificatePdf(
   member: MemberCertInput,
 ): Promise<void> {
-  const dataUrl = await buildMembershipCertificateDataUrl(member);
+  const dataUrl = await buildMembershipCertificateDataUrl(member, 'jpeg');
   const doc = new jsPDF({
     orientation: 'landscape',
     unit: 'mm',
     format: 'a4',
     compress: true,
   });
-  doc.addImage(dataUrl, 'JPEG', 0, 0, 297, 210, undefined, 'FAST');
+  doc.addImage(dataUrl, 'JPEG', 0, 0, 297, 210, undefined, 'SLOW');
   triggerBlobDownload(
     doc.output('blob'),
     `Proggachorcha-Certificate-${memberSlug(member)}.pdf`,

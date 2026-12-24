@@ -1,5 +1,16 @@
-import React from 'react';
-import { Crown, Flame, LogIn, RefreshCw, Target, Trophy, Zap } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  Calendar,
+  Crown,
+  Flame,
+  LogIn,
+  RefreshCw,
+  Swords,
+  Target,
+  Trophy,
+  Zap,
+} from 'lucide-react';
+import { getBangladeshWeekKey, toBanglaDigits } from '../lib/bangladesh';
 import { getInitials } from '../lib/gamification';
 import { getRankBadgeMeta } from '../lib/studyTools';
 import type { LeaderboardEntry } from '../types';
@@ -9,37 +20,59 @@ interface LeaderboardViewProps {
   loading: boolean;
   currentUserId?: string | null;
   currentUserXp: number;
+  currentUserWeeklyXp?: number;
   isSignedIn: boolean;
   onRefresh: () => void;
   onOpenLogin: () => void;
+  onChallengePlayer?: (entry: LeaderboardEntry) => void;
 }
 
 /**
- * Clean, motivating public leaderboard displaying non-PII learner progress
- * (no emails or private contact info are ever stored or rendered here).
+ * Public leaderboard displaying non-PII learner progress with All-Time & Weekly tabs
+ * plus 1-tap direct friend challenge invitations.
  */
 export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   entries,
   loading,
   currentUserId,
   currentUserXp,
+  currentUserWeeklyXp = 0,
   isSignedIn,
   onRefresh,
   onOpenLogin,
+  onChallengePlayer,
 }) => {
+  const [scope, setScope] = useState<'all' | 'weekly'>('all');
+  const currentWeekKey = useMemo(() => getBangladeshWeekKey(), []);
+
+  const activeEntries = useMemo(() => {
+    if (scope === 'all') return entries;
+    return entries
+      .filter((e) => e.weeklyKey === currentWeekKey && (e.weeklyXp ?? 0) > 0)
+      .sort((a, b) => (b.weeklyXp ?? 0) - (a.weeklyXp ?? 0) || b.xp - a.xp);
+  }, [scope, entries, currentWeekKey]);
+
+  const getDisplayXp = (entry: LeaderboardEntry) =>
+    scope === 'weekly' ? entry.weeklyXp ?? 0 : entry.xp;
+
   const myIndex = currentUserId
-    ? entries.findIndex((e) => e.uid === currentUserId)
+    ? activeEntries.findIndex((e) => e.uid === currentUserId)
     : -1;
   const myRank = myIndex >= 0 ? myIndex + 1 : null;
-  const myXp = myIndex >= 0 ? entries[myIndex].xp : currentUserXp;
-  const entryAbove = myIndex > 0 ? entries[myIndex - 1] : null;
+  const myXp =
+    myIndex >= 0
+      ? getDisplayXp(activeEntries[myIndex])
+      : scope === 'weekly'
+        ? currentUserWeeklyXp
+        : currentUserXp;
+  const entryAbove = myIndex > 0 ? activeEntries[myIndex - 1] : null;
   const gapToAbove =
     entryAbove && myIndex >= 0
-      ? Math.max(0, entryAbove.xp - entries[myIndex].xp)
+      ? Math.max(0, getDisplayXp(entryAbove) - getDisplayXp(activeEntries[myIndex]))
       : 0;
 
-  const top3 = entries.slice(0, 3);
-  const rest = entries.slice(3);
+  const top3 = activeEntries.slice(0, 3);
+  const rest = activeEntries.slice(3);
 
   const renderPodiumCard = (
     entry: LeaderboardEntry | undefined,
@@ -48,6 +81,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     if (!entry) return <div key={`empty-${rank}`} className="hidden sm:block" />;
     const isMe = Boolean(currentUserId && entry.uid === currentUserId);
     const isFirst = rank === 1;
+    const shownXp = getDisplayXp(entry);
     const styleMap = {
       1: {
         wrap: 'border-brass-line bg-gradient-to-b from-[#fffaf0] to-[#faf1d8] dark:from-[#262012] dark:to-[#1a150b] sm:-mt-4 shadow-[0_14px_30px_-14px_rgba(176,125,34,0.45)] dark:shadow-none',
@@ -73,9 +107,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           isMe ? 'ring-2 ring-emerald-brand ring-offset-2' : ''
         }`}
       >
-        {isFirst && (
-          <Crown className="h-5 w-5 text-brass mb-1" />
-        )}
+        {isFirst && <Crown className="h-5 w-5 text-brass mb-1" />}
         <div className="relative mb-2.5">
           <div
             className={`flex ${isFirst ? 'h-16 w-16 text-lg' : 'h-14 w-14 text-base'} items-center justify-center rounded-2xl border-2 font-bold shadow-sm ${styleMap.avatar}`}
@@ -104,7 +136,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
         <p className="mt-1 inline-flex items-center gap-1 text-base font-extrabold text-emerald-deep tabular-nums">
           <Zap className="h-3.5 w-3.5 text-brass" />
-          {entry.xp} XP
+          {toBanglaDigits(shownXp)} XP
         </p>
 
         <div className="mt-2 flex items-center justify-center gap-3 text-[11.5px] font-semibold text-ink-muted tabular-nums">
@@ -117,6 +149,17 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             {entry.accuracy}%
           </span>
         </div>
+
+        {!isMe && onChallengePlayer && (
+          <button
+            type="button"
+            onClick={() => onChallengePlayer(entry)}
+            className="mt-3 inline-flex items-center gap-1 rounded-xl border border-brass-line bg-surface/90 px-3 py-1.5 text-[11.5px] font-bold text-ink hover:border-brass hover:bg-brass-tint transition-colors cursor-pointer"
+          >
+            <Swords className="h-3.5 w-3.5 text-brass" />
+            চ্যালেঞ্জ
+          </button>
+        )}
       </div>
     );
   };
@@ -136,13 +179,15 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               </h2>
               <p className="mt-0.5 text-[13px] text-white/80">
                 {myRank
-                  ? `আপনার অবস্থান #${myRank} · ${myXp} XP${
+                  ? `আপনার অবস্থান #${toBanglaDigits(myRank)} · ${toBanglaDigits(myXp)} XP${
                       entryAbove
-                        ? ` · পরের ধাপে উঠতে আর ${gapToAbove} XP`
+                        ? ` · পরের ধাপে উঠতে আর ${toBanglaDigits(gapToAbove)} XP`
                         : ' · আপনি এখন শীর্ষে!'
                     }`
                   : isSignedIn
-                    ? 'একটি অনুশীলন শেষ করলেই আপনার নাম র‍্যাংকিংয়ে যুক্ত হবে।'
+                    ? scope === 'weekly'
+                      ? 'এই সপ্তাহে অনুশীলন বা পরীক্ষা দিলে সাপ্তাহিক র‍্যাংকিংয়ে নাম যুক্ত হবে।'
+                      : 'একটি অনুশীলন শেষ করলেই আপনার নাম র‍্যাংকিংয়ে যুক্ত হবে।'
                     : 'লগইন করে র‍্যাংকিংয়ে নিজের অবস্থান দেখুন।'}
               </p>
             </div>
@@ -172,6 +217,42 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         </div>
       </section>
 
+      {/* Scope Switcher: All-Time vs Weekly Top */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="grid grid-cols-2 rounded-2xl border border-line bg-surface p-1 gap-1 w-full sm:w-auto sm:min-w-[300px]">
+          <button
+            type="button"
+            onClick={() => setScope('all')}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+              scope === 'all'
+                ? 'bg-emerald-deep text-white shadow-xs'
+                : 'text-ink-muted hover:text-ink'
+            }`}
+          >
+            <Trophy className="h-3.5 w-3.5" />
+            সর্বমোট সেরা
+          </button>
+          <button
+            type="button"
+            onClick={() => setScope('weekly')}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+              scope === 'weekly'
+                ? 'bg-emerald-deep text-white shadow-xs'
+                : 'text-ink-muted hover:text-ink'
+            }`}
+          >
+            <Calendar className="h-3.5 w-3.5" />
+            এই সপ্তাহের সেরা
+          </button>
+        </div>
+
+        {scope === 'weekly' && (
+          <span className="text-xs font-medium text-ink-muted">
+            চলতি সপ্তাহ ({currentWeekKey}) · প্রতি সোমবার নতুন সপ্তাহ শুরু
+          </span>
+        )}
+      </div>
+
       {loading && entries.length === 0 ? (
         <div className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -185,12 +266,18 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             ))}
           </div>
         </div>
-      ) : entries.length === 0 ? (
+      ) : activeEntries.length === 0 ? (
         <div className="surface-card rounded-2xl p-10 text-center space-y-2">
           <Trophy className="mx-auto h-10 w-10 text-ink-soft" />
-          <h3 className="text-base font-bold text-ink">এখনও কেউ র‍্যাংকিংয়ে যুক্ত হয়নি</h3>
+          <h3 className="text-base font-bold text-ink">
+            {scope === 'weekly'
+              ? 'এই সপ্তাহে এখনো কেউ স্কোর করেনি'
+              : 'এখনও কেউ র‍্যাংকিংয়ে যুক্ত হয়নি'}
+          </h3>
           <p className="text-xs text-ink-muted">
-            লগইন করে প্রথম একটি অনুশীলন বা পরীক্ষা সম্পন্ন করে শীর্ষে জায়গা করে নিন!
+            {scope === 'weekly'
+              ? 'আজই একটি অনুশীলন বা মডেল টেস্ট শেষ করে সপ্তাহের শীর্ষে উঠে আসুন!'
+              : 'লগইন করে প্রথম একটি অনুশীলন বা পরীক্ষা সম্পন্ন করে শীর্ষে জায়গা করে নিন!'}
           </p>
         </div>
       ) : (
@@ -214,10 +301,11 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               {rest.map((entry, idx) => {
                 const rank = idx + 4;
                 const isMe = Boolean(currentUserId && entry.uid === currentUserId);
+                const shownXp = getDisplayXp(entry);
                 return (
                   <div
                     key={entry.uid}
-                    className={`flex items-center gap-3.5 px-4 sm:px-5 py-3.5 transition-colors ${
+                    className={`flex items-center gap-3 px-4 sm:px-5 py-3.5 transition-colors ${
                       isMe ? 'bg-emerald-tint/65' : 'hover:bg-canvas/70'
                     }`}
                   >
@@ -266,13 +354,27 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="shrink-0 text-right">
-                      <p className="text-sm font-extrabold text-emerald-deep tabular-nums">
-                        {entry.xp} XP
-                      </p>
-                      <p className="text-[11px] text-ink-soft tabular-nums">
-                        {entry.sessionsCount} সেশন
-                      </p>
+                    <div className="shrink-0 flex items-center gap-2.5">
+                      <div className="text-right">
+                        <p className="text-sm font-extrabold text-emerald-deep tabular-nums">
+                          {toBanglaDigits(shownXp)} XP
+                        </p>
+                        <p className="text-[11px] text-ink-soft tabular-nums">
+                          {entry.sessionsCount} সেশন
+                        </p>
+                      </div>
+
+                      {!isMe && onChallengePlayer && (
+                        <button
+                          type="button"
+                          onClick={() => onChallengePlayer(entry)}
+                          title={`${entry.displayName}-কে চ্যালেঞ্জ করুন`}
+                          className="inline-flex h-8 items-center gap-1 rounded-xl border border-brass-line bg-canvas px-2.5 text-[11px] font-bold text-ink hover:border-brass hover:bg-brass-tint transition-colors shrink-0 cursor-pointer"
+                        >
+                          <Swords className="h-3.5 w-3.5 text-brass" />
+                          <span className="hidden sm:inline">চ্যালেঞ্জ</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

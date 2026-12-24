@@ -41,7 +41,7 @@ interface ContestPosterModalProps {
   onToast?: (msg: string) => void;
 }
 
-const ASPECT_OPTIONS: PosterAspect[] = ['4:5', '1:1', '16:9'];
+const ASPECT_OPTIONS: PosterAspect[] = ['1:1', '4:5', '16:9'];
 const EMPTY_MERIT: ContestResultEntry[] = [];
 const EMPTY_ATTENDANCE: ContestRegistration[] = [];
 
@@ -79,7 +79,7 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
   const safeMerit = meritEntries ?? EMPTY_MERIT;
   const safeAttendance = attendanceEntries ?? EMPTY_ATTENDANCE;
 
-  const [aspect, setAspect] = useState<PosterAspect>('4:5');
+  const [aspect, setAspect] = useState<PosterAspect>('1:1');
   const [pageIndex, setPageIndex] = useState(0);
   const [previewUrl, setPreviewUrl] = useState('');
   const [rendering, setRendering] = useState(false);

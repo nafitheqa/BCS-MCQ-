@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   BarChart3,
   Check,
+  ChevronRight,
   Copy,
   Hash,
   Play,
   RefreshCw,
+  Search,
   Share2,
   Swords,
   Trash2,
@@ -24,7 +27,14 @@ import {
   removeOrHideChallengeRoom,
   type LiveChallenge,
 } from '../lib/challengesApi';
+import { SocialShareModal, type SocialSharePayload } from './SocialShareModal';
 import type { Question } from '../types';
+
+interface ChallengeTargetOpponent {
+  uid: string;
+  displayName: string;
+  username?: string;
+}
 
 interface ChallengeModalProps {
   open: boolean;
@@ -33,6 +43,8 @@ interface ChallengeModalProps {
   creatorName: string;
   user: User | null;
   username?: string;
+  targetOpponent?: ChallengeTargetOpponent | null;
+  onClearTargetOpponent?: () => void;
   onRequireLogin: () => void;
   onStartChallenge: (
     pickedQuestions: Question[],
@@ -53,6 +65,8 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
   creatorName,
   user,
   username,
+  targetOpponent,
+  onClearTargetOpponent,
   onRequireLogin,
   onStartChallenge,
   onOpenScorecard,
@@ -64,6 +78,10 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
   const [selectedCats, setSelectedCats] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
 
+  // Clean Subject Picker Sub-View
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [catQuery, setCatQuery] = useState('');
+
   // Room Code Join tab
   const [joinCode, setJoinCode] = useState('');
   const [joiningCode, setJoiningCode] = useState(false);
@@ -74,12 +92,19 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
   const [roomsLoading, setRoomsLoading] = useState(false);
   const [roomsErr, setRoomsErr] = useState('');
   const [deletingRoomId, setDeletingRoomId] = useState<string | null>(null);
+  const [shareModalPayload, setShareModalPayload] = useState<SocialSharePayload | null>(null);
 
   const catCounts = useMemo(() => countCategories(questions), [questions]);
   const catNames = useMemo(
     () => Object.keys(catCounts).sort((a, b) => a.localeCompare(b, 'bn')),
     [catCounts],
   );
+
+  const filteredCatNames = useMemo(() => {
+    const q = catQuery.trim().toLowerCase();
+    if (!q) return catNames;
+    return catNames.filter((name) => name.toLowerCase().includes(q));
+  }, [catNames, catQuery]);
 
   const pool = useMemo(
     () =>
@@ -91,14 +116,17 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
 
   const topicLabel = useMemo(() => {
     if (selectedCats.length === 0 || selectedCats.length === catNames.length) {
-      return 'মিশ্র কুইজ';
+      return 'সব বিষয় (মিশ্র)';
     }
     if (selectedCats.length === 1) return selectedCats[0].slice(0, 50);
     if (selectedCats.length === 2) {
-      return `${selectedCats[0]} + ${selectedCats[1]}`.slice(0, 55);
+      return `${selectedCats[0]}, ${selectedCats[1]}`.slice(0, 55);
     }
     return `${selectedCats[0]} + আরও ${toBanglaDigits(selectedCats.length - 1)}টি`.slice(0, 55);
   }, [selectedCats, catNames.length]);
+
+  const effectiveCount = Math.min(count, pool.length);
+  const estimatedMin = Math.max(5, Math.ceil(effectiveCount * 0.75));
 
   const loadRooms = async () => {
     if (!user) {
@@ -116,6 +144,21 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
       setRoomsLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (open && targetOpponent) {
+      setTab('new');
+      setMaxPlayers(2);
+      setPickerOpen(false);
+    }
+  }, [open, targetOpponent]);
+
+  useEffect(() => {
+    if (!open) {
+      setPickerOpen(false);
+      setCatQuery('');
+    }
+  }, [open]);
 
   useEffect(() => {
     if (open && tab === 'scores' && user) {
@@ -139,16 +182,15 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
       try {
         await navigator.share({ title: 'প্রজ্ঞাচর্চা চ্যালেঞ্জ', text, url });
         return;
-      } catch {
-        // fallback clipboard
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
       }
     }
-    try {
-      await navigator.clipboard.writeText(url);
-      onToast('রুম লিংক কপি হয়েছে — বন্ধুদের পাঠিয়ে দিন!');
-    } catch {
-      onToast('লিংক কপি করা যায়নি।');
-    }
+    setShareModalPayload({
+      title: 'প্রজ্ঞাচর্চা চ্যালেঞ্জ',
+      text,
+      url,
+    });
   };
 
   const handleShareNow = async () => {
@@ -172,7 +214,10 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
           t: room.questionCount,
           l: room.label,
         });
-        const text = `প্রজ্ঞাচর্চা লাইভ চ্যালেঞ্জ (${room.label}, ${toBanglaDigits(room.questionCount)} প্রশ্ন, কোড: ${room.code})! সরাসরি কোড দিয়ে বা লিংকে খেলুন: ${url}`;
+        const invitePrefix = targetOpponent
+          ? `${targetOpponent.displayName}-কে আমন্ত্রণ! `
+          : '';
+        const text = `${invitePrefix}প্রজ্ঞাচর্চা লাইভ চ্যালেঞ্জ (${room.label}, ${toBanglaDigits(room.questionCount)} প্রশ্ন, কোড: ${room.code})! সরাসরি কোড দিয়ে বা লিংকে খেলুন: ${url}`;
         await shareUrlText(url, text);
         onClose();
         onOpenScorecard(room.id, room);
@@ -297,15 +342,21 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="animate-modal-enter surface-card w-full max-w-md overflow-hidden rounded-2xl">
-        <div className="hero-surface flex items-center justify-between gap-3 px-5 py-4 text-white">
+      <div className="animate-modal-enter surface-card flex max-h-[88vh] w-full max-w-md flex-col overflow-hidden rounded-2xl">
+        {/* Top Modal Header */}
+        <div className="hero-surface flex items-center justify-between gap-3 px-5 py-4 text-white shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-[#f5d27b]">
               {maxPlayers > 2 ? <Users className="h-5 w-5" /> : <Swords className="h-5 w-5" />}
             </span>
-            <h3 className="text-base font-bold leading-tight">
-              ১-বনাম-১ ও গ্রুপ চ্যালেঞ্জ
-            </h3>
+            <div className="min-w-0">
+              <h3 className="truncate text-base font-bold leading-tight">
+                ১-বনাম-১ ও গ্রুপ চ্যালেঞ্জ
+              </h3>
+              <p className="text-[11px] text-white/75">
+                বন্ধুদের সাথে লাইভ প্রতিযোগিতা ও রিয়েল-টাইম স্কোরকার্ড
+              </p>
+            </div>
           </div>
           <button
             type="button"
@@ -317,163 +368,327 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
           </button>
         </div>
 
-        {/* 3-Tab Switcher */}
-        <div className="grid grid-cols-3 border-b border-line bg-canvas p-1.5 gap-1">
-          <button
-            type="button"
-            onClick={() => setTab('new')}
-            className={`h-9 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-              tab === 'new'
-                ? 'bg-surface text-emerald-deep border border-line shadow-xs'
-                : 'text-ink-muted hover:text-ink'
-            }`}
-          >
-            নতুন রুম
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('join')}
-            className={`inline-flex items-center justify-center gap-1 h-9 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-              tab === 'join'
-                ? 'bg-surface text-emerald-deep border border-line shadow-xs'
-                : 'text-ink-muted hover:text-ink'
-            }`}
-          >
-            <Hash className="h-3.5 w-3.5" />
-            কোড জয়েন
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('scores')}
-            className={`inline-flex items-center justify-center gap-1 h-9 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-              tab === 'scores'
-                ? 'bg-surface text-emerald-deep border border-line shadow-xs'
-                : 'text-ink-muted hover:text-ink'
-            }`}
-          >
-            <BarChart3 className="h-3.5 w-3.5" />
-            স্কোরকার্ড
-          </button>
-        </div>
+        {/* 3-Tab Switcher (hidden while inside subject picker sub-view) */}
+        {!pickerOpen && (
+          <div className="grid grid-cols-3 border-b border-line bg-canvas p-1.5 gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setTab('new')}
+              className={`h-9 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                tab === 'new'
+                  ? 'bg-surface text-emerald-deep border border-line shadow-xs'
+                  : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              নতুন রুম
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('join')}
+              className={`inline-flex items-center justify-center gap-1 h-9 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                tab === 'join'
+                  ? 'bg-surface text-emerald-deep border border-line shadow-xs'
+                  : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              <Hash className="h-3.5 w-3.5" />
+              কোড জয়েন
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('scores')}
+              className={`inline-flex items-center justify-center gap-1 h-9 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                tab === 'scores'
+                  ? 'bg-surface text-emerald-deep border border-line shadow-xs'
+                  : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              <BarChart3 className="h-3.5 w-3.5" />
+              স্কোরকার্ড
+            </button>
+          </div>
+        )}
 
+        {/* Tab 1: New Room (Main Setup OR Clean Subject Picker Sub-View) */}
         {tab === 'new' ? (
-          <div className="p-4 sm:p-5 space-y-4 max-h-[75vh] overflow-y-auto">
-            {/* Player Count: 2..5 */}
-            <div>
-              <label className="block text-xs font-semibold text-ink-muted mb-2">
-                খেলোয়াড় সংখ্যা
-              </label>
-              <div className="grid grid-cols-4 gap-2">
-                {PLAYER_SIZES.map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setMaxPlayers(p)}
-                    className={`h-10 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
-                      maxPlayers === p
-                        ? 'border-emerald-brand bg-emerald-tint text-emerald-deep'
-                        : 'border-line bg-surface text-ink-muted hover:text-ink'
-                    }`}
-                  >
-                    {p === 2 ? '১v১ (২)' : `${toBanglaDigits(p)} জন`}
-                  </button>
-                ))}
+          pickerOpen ? (
+            <div className="flex flex-1 flex-col overflow-hidden">
+              {/* Sub-View Header */}
+              <div className="flex items-center justify-between gap-2 border-b border-line bg-canvas px-4 py-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setPickerOpen(false)}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-ink hover:text-emerald-deep cursor-pointer"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  ফিরে যান
+                </button>
+                <span className="text-xs font-bold text-ink">বিষয় নির্বাচন</span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCats([])}
+                  className="text-xs font-semibold text-emerald-deep hover:underline cursor-pointer"
+                >
+                  সব বিষয়
+                </button>
               </div>
-            </div>
 
-            {/* Question Count: 10 / 20 / 30 / 40 / 50 */}
-            <div>
-              <label className="block text-xs font-semibold text-ink-muted mb-2">
-                প্রশ্ন সংখ্যা
-              </label>
-              <div className="grid grid-cols-5 gap-1.5">
-                {QUESTION_COUNTS.map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => setCount(n)}
-                    className={`h-10 rounded-xl border text-xs sm:text-sm font-bold transition-colors tabular-nums cursor-pointer ${
-                      count === n
-                        ? 'border-emerald-brand bg-emerald-tint text-emerald-deep'
-                        : 'border-line bg-surface text-ink-muted hover:text-ink'
-                    }`}
-                  >
-                    {toBanglaDigits(n)}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Multi-Topic Chips */}
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <label className="text-xs font-semibold text-ink-muted">
-                  বিষয় ({selectedCats.length === 0 ? 'সব মিশ্র' : `${toBanglaDigits(selectedCats.length)}টি`} · {toBanglaDigits(pool.length)}টি প্রশ্ন)
-                </label>
-                {selectedCats.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedCats([])}
-                    className="text-xs font-semibold text-emerald-brand hover:underline cursor-pointer"
-                  >
-                    সব বিষয়
-                  </button>
-                )}
-              </div>
-              <div className="max-h-36 overflow-y-auto rounded-xl border border-line bg-canvas/70 p-2 flex flex-wrap gap-1.5">
-                {catNames.map((name) => {
-                  const active = selectedCats.includes(name);
-                  return (
+              {/* Search Bar */}
+              <div className="border-b border-line bg-surface px-4 py-2.5 shrink-0">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-soft" />
+                  <input
+                    type="text"
+                    value={catQuery}
+                    onChange={(e) => setCatQuery(e.target.value)}
+                    placeholder="বিষয় খুঁজুন…"
+                    className="h-9 w-full rounded-lg border border-line bg-canvas pl-8 pr-8 text-xs text-ink placeholder:text-ink-soft focus:border-emerald-brand focus:outline-none"
+                  />
+                  {catQuery && (
                     <button
-                      key={name}
                       type="button"
-                      onClick={() => toggleCat(name)}
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                        active
-                          ? 'border-emerald-brand bg-emerald-tint text-emerald-deep'
+                      onClick={() => setCatQuery('')}
+                      aria-label="খোঁজা মুছুন"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-soft hover:text-ink cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Structured Subject Checklist */}
+              <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2.5 bg-canvas/35">
+                {/* Select All Row */}
+                <button
+                  type="button"
+                  onClick={() => setSelectedCats([])}
+                  className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+                    selectedCats.length === 0
+                      ? 'border-emerald-brand bg-emerald-tint text-emerald-deep'
+                      : 'border-line bg-surface text-ink hover:border-line-strong'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                        selectedCats.length === 0
+                          ? 'border-emerald-brand bg-emerald-brand text-white'
+                          : 'border-line-strong bg-surface'
+                      }`}
+                    >
+                      {selectedCats.length === 0 && <Check className="h-3 w-3" />}
+                    </span>
+                    <span className="text-xs font-bold">সব বিষয় (মিশ্র)</span>
+                  </div>
+                  <span className="text-xs font-semibold tabular-nums opacity-80">
+                    {toBanglaDigits(questions.length)}
+                  </span>
+                </button>
+
+                {/* Individual Subjects Checklist */}
+                <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+                  {filteredCatNames.length === 0 ? (
+                    <p className="py-6 text-center text-xs text-ink-muted">
+                      কোনো বিষয় পাওয়া যায়নি।
+                    </p>
+                  ) : (
+                    filteredCatNames.map((name) => {
+                      const active = selectedCats.includes(name);
+                      return (
+                        <button
+                          key={name}
+                          type="button"
+                          onClick={() => toggleCat(name)}
+                          className={`flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+                            active ? 'bg-emerald-tint/65' : 'hover:bg-canvas/70'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
+                                active
+                                  ? 'border-emerald-brand bg-emerald-brand text-white'
+                                  : 'border-line-strong bg-surface'
+                              }`}
+                            >
+                              {active && <Check className="h-3 w-3" />}
+                            </span>
+                            <span
+                              className={`truncate text-xs ${
+                                active ? 'font-bold text-emerald-deep' : 'font-medium text-ink'
+                              }`}
+                            >
+                              {name}
+                            </span>
+                          </div>
+                          <span className="rounded-md bg-canvas px-2 py-0.5 text-[11px] font-semibold text-ink-muted tabular-nums shrink-0">
+                            {toBanglaDigits(catCounts[name])}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              {/* Sticky Confirm Footer */}
+              <div className="border-t border-line bg-surface p-3.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setPickerOpen(false)}
+                  className="btn-primary h-10 w-full text-xs sm:text-sm"
+                >
+                  নিশ্চিত করুন ({toBanglaDigits(pool.length)}টি প্রশ্ন)
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+              {targetOpponent && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-brass-line bg-brass-tint/70 px-3.5 py-2.5 text-xs">
+                  <div className="min-w-0">
+                    <span className="font-semibold text-ink-muted">প্রতিপক্ষ: </span>
+                    <span className="font-bold text-ink">{targetOpponent.displayName}</span>
+                    {targetOpponent.username && (
+                      <span className="ml-1 font-semibold text-emerald-brand">
+                        (@{targetOpponent.username})
+                      </span>
+                    )}
+                  </div>
+                  {onClearTargetOpponent && (
+                    <button
+                      type="button"
+                      onClick={onClearTargetOpponent}
+                      aria-label="প্রতিপক্ষ সরান"
+                      className="rounded-lg p-1 text-ink-soft hover:bg-surface hover:text-ink cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* 1. Player Size */}
+              <div className="space-y-2">
+                <label className="block text-[11.5px] font-bold tracking-wide text-ink-muted">
+                  ১. ফরম্যাট ও খেলোয়াড়
+                </label>
+                <div className="grid grid-cols-4 gap-2">
+                  {PLAYER_SIZES.map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setMaxPlayers(p)}
+                      className={`h-10 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                        maxPlayers === p
+                          ? 'border-emerald-brand bg-emerald-tint text-emerald-deep shadow-2xs'
                           : 'border-line bg-surface text-ink-muted hover:text-ink'
                       }`}
                     >
-                      {active && <Check className="h-3 w-3 shrink-0" />}
-                      <span>{name}</span>
-                      <span className="text-[10.5px] opacity-70 tabular-nums">
-                        ({toBanglaDigits(catCounts[name])})
-                      </span>
+                      {p === 2 ? '১v১ (২)' : `${toBanglaDigits(p)} জন`}
                     </button>
-                  );
-                })}
+                  ))}
+                </div>
+              </div>
+
+              {/* 2. Question Count & Auto Rules */}
+              <div className="space-y-2">
+                <label className="block text-[11.5px] font-bold tracking-wide text-ink-muted">
+                  ২. প্রশ্ন সংখ্যা
+                </label>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {QUESTION_COUNTS.map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setCount(n)}
+                      className={`h-10 rounded-xl border text-xs sm:text-sm font-bold transition-colors tabular-nums cursor-pointer ${
+                        count === n
+                          ? 'border-emerald-brand bg-emerald-tint text-emerald-deep shadow-2xs'
+                          : 'border-line bg-surface text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      {toBanglaDigits(n)}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] font-medium text-ink-soft tabular-nums">
+                  সময় ~{toBanglaDigits(estimatedMin)} মিনিট · প্রতি ভুলে -০.২৫ · লাইভ স্কোরকার্ড
+                </p>
+              </div>
+
+              {/* 3. Structured Subject Selector Trigger */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11.5px] font-bold tracking-wide text-ink-muted">
+                    ৩. বিষয় নির্বাচন
+                  </label>
+                  {selectedCats.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCats([])}
+                      className="text-[11px] font-semibold text-emerald-deep hover:underline cursor-pointer"
+                    >
+                      সব বিষয় রিসেট
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setPickerOpen(true)}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3.5 py-3 text-left hover:border-emerald-brand transition-colors cursor-pointer"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-ink">
+                      {topicLabel}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-medium text-ink-muted tabular-nums">
+                      {selectedCats.length === 0
+                        ? `সকল ${toBanglaDigits(catNames.length)}টি বিষয়`
+                        : `${toBanglaDigits(selectedCats.length)}টি নির্বাচিত বিষয়`}{' '}
+                      · {toBanglaDigits(pool.length)}টি প্রশ্ন
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-0.5 rounded-lg bg-canvas px-2.5 py-1 text-[11px] font-bold text-emerald-deep shrink-0">
+                    পরিবর্তন
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </span>
+                </button>
+              </div>
+
+              {/* Actions */}
+              <div className="flex flex-col gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={!pool.length || creating}
+                  onClick={() => void handlePlayAndChallenge()}
+                  className="btn-primary h-11 w-full text-sm disabled:opacity-60"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  {creating
+                    ? 'রুম তৈরি হচ্ছে…'
+                    : user
+                      ? 'লাইভ রুম শুরু করুন'
+                      : 'আগে নিজে খেলুন'}
+                </button>
+                <button
+                  type="button"
+                  disabled={!pool.length || creating}
+                  onClick={() => void handleShareNow()}
+                  className="btn-brass h-10 w-full text-xs sm:text-sm disabled:opacity-60"
+                >
+                  {typeof navigator !== 'undefined' && typeof navigator.share === 'function' ? (
+                    <Share2 className="h-4 w-4" />
+                  ) : (
+                    <Copy className="h-4 w-4" />
+                  )}
+                  সরাসরি রুম লিংক ও কোড শেয়ার
+                </button>
               </div>
             </div>
-
-            <div className="flex flex-col gap-2 pt-1">
-              <button
-                type="button"
-                disabled={!pool.length || creating}
-                onClick={() => void handlePlayAndChallenge()}
-                className="btn-primary h-11 w-full text-sm disabled:opacity-60"
-              >
-                <Play className="h-4 w-4 fill-current" />
-                {creating
-                  ? 'রুম তৈরি হচ্ছে…'
-                  : user
-                    ? 'লাইভ রুম শুরু করুন'
-                    : 'আগে নিজে খেলুন'}
-              </button>
-              <button
-                type="button"
-                disabled={!pool.length || creating}
-                onClick={() => void handleShareNow()}
-                className="btn-brass h-10 w-full text-xs sm:text-sm disabled:opacity-60"
-              >
-                {typeof navigator !== 'undefined' && typeof navigator.share === 'function' ? (
-                  <Share2 className="h-4 w-4" />
-                ) : (
-                  <Copy className="h-4 w-4" />
-                )}
-                সরাসরি রুম লিংক ও কোড শেয়ার
-              </button>
-            </div>
-          </div>
+          )
         ) : tab === 'join' ? (
           <form onSubmit={(e) => void handleJoinByCode(e)} className="p-5 space-y-4">
             {!user ? (
@@ -642,6 +857,13 @@ export const ChallengeModal: React.FC<ChallengeModalProps> = ({
           </div>
         )}
       </div>
+
+      <SocialShareModal
+        open={Boolean(shareModalPayload)}
+        payload={shareModalPayload}
+        onClose={() => setShareModalPayload(null)}
+        onToast={onToast}
+      />
     </div>
   );
 };

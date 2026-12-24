@@ -162,9 +162,7 @@ import {
 } from './lib/studyTools';
 import { SyllabusTrackerModal } from './components/SyllabusTrackerModal';
 import {
-  analyzeWeakSubjects,
   buildBcs200MockExam,
-  buildWeaknessFocusPool,
   enqueueOfflineSession,
   getSyllabusCoveragePct,
   loadOfflineQuestionPack,
@@ -317,6 +315,11 @@ export default function App() {
   const [todayQuestionCount, setTodayQuestionCount] = useState<number>(() => loadTodayQuestionCount());
   const [mistakeModalOpen, setMistakeModalOpen] = useState(false);
   const [challengeModalOpen, setChallengeModalOpen] = useState(false);
+  const [challengeTargetOpponent, setChallengeTargetOpponent] = useState<{
+    uid: string;
+    displayName: string;
+    username?: string;
+  } | null>(null);
   const [activeChallenge, setActiveChallenge] = useState<ChallengePayload | null>(() => {
     try {
       const url = new URL(window.location.href);
@@ -558,6 +561,10 @@ export default function App() {
   }, [db.questions]);
 
   const refreshLeaderboard = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setLeaderboardLoading(false);
+      return;
+    }
     setLeaderboardLoading(true);
     try {
       const items = await fetchLeaderboard(50);
@@ -591,6 +598,8 @@ export default function App() {
             accuracy: computed.accuracy,
             sessionsCount: computed.sessionsCount,
             correctTotal: computed.correctTotal,
+            weeklyXp: computed.weeklyXp,
+            weeklyKey: computed.weeklyKey,
           },
           overrideName,
           overrideUsername ?? (userUsernameRef.current || undefined),
@@ -1456,6 +1465,8 @@ export default function App() {
         accuracy: computed.accuracy,
         sessionsCount: computed.sessionsCount,
         correctTotal: computed.correctTotal,
+        weeklyXp: computed.weeklyXp,
+        weeklyKey: computed.weeklyKey,
       },
     );
     setUserUsername(claimed);
@@ -2533,6 +2544,7 @@ export default function App() {
   }, [leaderboard, user]);
 
   const loadApprovedSubmitted = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
     try {
       const subs = await fetchApprovedSubmissions();
       setApprovedSubmitted(
@@ -2556,16 +2568,18 @@ export default function App() {
 
   useEffect(() => {
     void loadApprovedSubmitted();
-  }, [loadApprovedSubmitted]);
+    const handleReconnect = () => {
+      void testConnection();
+      void refreshLeaderboard();
+      void loadApprovedSubmitted();
+    };
+    window.addEventListener('online', handleReconnect);
+    return () => window.removeEventListener('online', handleReconnect);
+  }, [loadApprovedSubmitted, refreshLeaderboard]);
 
   const allQuestions = useMemo(
     () => [...db.questions, ...approvedSubmitted],
     [db.questions, approvedSubmitted],
-  );
-
-  const weakSubjects = useMemo(
-    () => analyzeWeakSubjects(displayedHistory, allQuestions, mistakeIds),
-    [displayedHistory, allQuestions, mistakeIds],
   );
 
   const handleSaveOfflinePack = useCallback(() => {
@@ -2603,39 +2617,13 @@ export default function App() {
     showToast(`২০০ নম্বরের বিসিএস প্রিলি মক শুরু হয়েছে (${built.questions.length}টি প্রশ্ন · ১২০ মিনিট)`);
   }, [allQuestions, setup, showToast, startSession]);
 
-  const handleStartWeaknessFocus = useCallback(() => {
-    const pool = buildWeaknessFocusPool(allQuestions, weakSubjects, mistakeIds, 20);
-    if (!pool.length) {
-      showToast('দুর্বল বিষয়ের জন্য পর্যাপ্ত প্রশ্ন পাওয়া যায়নি।');
-      return;
-    }
-    activeExamRoomIdRef.current = null;
-    startSession(pool, {
-      ...setup,
-      cats: Array.from(new Set(pool.map((q) => q.cat))),
-      mode: 'practice',
-      n: String(pool.length),
-      min: '',
-      neg: '0',
-      shuf: true,
-      sopt: true,
-    });
-    showToast(`দুর্বল বিষয়ের ${pool.length}টি প্রশ্ন নিয়ে অনুশীলন শুরু হয়েছে!`);
-  }, [allQuestions, mistakeIds, setup, showToast, startSession, weakSubjects]);
-
   const handleStartTopicPractice = useCallback(
-    (keywords: string[], title: string) => {
-      const matched = shuffleArray(
-        allQuestions.filter((q) => {
-          const low = q.cat.toLowerCase();
-          return keywords.some((kw) => low.includes(kw.toLowerCase()));
-        }),
-      );
-      const pool = (matched.length ? matched : shuffleArray(allQuestions)).slice(0, 20);
-      if (!pool.length) {
-        showToast('অনুশীলনের জন্য প্রশ্ন পাওয়া যায়নি।');
+    (pickedQuestions: Question[], title: string) => {
+      if (!pickedQuestions.length) {
+        showToast('এই অধ্যায়ের জন্য প্রশ্নব্যাংকে কোনো প্রশ্ন পাওয়া যায়নি।');
         return;
       }
+      const pool = shuffleArray(pickedQuestions).slice(0, 30);
       activeExamRoomIdRef.current = null;
       startSession(pool, {
         ...setup,
@@ -2649,7 +2637,7 @@ export default function App() {
       });
       showToast(`${title}: ${pool.length}টি প্রশ্ন নিয়ে অনুশীলন শুরু!`);
     },
-    [allQuestions, setup, showToast, startSession],
+    [setup, showToast, startSession],
   );
 
   const handleStartBookmarkExam = useCallback(
@@ -3318,9 +3306,7 @@ export default function App() {
                 onClearActiveChallenge={clearActiveChallengeAll}
                 creatorName={sanitizePublicDisplayName(user?.displayName || userUsername || 'বন্ধু')}
                 onToast={showToast}
-                weakSubjects={weakSubjects}
                 onStartBcs200Mock={handleStartBcs200Mock}
-                onStartWeaknessFocus={handleStartWeaknessFocus}
                 onOpenSyllabus={() => setSyllabusOpen(true)}
               />
             )}
@@ -3391,9 +3377,22 @@ export default function App() {
                 loading={leaderboardLoading}
                 currentUserId={user?.uid}
                 currentUserXp={userStats.xp}
+                currentUserWeeklyXp={userStats.weeklyXp}
                 isSignedIn={Boolean(user)}
                 onRefresh={() => void refreshLeaderboard()}
                 onOpenLogin={() => openLoginModal('login')}
+                onChallengePlayer={(entry) => {
+                  if (!user) {
+                    openLoginModal('login');
+                    return;
+                  }
+                  setChallengeTargetOpponent({
+                    uid: entry.uid,
+                    displayName: entry.displayName,
+                    username: entry.username,
+                  });
+                  setChallengeModalOpen(true);
+                }}
               />
             )}
 
@@ -3432,8 +3431,6 @@ export default function App() {
                 onOpenMistakeNotebook={() => setMistakeModalOpen(true)}
                 mistakeCount={mistakeIds.length}
                 onOpenFeedback={openFeedbackModal}
-                weakSubjects={weakSubjects}
-                onStartWeaknessFocus={handleStartWeaknessFocus}
                 onOpenSyllabus={() => setSyllabusOpen(true)}
                 syllabusCoverage={syllabusCoverage}
               />
@@ -3789,11 +3786,16 @@ export default function App() {
 
       <ChallengeModal
         open={challengeModalOpen}
-        onClose={() => setChallengeModalOpen(false)}
+        onClose={() => {
+          setChallengeModalOpen(false);
+          setChallengeTargetOpponent(null);
+        }}
         questions={allQuestions}
         creatorName={sanitizePublicDisplayName(user?.displayName || userUsername || 'বন্ধু')}
         user={user}
         username={userUsername || undefined}
+        targetOpponent={challengeTargetOpponent}
+        onClearTargetOpponent={() => setChallengeTargetOpponent(null)}
         onRequireLogin={() => openLoginModal('login')}
         onStartChallenge={(picked, label, room) => {
           if (room) {
@@ -3849,6 +3851,7 @@ export default function App() {
         open={syllabusOpen}
         onClose={() => setSyllabusOpen(false)}
         history={displayedHistory}
+        questions={allQuestions}
         onStartTopicPractice={handleStartTopicPractice}
         onToast={showToast}
       />
