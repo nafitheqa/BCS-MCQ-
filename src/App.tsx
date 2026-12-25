@@ -177,6 +177,7 @@ import {
   saveOfflineQuestionPack,
   saveOfflineSessionQueue,
 } from './lib/bcsFeatures';
+import { toBanglaDigits } from './lib/bangladesh';
 import { Toast } from './components/Toast';
 import type {
   ActiveSession,
@@ -2895,7 +2896,7 @@ export default function App() {
       <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8 lg:py-8">
         <div className="lg:grid lg:grid-cols-[264px_minmax(0,1fr)] lg:gap-8 lg:items-start">
           {/* Sidebar (Desktop) / Compact Top Header (Mobile & Tablet) */}
-          <aside className="no-print lg:sticky lg:top-8 space-y-4 pt-4 lg:pt-0">
+          <aside className="no-print lg:sticky lg:top-8 space-y-4 pt-3 lg:pt-0">
             {/* Brand Card */}
             <header className="hero-surface relative z-30 flex items-center justify-between gap-2 lg:block rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 lg:p-6 text-white">
               <div className="flex items-center justify-between gap-2 min-w-0 w-full">
@@ -2969,19 +2970,19 @@ export default function App() {
               <div className="hidden lg:grid grid-cols-3 gap-2 mt-6 pt-5 border-t border-white/15 text-center">
                 <div>
                   <div className="text-lg font-bold text-[#f0d07a] tabular-nums leading-none">
-                    {db.questions.length}
+                    {toBanglaDigits(db.questions.length)}
                   </div>
                   <div className="text-[11.5px] text-white/75 mt-1.5">প্রশ্ন</div>
                 </div>
                 <div className="border-x border-white/10">
                   <div className="text-lg font-bold text-[#f0d07a] tabular-nums leading-none">
-                    {categoryCount}
+                    {toBanglaDigits(categoryCount)}
                   </div>
                   <div className="text-[11.5px] text-white/75 mt-1.5">বিষয়</div>
                 </div>
                 <div>
                   <div className="text-lg font-bold text-[#f0d07a] tabular-nums leading-none">
-                    {displayedHistory.length}
+                    {toBanglaDigits(displayedHistory.length)}
                   </div>
                   <div className="text-[11.5px] text-white/75 mt-1.5">সেশন</div>
                 </div>
@@ -3159,7 +3160,7 @@ export default function App() {
           </aside>
 
           {/* Main Workspace */}
-          <main className="app-zoom-target mt-5 lg:mt-0 min-w-0">
+          <main className="app-zoom-target mt-4 lg:mt-0 min-w-0">
             {user &&
               hasGoogleProvider(user) &&
               !hasPasswordProvider(user) &&

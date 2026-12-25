@@ -1,4 +1,4 @@
-const CACHE_NAME = 'proggachorcha-offline-v2';
+const CACHE_NAME = 'proggachorcha-offline-v3';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -42,8 +42,15 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Only cache same-origin app shell & static assets; never intercept Firebase/Google APIs
+  // Only cache same-origin app shell & built static assets; never intercept Vite dev or external APIs
   if (url.origin !== self.location.origin) return;
+  if (
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/node_modules/')
+  ) {
+    return;
+  }
 
   if (req.mode === 'navigate') {
     event.respondWith(
@@ -61,18 +68,15 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const networkFetch = fetch(req)
-        .then((res) => {
-          if (res && res.ok && res.type === 'basic') {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
-    }),
+    fetch(req)
+      .then((res) => {
+        if (res && res.ok && res.type === 'basic') {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+        }
+        return res;
+      })
+      .catch(() => caches.match(req)),
   );
 });
 

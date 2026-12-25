@@ -1146,22 +1146,25 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
   return (
     <div className="animate-soft-enter max-w-4xl space-y-6">
-      <section className="surface-card rounded-2xl p-5 sm:p-8 space-y-6 sm:space-y-7">
-        <div className="space-y-4">
+      <section className="surface-card rounded-2xl p-5 sm:p-7 space-y-5 sm:space-y-6">
+        <div className="space-y-3.5 pb-4 border-b border-line/75">
           <div>
             <h2 className="text-xl sm:text-2xl font-bold text-ink">
               পরীক্ষা ও অনুশীলন সাজান
             </h2>
+            <p className="mt-1 text-xs sm:text-[13px] text-ink-muted">
+              বিষয়, প্রশ্নের সংখ্যা ও সময় নির্ধারণ করে নিজের মতো অনুশীলন বা মডেল টেস্ট দিন
+            </p>
           </div>
           <div className={`grid w-full ${onOpenSyllabus ? 'grid-cols-2 sm:flex' : 'grid-cols-3 sm:flex'} gap-2 sm:w-auto sm:flex-wrap sm:items-center`}>
             {onStartBookmarkExam && (
               <button
                 type="button"
                 onClick={() => onStartBookmarkExam(setup.mode)}
-                className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
+                className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-3 py-2 sm:px-3.5 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
               >
-                <Bookmark className={`h-4 w-4 text-brass shrink-0 ${bookmarkedIds.length ? 'fill-current' : ''}`} />
-                <span className="text-[12px] font-semibold leading-tight">
+                <Bookmark className={`h-3.5 w-3.5 text-brass shrink-0 ${bookmarkedIds.length ? 'fill-current' : ''}`} />
+                <span className="truncate text-[12px] font-semibold leading-tight">
                   বুকমার্ক
                   <span className="ml-1 text-[11px] font-medium text-ink-muted tabular-nums">
                     ({toBanglaDigits(bookmarkedIds.length)})
@@ -1173,10 +1176,10 @@ export const ExamView: React.FC<ExamViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenMistakeNotebook}
-                className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-bad/40 hover:bg-bad-bg/50 active:scale-[0.97] cursor-pointer"
+                className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-3 py-2 sm:px-3.5 text-ink transition-all hover:border-bad/40 hover:bg-bad-bg/50 active:scale-[0.97] cursor-pointer"
               >
-                <BookOpenCheck className="h-4 w-4 text-bad shrink-0" />
-                <span className="text-[12px] font-semibold leading-tight">
+                <BookOpenCheck className="h-3.5 w-3.5 text-bad shrink-0" />
+                <span className="truncate text-[12px] font-semibold leading-tight">
                   ভুল খাতা
                   <span className="ml-1 text-[11px] font-medium text-ink-muted tabular-nums">
                     ({toBanglaDigits(mistakeCount)})
@@ -1188,10 +1191,10 @@ export const ExamView: React.FC<ExamViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenChallengeModal}
-                className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
+                className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-3 py-2 sm:px-3.5 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
               >
-                <Swords className="h-4 w-4 text-brass shrink-0" />
-                <span className="text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
+                <Swords className="h-3.5 w-3.5 text-brass shrink-0" />
+                <span className="truncate text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
                   <span className="sm:hidden">চ্যালেঞ্জ</span>
                   <span className="hidden sm:inline">লাইভ চ্যালেঞ্জ</span>
                 </span>
@@ -1201,10 +1204,10 @@ export const ExamView: React.FC<ExamViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenSyllabus}
-                className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-emerald-brand/60 hover:bg-emerald-tint/50 active:scale-[0.97] cursor-pointer"
+                className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-3 py-2 sm:px-3.5 text-ink transition-all hover:border-emerald-brand/60 hover:bg-emerald-tint/50 active:scale-[0.97] cursor-pointer"
               >
-                <ClipboardCheck className="h-4 w-4 text-emerald-brand shrink-0" />
-                <span className="text-[12px] font-semibold leading-tight">সিলেবাস</span>
+                <ClipboardCheck className="h-3.5 w-3.5 text-emerald-brand shrink-0" />
+                <span className="truncate text-[12px] font-semibold leading-tight">সিলেবাস</span>
               </button>
             )}
           </div>
@@ -1212,7 +1215,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
         {/* Full 200-Mark BCS Prelim Mock Test Card */}
         {onStartBcs200Mock && questions.length > 0 && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-emerald-brand/35 bg-emerald-tint/55 p-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-emerald-brand/30 bg-emerald-tint/45 p-4">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-sm font-bold text-ink">
                 <Award className="h-4 w-4 text-emerald-brand shrink-0" />
@@ -1235,7 +1238,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
         {/* Dedicated Bookmark Exam Card */}
         {onStartBookmarkExam && bookmarkedIds.length > 0 && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-brass-line bg-brass-tint/70 p-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-brass-line bg-brass-tint/45 p-4">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-sm font-bold text-ink">
                 <Bookmark className="h-4 w-4 text-brass fill-current shrink-0" />

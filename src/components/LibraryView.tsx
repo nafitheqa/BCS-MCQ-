@@ -424,154 +424,152 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   return (
     <div className="animate-soft-enter space-y-6">
       {/* Primary Hero Launch Panel */}
-      <section className="surface-card relative overflow-hidden rounded-3xl bg-surface">
-        {/* Subtle top emerald-to-gold architectural accent bar */}
-        <div
-          aria-hidden="true"
-          className="h-1 w-full bg-gradient-to-r from-emerald-deep via-emerald-brand to-brass"
-        />
-
-        <div className="p-6 sm:p-8">
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[11.5px] font-semibold tracking-wide text-emerald-brand">
-                প্রজ্ঞাচর্চা · বিসিএস ও প্রিলিমিনারি প্রস্তুতি
-              </p>
-              <p className="text-xs font-medium text-ink-soft tabular-nums">
-                {questions.length} প্রশ্ন · {catNames.length} বিষয় · {sessionCount} সেশন
-              </p>
-            </div>
+      <section className="surface-card rounded-3xl bg-surface p-5 sm:p-7">
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11.5px] font-semibold tracking-wide text-emerald-brand">
+              প্রজ্ঞাচর্চা · বিসিএস ও প্রিলিমিনারি প্রস্তুতি
+            </p>
+            <p className="text-xs font-medium text-ink-soft tabular-nums">
+              {toBanglaDigits(questions.length)} প্রশ্ন · {toBanglaDigits(catNames.length)} বিষয় · {toBanglaDigits(sessionCount)} সেশন
+            </p>
+          </div>
+          <div>
             <h2
-              className="text-2xl sm:text-[28px] font-bold leading-snug text-ink"
+              className="text-xl sm:text-[26px] font-bold leading-snug text-ink"
               style={{ textWrap: 'balance' }}
             >
-              আজকের অনুশীলন শুরু করুন
+              আজকের প্রস্তুতি শুরু করুন
             </h2>
+            <p className="mt-1 text-xs sm:text-[13px] text-ink-muted">
+              বিষয়ভিত্তিক ব্যাখ্যাসহ অনুশীলন কিংবা সময়নিয়ন্ত্রিত মডেল টেস্ট বেছে নিন
+            </p>
           </div>
+        </div>
 
-          {/* Quick Start Action Tiles */}
-          <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <button
-              type="button"
-              onClick={() => onQuickStart('practice')}
-              className="group hero-surface flex items-center justify-between gap-3 rounded-2xl p-4 sm:p-5 text-left text-white transition-all duration-150 hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0 active:scale-[0.99] cursor-pointer"
-            >
-              <div className="min-w-0 flex items-start gap-3.5">
-                <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/12 border border-white/15 text-[#f0d07a]">
-                  <BookOpenCheck className="h-5 w-5" />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-[15.5px] font-bold text-white leading-snug">
-                    অনুশীলন শুরু করুন
-                  </div>
-                  <p className="mt-1 text-xs leading-relaxed text-white/80">
-                    প্রতিটি উত্তরের পরেই সঠিক উত্তর ও সমাধান
-                  </p>
-                </div>
-              </div>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#f0d07a] transition-transform duration-150 group-hover:translate-x-0.5">
-                <ArrowRight className="h-4 w-4" />
+        {/* Quick Start Action Tiles */}
+        <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <button
+            type="button"
+            onClick={() => onQuickStart('practice')}
+            className="group hero-surface flex items-center justify-between gap-3 rounded-2xl p-4 sm:p-5 text-left text-white transition-all duration-150 hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0 active:scale-[0.99] cursor-pointer"
+          >
+            <div className="min-w-0 flex items-start gap-3.5">
+              <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/12 border border-white/15 text-[#f0d07a]">
+                <BookOpenCheck className="h-5 w-5" />
               </span>
-            </button>
+              <div className="min-w-0">
+                <div className="text-[15.5px] font-bold text-white leading-snug">
+                  অনুশীলন শুরু করুন
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-white/80">
+                  প্রতিটি উত্তরের পরেই সঠিক উত্তর ও সমাধান
+                </p>
+              </div>
+            </div>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/12 text-[#f0d07a] transition-transform duration-150 group-hover:translate-x-0.5">
+              <ArrowRight className="h-4 w-4" />
+            </span>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => onQuickStart('exam')}
-              className="group flex items-center justify-between gap-3 rounded-2xl border border-brass-line bg-gradient-to-br from-brass-tint/75 via-surface to-surface p-4 sm:p-5 text-left text-ink shadow-[0_2px_10px_-4px_rgba(176,125,34,0.18)] transition-all duration-150 hover:-translate-y-0.5 hover:border-brass/70 hover:shadow-[0_10px_22px_-8px_rgba(176,125,34,0.22)] active:translate-y-0 active:scale-[0.99] cursor-pointer"
-            >
-              <div className="min-w-0 flex items-start gap-3.5">
-                <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brass-tint border border-brass-line text-warn">
-                  <Timer className="h-5 w-5" />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-[15.5px] font-bold text-ink leading-snug">
-                    পূর্ণাঙ্গ মডেল টেস্ট
-                  </div>
-                  <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                    ২৫টি প্রশ্ন · ২৫ মিনিট · প্রতি ভুলে ০.৫ কাটা
-                  </p>
-                </div>
-              </div>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brass-tint text-warn transition-transform duration-150 group-hover:translate-x-0.5">
-                <ArrowRight className="h-4 w-4" />
+          <button
+            type="button"
+            onClick={() => onQuickStart('exam')}
+            className="group flex items-center justify-between gap-3 rounded-2xl border border-brass-line bg-gradient-to-br from-brass-tint/55 via-surface to-surface p-4 sm:p-5 text-left text-ink shadow-[var(--shadow-card)] transition-all duration-150 hover:-translate-y-0.5 hover:border-brass/75 hover:shadow-[var(--shadow-card-hover)] active:translate-y-0 active:scale-[0.99] cursor-pointer"
+          >
+            <div className="min-w-0 flex items-start gap-3.5">
+              <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brass-tint border border-brass-line text-warn">
+                <Timer className="h-5 w-5" />
               </span>
-            </button>
-          </div>
-          {/* Quick Action Row: Mistake Notebook, Bookmarks & 1v1 Challenge */}
-          <div className={`mt-3.5 grid w-full ${onStartBookmarkExam ? 'grid-cols-3' : 'grid-cols-2'} gap-2 sm:flex sm:w-auto sm:flex-wrap`}>
+              <div className="min-w-0">
+                <div className="text-[15.5px] font-bold text-ink leading-snug">
+                  পূর্ণাঙ্গ মডেল টেস্ট
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                  ২৫টি প্রশ্ন · ২৫ মিনিট · প্রতি ভুলে ০.৫ কাটা
+                </p>
+              </div>
+            </div>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brass-tint text-warn transition-transform duration-150 group-hover:translate-x-0.5">
+              <ArrowRight className="h-4 w-4" />
+            </span>
+          </button>
+        </div>
+
+        {/* Quick Action Row: Mistake Notebook, Bookmarks & Tools */}
+        <div className={`mt-4 pt-4 border-t border-line/75 grid w-full ${onStartBookmarkExam ? 'grid-cols-3' : 'grid-cols-2'} gap-2 sm:flex sm:w-auto sm:flex-wrap`}>
+          <button
+            type="button"
+            onClick={onOpenMistakeNotebook}
+            className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-bad/40 hover:bg-bad-bg/50 active:scale-[0.97] cursor-pointer"
+          >
+            <BookOpenCheck className="h-3.5 w-3.5 shrink-0 text-bad" />
+            <span className="truncate text-[12px] font-semibold leading-tight">
+              ভুল খাতা
+              <span className="ml-1 text-[11px] font-medium text-ink-muted tabular-nums">
+                ({toBanglaDigits(mistakeCount)})
+              </span>
+            </span>
+          </button>
+          {onStartBookmarkExam && (
             <button
               type="button"
-              onClick={onOpenMistakeNotebook}
-              className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-bad/40 hover:bg-bad-bg/50 active:scale-[0.97] cursor-pointer"
+              onClick={() => onStartBookmarkExam('exam')}
+              className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
             >
-              <BookOpenCheck className="h-4 w-4 shrink-0 text-bad" />
-              <span className="text-[12px] font-semibold leading-tight">
-                ভুল খাতা
+              <Bookmark className={`h-3.5 w-3.5 shrink-0 text-brass ${bookmarkedIds.length ? 'fill-current' : ''}`} />
+              <span className="truncate text-[12px] font-semibold leading-tight">
+                <span className="sm:hidden">বুকমার্ক</span>
+                <span className="hidden sm:inline">বুকমার্ক পরীক্ষা</span>
                 <span className="ml-1 text-[11px] font-medium text-ink-muted tabular-nums">
-                  ({toBanglaDigits(mistakeCount)})
+                  ({toBanglaDigits(bookmarkedIds.length)})
                 </span>
               </span>
             </button>
-            {onStartBookmarkExam && (
-              <button
-                type="button"
-                onClick={() => onStartBookmarkExam('exam')}
-                className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
-              >
-                <Bookmark className={`h-4 w-4 shrink-0 text-brass ${bookmarkedIds.length ? 'fill-current' : ''}`} />
-                <span className="text-[12px] font-semibold leading-tight">
-                  <span className="sm:hidden">বুকমার্ক</span>
-                  <span className="hidden sm:inline">বুকমার্ক পরীক্ষা</span>
-                  <span className="ml-1 text-[11px] font-medium text-ink-muted tabular-nums">
-                    ({toBanglaDigits(bookmarkedIds.length)})
-                  </span>
-                </span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onOpenChallengeModal}
-              className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
-            >
-              <Swords className="h-4 w-4 shrink-0 text-brass" />
-              <span className="text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
-                <span className="sm:hidden">চ্যালেঞ্জ</span>
-                <span className="hidden sm:inline">লাইভ চ্যালেঞ্জ</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMathShortcutsOpen(true)}
-              className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-emerald-brand/70 hover:bg-emerald-tint/50 active:scale-[0.97] cursor-pointer"
-            >
-              <Calculator className="h-4 w-4 shrink-0 text-emerald-brand" />
-              <span className="text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
-                <span className="sm:hidden">ম্যাথ</span>
-                <span className="hidden sm:inline">ম্যাথ শর্টকাট</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenAnimations}
-              className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
-            >
-              <Film className="h-4 w-4 shrink-0 text-brass" />
-              <span className="text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
-                <span className="sm:hidden">অ্যানিমেশন</span>
-                <span className="hidden sm:inline">অ্যানিমেশন ক্লাস</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenBlog}
-              className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-emerald-brand/70 hover:bg-emerald-tint/50 active:scale-[0.97] cursor-pointer"
-            >
-              <Newspaper className="h-4 w-4 shrink-0 text-emerald-brand" />
-              <span className="text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
-                ব্লগ
-              </span>
-            </button>
-          </div>
+          )}
+          <button
+            type="button"
+            onClick={onOpenChallengeModal}
+            className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
+          >
+            <Swords className="h-3.5 w-3.5 shrink-0 text-brass" />
+            <span className="truncate text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
+              <span className="sm:hidden">চ্যালেঞ্জ</span>
+              <span className="hidden sm:inline">লাইভ চ্যালেঞ্জ</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMathShortcutsOpen(true)}
+            className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-emerald-brand/70 hover:bg-emerald-tint/50 active:scale-[0.97] cursor-pointer"
+          >
+            <Calculator className="h-3.5 w-3.5 shrink-0 text-emerald-brand" />
+            <span className="truncate text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
+              <span className="sm:hidden">ম্যাথ</span>
+              <span className="hidden sm:inline">ম্যাথ শর্টকাট</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenAnimations}
+            className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
+          >
+            <Film className="h-3.5 w-3.5 shrink-0 text-brass" />
+            <span className="truncate text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
+              <span className="sm:hidden">অ্যানিমেশন</span>
+              <span className="hidden sm:inline">অ্যানিমেশন ক্লাস</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenBlog}
+            className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-emerald-brand/70 hover:bg-emerald-tint/50 active:scale-[0.97] cursor-pointer"
+          >
+            <Newspaper className="h-3.5 w-3.5 shrink-0 text-emerald-brand" />
+            <span className="truncate text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
+              ব্লগ
+            </span>
+          </button>
         </div>
       </section>
 

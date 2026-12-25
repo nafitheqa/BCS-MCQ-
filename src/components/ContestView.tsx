@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronRight,
   ClipboardList,
+  Dices,
   FileText,
   Image as ImageIcon,
   Play,
@@ -18,6 +19,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { SpeedBlitzModal } from './SpeedBlitzModal';
+import { PraggaLudoModal } from './PraggaLudoModal';
 import {
   buildGoogleCalendarUrl,
   loadContestReminders,
@@ -165,6 +167,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
   // Contest Detail modal (holds all secondary contest actions inside)
   const [detailContest, setDetailContest] = useState<Contest | null>(null);
   const [speedBlitzOpen, setSpeedBlitzOpen] = useState(false);
+  const [ludoOpen, setLudoOpen] = useState(false);
 
   const loadAll = async () => {
     setLoading(true);
@@ -475,27 +478,83 @@ export const ContestView: React.FC<ContestViewProps> = ({
         )}
       </div>
 
-      {/* Speed Blitz Sprint Banner */}
-      <div className="surface-card rounded-2xl p-4 sm:p-5 border border-brass-line bg-gradient-to-r from-brass-tint/40 to-emerald-tint/40 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brass text-[#11221c] shadow-sm">
-            <Zap className="h-6 w-6" />
-          </span>
-          <div>
-            <h3 className="text-sm sm:text-base font-bold text-ink">স্পিড ব্লিটজ: ৬০ সেকেন্ড ১০ প্রশ্ন</h3>
-            <p className="text-xs text-ink-muted">
-              ঝটপট স্পিড টেস্ট দিন এবং আপনার সঠিক উত্তরের গতি যাচাই করুন!
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
+      {/* Quick Knowledge Games Strip */}
+      <div className="grid gap-3 md:grid-cols-2">
+        <div
           onClick={() => setSpeedBlitzOpen(true)}
-          className="btn-primary h-10 px-5 text-xs font-bold"
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setSpeedBlitzOpen(true);
+            }
+          }}
+          className="surface-card group flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5 transition-all hover:border-brass/70 hover:shadow-sm"
         >
-          <Zap className="h-3.5 w-3.5" />
-          স্পিড ব্লিটজ খেলুন
-        </button>
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brass-tint text-[#9a6808] border border-brass-line">
+              <Zap className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="truncate text-sm font-bold text-ink">
+                স্পিড ব্লিটজ
+              </h3>
+              <p className="truncate text-[11.5px] text-ink-muted">
+                ৬০ সেকেন্ডে ১০টি MCQ স্পিড চ্যালেঞ্জ
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setSpeedBlitzOpen(true);
+            }}
+            className="btn-primary !min-h-0 h-9 shrink-0 px-3.5 text-xs font-bold whitespace-nowrap cursor-pointer"
+          >
+            খেলুন
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <div
+          onClick={() => setLudoOpen(true)}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setLudoOpen(true);
+            }
+          }}
+          className="surface-card group flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5 transition-all hover:border-emerald-brand/60 hover:shadow-sm"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-tint text-emerald-deep border border-emerald-brand/25">
+              <Dices className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="truncate text-sm font-bold text-ink">
+                প্রজ্ঞা লুডু
+              </h3>
+              <p className="truncate text-[11.5px] text-ink-muted">
+                বট বা বন্ধুদের সাথে প্রশ্নোত্তর বোর্ড গেম
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setLudoOpen(true);
+            }}
+            className="btn-brass !min-h-0 h-9 shrink-0 px-3.5 text-xs font-bold whitespace-nowrap cursor-pointer"
+          >
+            খেলুন
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       {isAdmin && mode === 'admin' && user ? (
@@ -1246,6 +1305,13 @@ export const ContestView: React.FC<ContestViewProps> = ({
       <SpeedBlitzModal
         open={speedBlitzOpen}
         onClose={() => setSpeedBlitzOpen(false)}
+        questions={bankQuestions}
+        onToast={onToast}
+      />
+
+      <PraggaLudoModal
+        open={ludoOpen}
+        onClose={() => setLudoOpen(false)}
         questions={bankQuestions}
         onToast={onToast}
       />
