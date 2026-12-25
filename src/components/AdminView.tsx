@@ -48,6 +48,7 @@ import {
 } from '../lib/sheetsApi';
 import { normalizeTicketCode } from '../lib/firebase';
 import { isActionableAdminTicket } from './AdminNotificationsModal';
+
 import { AdminMistakeReportsSection } from './AdminMistakeReportsSection';
 import { AdminSubmittedQuestionsSection } from './AdminSubmittedQuestionsSection';
 import { AdminMemberCertSection } from './AdminMemberCertSection';
@@ -139,6 +140,7 @@ interface AdminViewProps {
     status: MistakeReportStatus,
     adminNote?: string,
   ) => Promise<void>;
+  onOpenContestTab?: () => void;
   onConfirm: (state: ConfirmModalState) => void;
   onToast: (msg: string) => void;
   onApprovedSubmissionsChanged?: () => void;
@@ -190,6 +192,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onRefreshMistakeReports,
   onJumpToReportedQuestion,
   onUpdateMistakeReportStatus,
+  onOpenContestTab,
   onConfirm,
   onToast,
   onApprovedSubmissionsChanged,
@@ -382,6 +385,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const trimmedEditUrl = editSheetUrl.trim();
   const isPublishedLink = trimmedEditUrl.includes('/d/e/');
   const hasValidSheetId = Boolean(extractSpreadsheetId(trimmedEditUrl));
+
+  // Strictly render nothing for non-admins (server-verified owner email only)
+  if (!isAdmin) {
+    return null;
+  }
 
   // Strictly render nothing for non-admins (server-verified owner email only)
   if (!isAdmin) {
@@ -673,27 +681,33 @@ export const AdminView: React.FC<AdminViewProps> = ({
         )}
       </section>
 
+
+
       {/* Admin Member Certificate Download */}
       <AdminMemberCertSection onToast={onToast} />
 
       {/* Question Mistake Reports Inbox */}
-      <AdminMistakeReportsSection
-        reports={mistakeReports}
-        loading={mistakeReportsLoading}
-        onRefresh={onRefreshMistakeReports}
-        onJumpToQuestion={onJumpToReportedQuestion}
-        onUpdateStatus={onUpdateMistakeReportStatus}
-      />
+      <div data-admin-section="reports">
+        <AdminMistakeReportsSection
+          reports={mistakeReports}
+          loading={mistakeReportsLoading}
+          onRefresh={onRefreshMistakeReports}
+          onJumpToQuestion={onJumpToReportedQuestion}
+          onUpdateStatus={onUpdateMistakeReportStatus}
+        />
+      </div>
 
       {/* Feature 2: User Submitted Questions Moderation */}
-      <AdminSubmittedQuestionsSection
-        bankQuestions={questions}
-        onApprovedChanged={() => onApprovedSubmissionsChanged?.()}
-        onToast={onToast}
-      />
+      <div data-admin-section="submissions">
+        <AdminSubmittedQuestionsSection
+          bankQuestions={questions}
+          onApprovedChanged={() => onApprovedSubmissionsChanged?.()}
+          onToast={onToast}
+        />
+      </div>
 
       {/* User Support Ticket & Feedback Inbox (Closed tickets hidden by default; revealed on search) */}
-      <section className="surface-card rounded-2xl overflow-hidden">
+      <section data-admin-section="tickets" className="surface-card rounded-2xl overflow-hidden">
         <div className="flex items-center justify-between gap-3 px-5 py-3.5">
           <button
             type="button"
@@ -1326,9 +1340,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
                           </div>
                         )
                       ) : (
-                        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                          <input
-                            type="text"
+                        <div className="flex flex-col sm:flex-row sm:items-end gap-2">
+                          <textarea
+                            rows={2}
                             maxLength={2000}
                             value={draftValue}
                             onChange={(e) =>
@@ -1338,7 +1352,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
                               }))
                             }
                             onKeyDown={(e) => {
-                              if (e.key === 'Enter' && !e.shiftKey && draftValue.trim()) {
+                              if (
+                                e.key === 'Enter' &&
+                                (e.ctrlKey || e.metaKey) &&
+                                draftValue.trim()
+                              ) {
                                 e.preventDefault();
                                 void (async () => {
                                   const cleanReply = draftValue.trim();
@@ -1360,8 +1378,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                 })();
                               }
                             }}
-                            placeholder="রিপ্লাই লিখুন (একাধিক উত্তর পাঠানো যাবে, তবে এডিট করা যাবে না)…"
-                            className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs text-ink focus:border-emerald-brand focus:outline-none"
+                            className="min-w-0 flex-1 resize-y rounded-lg border border-line bg-surface px-3 py-2 text-xs leading-relaxed text-ink focus:border-emerald-brand focus:outline-none"
                           />
                           <button
                             type="button"
@@ -1385,7 +1402,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                 setBusyFeedbackId(null);
                               }
                             }}
-                            className="btn-primary h-8 px-3 text-xs self-end sm:self-auto shrink-0 disabled:opacity-55"
+                            className="btn-primary h-9 px-3 text-xs self-end shrink-0 disabled:opacity-55"
                           >
                             {isBusy ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1406,7 +1423,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       </section>
 
       {/* Direct Google Sheet Connection (No Apps Script Needed) */}
-      <section className="surface-card rounded-2xl p-6 space-y-4">
+      <section data-admin-section="sync" className="surface-card rounded-2xl p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-tint text-emerald-deep">

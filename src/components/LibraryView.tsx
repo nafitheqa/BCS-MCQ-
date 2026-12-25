@@ -26,6 +26,9 @@ import {
   Flag,
   FilePlus2,
   Layers,
+  Calculator,
+  Film,
+  Newspaper,
 } from 'lucide-react';
 import { OPTION_LETTERS } from '../lib/constants';
 import { toBanglaDigits } from '../lib/bangladesh';
@@ -49,6 +52,9 @@ import {
 import { ContestCountdownBanner } from './ContestCountdownBanner';
 import { DailyChallengeCard } from './DailyChallengeCard';
 import { FlashcardModal } from './FlashcardModal';
+import { MathShortcutModal } from './MathShortcutModal';
+import { AnimationGalleryModal } from './AnimationGalleryModal';
+import { BlogModal } from './BlogModal';
 import { MathText } from './MathText';
 import type {
   ConfirmModalState,
@@ -62,6 +68,7 @@ interface LibraryViewProps {
   sync: SyncState;
   syncing: boolean;
   isAdmin: boolean;
+  currentUserId?: string;
   hasScript: boolean;
   sheetsConnected?: boolean;
   hasEditSheet?: boolean;
@@ -114,6 +121,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   sync,
   syncing,
   isAdmin,
+  currentUserId,
   hasScript,
   sheetsConnected = false,
   hasEditSheet = false,
@@ -163,6 +171,24 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [flashcardsOpen, setFlashcardsOpen] = useState(false);
+  const [mathShortcutsOpen, setMathShortcutsOpen] = useState(false);
+  const [animationsOpen, setAnimationsOpen] = useState(false);
+  const [initialBlogSlug, setInitialBlogSlug] = useState<string | null>(() => {
+    try {
+      const val = new URL(window.location.href).searchParams.get('post');
+      return val && val.trim() ? val.trim() : null;
+    } catch {
+      return null;
+    }
+  });
+  const [blogOpen, setBlogOpen] = useState<boolean>(() => {
+    try {
+      const val = new URL(window.location.href).searchParams.get('post');
+      return Boolean(val && val.trim());
+    } catch {
+      return false;
+    }
+  });
   const [onlyBookmarked, setOnlyBookmarked] = useState(false);
   const [hideAnswers, setHideAnswers] = useState(false);
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
@@ -526,6 +552,38 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <span className="text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
                 <span className="sm:hidden">চ্যালেঞ্জ</span>
                 <span className="hidden sm:inline">লাইভ চ্যালেঞ্জ</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMathShortcutsOpen(true)}
+              className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-emerald-brand/70 hover:bg-emerald-tint/50 active:scale-[0.97] cursor-pointer"
+            >
+              <Calculator className="h-4 w-4 shrink-0 text-emerald-brand" />
+              <span className="text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
+                <span className="sm:hidden">ম্যাথ</span>
+                <span className="hidden sm:inline">ম্যাথ শর্টকাট</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAnimationsOpen(true)}
+              className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
+            >
+              <Film className="h-4 w-4 shrink-0 text-brass" />
+              <span className="text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
+                <span className="sm:hidden">অ্যানিমেশন</span>
+                <span className="hidden sm:inline">অ্যানিমেশন ক্লাস</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setBlogOpen(true)}
+              className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-emerald-brand/70 hover:bg-emerald-tint/50 active:scale-[0.97] cursor-pointer"
+            >
+              <Newspaper className="h-4 w-4 shrink-0 text-emerald-brand" />
+              <span className="text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
+                ব্লগ
               </span>
             </button>
           </div>
@@ -1340,6 +1398,30 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           effectiveCat || (libQ ? `খোঁজ: "${libQ}"` : 'সকল বিষয়')
         }
         onReportMistake={onReportMistake}
+      />
+      {/* Math Shortcut & Formula Flashcards Modal */}
+      <MathShortcutModal
+        open={mathShortcutsOpen}
+        onClose={() => setMathShortcutsOpen(false)}
+        onToast={onToast}
+        isAdmin={isAdmin}
+      />
+      {/* Educational HTML Animation Gallery & Video Player Modal */}
+      <AnimationGalleryModal
+        open={animationsOpen}
+        onClose={() => setAnimationsOpen(false)}
+        onToast={onToast}
+        isAdmin={isAdmin}
+      />
+      {/* Modern Blog Feed, Reader & Admin Editor Modal */}
+      <BlogModal
+        open={blogOpen}
+        onClose={() => setBlogOpen(false)}
+        onToast={onToast}
+        isAdmin={isAdmin}
+        currentUserId={currentUserId}
+        initialPostSlug={initialBlogSlug}
+        onClearInitialPostSlug={() => setInitialBlogSlug(null)}
       />
     </div>
   );

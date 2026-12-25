@@ -1015,9 +1015,9 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                           ) : (
                             /* Reply Input Form */
                             <div className="space-y-1.5 pt-1">
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="text"
+                              <div className="flex flex-col sm:flex-row sm:items-end gap-2">
+                                <textarea
+                                  rows={2}
                                   maxLength={2000}
                                   value={draft}
                                   onChange={(e) =>
@@ -1027,19 +1027,22 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                                     }))
                                   }
                                   onKeyDown={(e) => {
-                                    if (e.key === 'Enter' && !e.shiftKey) {
+                                    if (
+                                      e.key === 'Enter' &&
+                                      (e.ctrlKey || e.metaKey) &&
+                                      draft.trim()
+                                    ) {
                                       e.preventDefault();
                                       void handleSendFollowUp(item);
                                     }
                                   }}
-                                  placeholder="নতুন রিপ্লাই লিখুন (পাঠানোর পর Edit করা যাবে না)…"
-                                  className="min-w-0 flex-1 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs text-ink focus:border-emerald-brand focus:outline-none"
+                                  className="min-w-0 flex-1 resize-y rounded-xl border border-line bg-surface px-3.5 py-2 text-xs leading-relaxed text-ink focus:border-emerald-brand focus:outline-none"
                                 />
                                 <button
                                   type="button"
                                   disabled={isSendingReply || !draft.trim()}
                                   onClick={() => void handleSendFollowUp(item)}
-                                  className="btn-primary h-9 px-4 text-xs shrink-0 disabled:opacity-55"
+                                  className="btn-primary h-9 px-4 text-xs self-end shrink-0 disabled:opacity-55"
                                 >
                                   {isSendingReply ? (
                                     <Loader2 className="h-3.5 w-3.5 animate-spin" />

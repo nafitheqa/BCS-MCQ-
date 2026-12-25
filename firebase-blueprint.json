@@ -229,7 +229,7 @@
         "weeklyKey": {
           "type": "string",
           "description": "ISO week key (YYYY-Www) in Bangladesh Time (Asia/Dhaka) matching weeklyXp.",
-          "maxLength": 7,
+          "maxLength": 8,
           "pattern": "^[0-9]{4}-W[0-9]{2}$"
         },
         "updatedAt": {
@@ -776,6 +776,209 @@
         "uid", "role", "displayName", "status", "answeredCount",
         "score", "correct", "wrong", "skipped", "secsTaken", "updatedAt"
       ]
+    },
+    "AiAssistantConfig": {
+      "title": "AiAssistantConfig",
+      "description": "Strictly admin-only AI Assistant configuration (ON/OFF switch, Apps Script URL, free-tier Gemini model name, and quota cooldown timestamp). Never contains API keys.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "scriptUrl": { "type": "string", "maxLength": 1000 },
+        "model": { "type": "string", "maxLength": 80 },
+        "quotaBlockedUntil": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled", "scriptUrl", "model", "quotaBlockedUntil", "updatedBy", "updatedAt"]
+    },
+    "AiActionLog": {
+      "title": "AiActionLog",
+      "description": "Strictly admin-only audit log of AI Assistant proposed, approved, executed, cancelled, and undone actions.",
+      "type": "object",
+      "properties": {
+        "actionType": {
+          "type": "string",
+          "enum": [
+            "chat_plan", "ticket_status", "mistake_status", "daily_summary",
+            "settings_change", "question_draft", "comment_reply", "auto_contest"
+          ]
+        },
+        "title": { "type": "string", "maxLength": 160 },
+        "summary": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["executed", "undone", "cancelled", "error"] },
+        "undoable": { "type": "boolean" },
+        "undoRefType": { "type": "string", "maxLength": 40 },
+        "undoRefId": { "type": "string", "maxLength": 128 },
+        "undoPrevValue": { "type": "string", "maxLength": 120 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actionType", "title", "summary", "status", "undoable", "createdBy", "createdAt", "updatedAt"]
+    },
+    "MathShortcut": {
+      "title": "MathShortcut",
+      "description": "Public math shortcut and formula flashcard curated by the verified owner admin.",
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string",
+          "description": "Category/topic label for the math shortcut.",
+          "maxLength": 120
+        },
+        "title": {
+          "type": "string",
+          "description": "Short title describing the formula or trick.",
+          "maxLength": 200
+        },
+        "shortcut": {
+          "type": "string",
+          "description": "Main shortcut rule or formula text.",
+          "maxLength": 1000
+        },
+        "example": {
+          "type": "string",
+          "description": "Optional example problem demonstrating the shortcut.",
+          "maxLength": 1000
+        },
+        "explanation": {
+          "type": "string",
+          "description": "Optional step-by-step explanation of the example.",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the shortcut was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": ["topic", "title", "shortcut", "example", "explanation", "createdAt", "updatedAt"]
+    },
+    "AnimationMeta": {
+      "title": "AnimationMeta",
+      "description": "Lightweight metadata for an educational HTML animation (stored separately from HTML payload to minimize Firestore reads and storage).",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Display title of the animation.",
+          "maxLength": 160
+        },
+        "topic": {
+          "type": "string",
+          "description": "Subject or topic label (e.g., গণিত, বিজ্ঞান, ভূগোল).",
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional short description shown in the gallery card.",
+          "maxLength": 500
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["upload", "url"],
+          "description": "Whether HTML is stored in animationPayloads ('upload') or hosted externally over HTTPS such as GitHub Pages ('url')."
+        },
+        "url": {
+          "type": "string",
+          "description": "HTTPS URL when sourceType is 'url'; empty string for 'upload'.",
+          "maxLength": 1000
+        },
+        "sizeKb": {
+          "type": "number",
+          "description": "Approximate HTML size in KB (0 for external URLs)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "topic", "description", "sourceType", "url", "sizeKb", "createdAt", "updatedAt"]
+    },
+    "AnimationPayload": {
+      "title": "AnimationPayload",
+      "description": "Lazy-loaded HTML body for an uploaded animation (get-only, list blocked to avoid bulk scraping and save quota).",
+      "type": "object",
+      "properties": {
+        "html": {
+          "type": "string",
+          "description": "Self-contained HTML/CSS/JS animation code (max 250 KB UTF-8 bytes / 260000 chars).",
+          "maxLength": 260000
+        },
+        "sizeKb": {
+          "type": "number",
+          "description": "Stored HTML size in KB."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["html", "sizeKb", "updatedAt"]
+    },
+    "BlogPost": {
+      "title": "BlogPost",
+      "description": "Lightweight metadata for a blog article (stored separately from article body to minimize Firestore reads and storage).",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 180 },
+        "slug": { "type": "string", "maxLength": 120, "pattern": "^[a-z0-9\\-]+$" },
+        "category": { "type": "string", "maxLength": 80 },
+        "excerpt": { "type": "string", "maxLength": 400 },
+        "coverUrl": { "type": "string", "maxLength": 1000 },
+        "coverCredit": { "type": "string", "maxLength": 200 },
+        "hasUploadedImage": { "type": "boolean" },
+        "readMinutes": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "pinned": { "type": "boolean" },
+        "likeCount": { "type": "number" },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "slug", "category", "excerpt", "coverUrl", "readMinutes", "status", "pinned", "likeCount", "createdAt", "updatedAt"]
+    },
+    "BlogContent": {
+      "title": "BlogContent",
+      "description": "Lazy-loaded Markdown body for a blog article (get-only, list blocked, drafts restricted to admin).",
+      "type": "object",
+      "properties": {
+        "body": { "type": "string", "maxLength": 60000 },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["body", "status", "updatedAt"]
+    },
+    "BlogLike": {
+      "title": "BlogLike",
+      "description": "Per-user atomic like marker preventing duplicate likes on a published blog post.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "BlogImage": {
+      "title": "BlogImage",
+      "description": "Auto-compressed WebP/JPEG image uploaded from device gallery for a blog post (get-only, list blocked, drafts restricted to admin).",
+      "type": "object",
+      "properties": {
+        "dataUrl": { "type": "string", "maxLength": 220000 },
+        "sizeKb": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dataUrl", "sizeKb", "status", "updatedAt"]
     }
   },
   "firestore": {
@@ -874,6 +1077,42 @@
     "/challenges/{challengeId}/players/{playerUid}": {
       "schema": { "$ref": "#/entities/LiveChallengePlayer" },
       "description": "Live scorecard docs per participant in a challenge room."
+    },
+    "/aiAssistantConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AiAssistantConfig" },
+      "description": "Strictly admin-only AI Assistant settings (master ON/OFF toggle, Apps Script URL, free-tier model selection)."
+    },
+    "/aiActionLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AiActionLog" },
+      "description": "Strictly admin-only AI Assistant action log with undo metadata."
+    },
+    "/mathShortcuts/{shortcutId}": {
+      "schema": { "$ref": "#/entities/MathShortcut" },
+      "description": "Public math shortcut and formula flashcards; only verified owner admin can create, edit, or delete."
+    },
+    "/animations/{animationId}": {
+      "schema": { "$ref": "#/entities/AnimationMeta" },
+      "description": "Lightweight metadata list for educational HTML animations; public read, owner-admin write."
+    },
+    "/animationPayloads/{animationId}": {
+      "schema": { "$ref": "#/entities/AnimationPayload" },
+      "description": "Lazy get-only HTML payload for uploaded animations; list disabled, owner-admin write."
+    },
+    "/blogPosts/{postId}": {
+      "schema": { "$ref": "#/entities/BlogPost" },
+      "description": "Lightweight blog metadata; published posts public, drafts admin-only, atomic like counter for signed-in users."
+    },
+    "/blogPosts/{postId}/likes/{userId}": {
+      "schema": { "$ref": "#/entities/BlogLike" },
+      "description": "Owner-only like markers enforcing 1 like per user per blog post."
+    },
+    "/blogContents/{postId}": {
+      "schema": { "$ref": "#/entities/BlogContent" },
+      "description": "Lazy get-only Markdown article bodies; drafts restricted to owner admin."
+    },
+    "/blogImages/{postId}": {
+      "schema": { "$ref": "#/entities/BlogImage" },
+      "description": "Auto-compressed gallery images for blog posts; get-only, list blocked, drafts admin-only."
     }
   }
 }

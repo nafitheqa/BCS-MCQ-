@@ -3185,6 +3185,7 @@ export default function App() {
                 onWipe={handleWipeAll}
                 onConfirm={setConfirmState}
                 onToast={showToast}
+                currentUserId={user?.uid}
                 onGoAdmin={() => goTab('up')}
                 onReportMistake={setReportTarget}
                 onOpenSubmitQuestion={() => setSubmitQuestionOpen(true)}
@@ -3549,6 +3550,7 @@ export default function App() {
                 onRefreshMistakeReports={() => void loadAdminMistakeReports()}
                 onJumpToReportedQuestion={handleJumpToReportedQuestion}
                 onUpdateMistakeReportStatus={handleUpdateMistakeReportStatus}
+                onOpenContestTab={() => setTab('contest')}
                 onConfirm={setConfirmState}
                 onToast={showToast}
                 onApprovedSubmissionsChanged={() => void loadApprovedSubmitted()}

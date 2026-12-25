@@ -142,6 +142,88 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidMathShortcut(data) {
+      return data.keys().hasAll(['topic', 'title', 'shortcut', 'example', 'explanation', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['topic', 'title', 'shortcut', 'example', 'explanation', 'createdAt', 'updatedAt'])
+        && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 120
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.shortcut is string && data.shortcut.size() >= 1 && data.shortcut.size() <= 1000
+        && data.example is string && data.example.size() <= 1000
+        && data.explanation is string && data.explanation.size() <= 2000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnimationMeta(data) {
+      return data.keys().hasAll(['title', 'topic', 'description', 'sourceType', 'url', 'sizeKb', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'topic', 'description', 'sourceType', 'url', 'sizeKb', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 100
+        && data.description is string && data.description.size() <= 500
+        && data.sourceType is string && (data.sourceType in ['upload', 'url'])
+        && data.url is string && data.url.size() <= 1000
+        && (
+          (data.sourceType == 'upload' && data.url == '')
+          || (data.sourceType == 'url' && data.url.size() >= 10 && data.url.matches('^https://.*'))
+        )
+        && data.sizeKb is number && data.sizeKb >= 0 && data.sizeKb <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnimationPayload(data) {
+      return data.keys().hasAll(['html', 'sizeKb', 'updatedAt'])
+        && data.keys().hasOnly(['html', 'sizeKb', 'updatedAt'])
+        && data.html is string && data.html.size() >= 1 && data.html.size() <= 260000
+        && data.sizeKb is number && data.sizeKb >= 0 && data.sizeKb <= 500
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBlogPost(data) {
+      return data.keys().hasAll(['title', 'slug', 'category', 'excerpt', 'coverUrl', 'readMinutes', 'status', 'pinned', 'likeCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'slug', 'category', 'excerpt', 'coverUrl', 'coverCredit', 'hasUploadedImage', 'readMinutes', 'status', 'pinned', 'likeCount', 'createdAt', 'updatedAt', 'publishedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 120 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.excerpt is string && data.excerpt.size() <= 400
+        && data.coverUrl is string && data.coverUrl.size() <= 1000
+        && (data.coverUrl == '' || data.coverUrl.matches('^https://.*'))
+        && (!('coverCredit' in data) || (data.coverCredit is string && data.coverCredit.size() <= 200))
+        && (!('hasUploadedImage' in data) || data.hasUploadedImage is bool)
+        && data.readMinutes is number && data.readMinutes >= 1 && data.readMinutes <= 120
+        && data.status is string && (data.status in ['draft', 'published'])
+        && data.pinned is bool
+        && data.likeCount is number && data.likeCount >= 0 && data.likeCount <= 10000000
+        && (!('publishedAt' in data) || data.publishedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBlogImage(data) {
+      return data.keys().hasAll(['dataUrl', 'sizeKb', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['dataUrl', 'sizeKb', 'status', 'updatedAt'])
+        && data.dataUrl is string && data.dataUrl.size() >= 30 && data.dataUrl.size() <= 220000
+        && (data.dataUrl.matches('^data:image/webp;base64,.*') || data.dataUrl.matches('^data:image/jpeg;base64,.*'))
+        && data.sizeKb is number && data.sizeKb >= 0 && data.sizeKb <= 250
+        && data.status is string && (data.status in ['draft', 'published'])
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBlogContent(data) {
+      return data.keys().hasAll(['body', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['body', 'status', 'updatedAt'])
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 60000
+        && data.status is string && (data.status in ['draft', 'published'])
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBlogLike(data, userId) {
+      return data.keys().hasAll(['uid', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'createdAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.createdAt is timestamp;
+    }
+
     function isValidLeaderboardEntry(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'xp', 'streak', 'accuracy', 'sessionsCount', 'correctTotal', 'updatedAt'])
         && data.keys().hasOnly(['uid', 'displayName', 'username', 'xp', 'streak', 'accuracy', 'sessionsCount', 'correctTotal', 'weeklyXp', 'weeklyKey', 'updatedAt'])
@@ -155,7 +237,7 @@ service cloud.firestore {
         && data.sessionsCount is number && data.sessionsCount >= 0 && data.sessionsCount <= 100000
         && data.correctTotal is number && data.correctTotal >= 0 && data.correctTotal <= 1000000
         && (!('weeklyXp' in data) || (data.weeklyXp is number && data.weeklyXp >= 0 && data.weeklyXp <= 10000000))
-        && (!('weeklyKey' in data) || (data.weeklyKey is string && data.weeklyKey.size() == 7 && data.weeklyKey.matches('^[0-9]{4}-W[0-9]{2}$')))
+        && (!('weeklyKey' in data) || (data.weeklyKey is string && data.weeklyKey.size() == 8 && data.weeklyKey.matches('^[0-9]{4}-W[0-9]{2}$')))
         && data.updatedAt is timestamp;
     }
 
@@ -503,6 +585,42 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAiAssistantConfig(data) {
+      return data.keys().hasAll(['enabled', 'scriptUrl', 'model', 'quotaBlockedUntil', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['enabled', 'scriptUrl', 'model', 'quotaBlockedUntil', 'updatedBy', 'updatedAt'])
+        && data.enabled is bool
+        && data.scriptUrl is string && data.scriptUrl.size() <= 1000
+        && (data.scriptUrl == '' || data.scriptUrl.matches('^https://script\\.google\\.com/.*'))
+        && data.model is string && data.model.size() >= 3 && data.model.size() <= 80
+        && data.model.matches('^[a-zA-Z0-9._\\-]+$')
+        && data.quotaBlockedUntil is number && data.quotaBlockedUntil >= 0
+        && data.updatedBy is string && isValidId(data.updatedBy) && data.updatedBy == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAiActionLog(data) {
+      return data.keys().hasAll(['actionType', 'title', 'summary', 'status', 'undoable', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'actionType', 'title', 'summary', 'status', 'undoable',
+          'undoRefType', 'undoRefId', 'undoPrevValue', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.actionType is string
+        && (data.actionType in [
+          'chat_plan', 'ticket_status', 'mistake_status', 'daily_summary',
+          'settings_change', 'question_draft', 'comment_reply', 'auto_contest'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 800
+        && data.status is string && (data.status in ['executed', 'undone', 'cancelled', 'error'])
+        && data.undoable is bool
+        && (!('undoRefType' in data) || (data.undoRefType is string && data.undoRefType.size() <= 40))
+        && (!('undoRefId' in data) || (data.undoRefId is string && data.undoRefId.size() <= 128))
+        && (!('undoPrevValue' in data) || (data.undoPrevValue is string && data.undoPrevValue.size() <= 120))
+        && data.createdBy is string && isValidId(data.createdBy) && data.createdBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ---------- /users/{userId} (Strict PII Isolation) ----------
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -611,6 +729,130 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time;
       allow delete: if isValidId(questionId) && isAdmin();
+    }
+
+    // ---------- /mathShortcuts/{shortcutId} (Public Read, Strictly Owner-Only Admin Write) ----------
+    match /mathShortcuts/{shortcutId} {
+      allow get, list: if true;
+      allow create: if isValidId(shortcutId)
+        && isAdmin()
+        && isValidMathShortcut(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(shortcutId)
+        && isAdmin()
+        && isValidMathShortcut(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['topic', 'title', 'shortcut', 'example', 'explanation', 'updatedAt']);
+      allow delete: if isValidId(shortcutId) && isAdmin();
+    }
+
+    // ---------- /animations/{animationId} (Lightweight Public Metadata, Owner-Admin Write) ----------
+    match /animations/{animationId} {
+      allow get, list: if true;
+      allow create: if isValidId(animationId)
+        && isAdmin()
+        && isValidAnimationMeta(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(animationId)
+        && isAdmin()
+        && isValidAnimationMeta(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'topic', 'description', 'sourceType', 'url', 'sizeKb', 'updatedAt']);
+      allow delete: if isValidId(animationId) && isAdmin();
+    }
+
+    // ---------- /animationPayloads/{animationId} (Lazy Get-Only HTML Body, List Blocked, Owner-Admin Write) ----------
+    match /animationPayloads/{animationId} {
+      allow get: if isValidId(animationId);
+      allow list: if false;
+      allow create, update: if isValidId(animationId)
+        && isAdmin()
+        && isValidAnimationPayload(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(animationId) && isAdmin();
+    }
+
+    // ---------- /blogPosts/{postId} (Public Published Read, Owner-Admin Write, Atomic Signed-In Like Counter) ----------
+    match /blogPosts/{postId} {
+      allow get: if isValidId(postId) && (resource.data.status == 'published' || isAdmin());
+      allow list: if resource.data.status == 'published' || isAdmin();
+      allow create: if isValidId(postId)
+        && isAdmin()
+        && isValidBlogPost(incoming())
+        && incoming().likeCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(postId) && (
+        (
+          isAdmin()
+          && isValidBlogPost(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'slug', 'category', 'excerpt', 'coverUrl', 'coverCredit',
+            'hasUploadedImage', 'readMinutes', 'status', 'pinned', 'publishedAt', 'updatedAt'
+          ])
+        )
+        || (
+          isSignedIn()
+          && existing().status == 'published'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['likeCount'])
+          && incoming().likeCount is number
+          && incoming().likeCount >= 0
+          && (
+            (
+              incoming().likeCount == existing().likeCount + 1
+              && !exists(/databases/$(database)/documents/blogPosts/$(postId)/likes/$(request.auth.uid))
+              && existsAfter(/databases/$(database)/documents/blogPosts/$(postId)/likes/$(request.auth.uid))
+            )
+            || (
+              incoming().likeCount == existing().likeCount - 1
+              && exists(/databases/$(database)/documents/blogPosts/$(postId)/likes/$(request.auth.uid))
+              && !existsAfter(/databases/$(database)/documents/blogPosts/$(postId)/likes/$(request.auth.uid))
+            )
+          )
+        )
+      );
+      allow delete: if isValidId(postId) && isAdmin();
+
+      match /likes/{userId} {
+        allow get: if isValidId(postId) && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(postId)
+          && isValidId(userId)
+          && isOwner(userId)
+          && isValidBlogLike(incoming(), userId)
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/blogPosts/$(postId)).data.status == 'published';
+        allow update: if false;
+        allow delete: if isValidId(postId) && isValidId(userId) && isOwner(userId);
+      }
+    }
+
+    // ---------- /blogContents/{postId} (Lazy Get-Only Markdown Body, Draft Protected, Owner-Admin Write) ----------
+    match /blogContents/{postId} {
+      allow get: if isValidId(postId) && (resource.data.status == 'published' || isAdmin());
+      allow list: if false;
+      allow create, update: if isValidId(postId)
+        && isAdmin()
+        && isValidBlogContent(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(postId) && isAdmin();
+    }
+
+    // ---------- /blogImages/{postId} (Compressed Gallery WebP/JPEG Image, Get-Only, Draft Protected, Owner-Admin Write) ----------
+    match /blogImages/{postId} {
+      allow get: if isValidId(postId) && (resource.data.status == 'published' || isAdmin());
+      allow list: if false;
+      allow create, update: if isValidId(postId)
+        && isAdmin()
+        && isValidBlogImage(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(postId) && isAdmin();
     }
 
     // ---------- /leaderboard/{userId} (Public Non-PII Stats, Strictly Owner Write) ----------
@@ -1236,6 +1478,45 @@ service cloud.firestore {
             )
           );
       }
+    }
+
+    // ---------- /aiAssistantConfig/{configId} (Strictly Owner-Only Admin AI Settings) ----------
+    match /aiAssistantConfig/{configId} {
+      allow get: if isValidId(configId) && configId == 'main' && isAdmin();
+      allow list: if false;
+      allow create: if isValidId(configId)
+        && configId == 'main'
+        && isAdmin()
+        && isValidAiAssistantConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId)
+        && configId == 'main'
+        && isAdmin()
+        && isValidAiAssistantConfig(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'enabled', 'scriptUrl', 'model', 'quotaBlockedUntil', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(configId) && configId == 'main' && isAdmin();
+    }
+
+    // ---------- /aiActionLogs/{logId} (Strictly Owner-Only Admin AI Audit Log + Undo) ----------
+    match /aiActionLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isAdmin()
+        && isValidAiActionLog(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(logId)
+        && isAdmin()
+        && isValidAiActionLog(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'undoable', 'updatedAt']);
+      allow delete: if isValidId(logId) && isAdmin();
     }
   }
 }

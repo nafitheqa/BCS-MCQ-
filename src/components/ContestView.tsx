@@ -14,7 +14,9 @@ import {
   Trophy,
   UserPlus,
   X,
+  Zap,
 } from 'lucide-react';
+import { SpeedBlitzModal } from './SpeedBlitzModal';
 import {
   buildGoogleCalendarUrl,
   loadContestReminders,
@@ -156,6 +158,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
 
   // Contest Detail modal (holds all secondary contest actions inside)
   const [detailContest, setDetailContest] = useState<Contest | null>(null);
+  const [speedBlitzOpen, setSpeedBlitzOpen] = useState(false);
 
   const loadAll = async () => {
     setLoading(true);
@@ -424,6 +427,29 @@ export const ContestView: React.FC<ContestViewProps> = ({
             </button>
           </div>
         )}
+      </div>
+
+      {/* Speed Blitz Sprint Banner */}
+      <div className="surface-card rounded-2xl p-4 sm:p-5 border border-brass-line bg-gradient-to-r from-brass-tint/40 to-emerald-tint/40 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brass text-[#11221c] shadow-sm">
+            <Zap className="h-6 w-6" />
+          </span>
+          <div>
+            <h3 className="text-sm sm:text-base font-bold text-ink">স্পিড ব্লিটজ: ৬০ সেকেন্ড ১০ প্রশ্ন</h3>
+            <p className="text-xs text-ink-muted">
+              ঝটপট স্পিড টেস্ট দিন এবং আপনার সঠিক উত্তরের গতি যাচাই করুন!
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setSpeedBlitzOpen(true)}
+          className="btn-primary h-10 px-5 text-xs font-bold"
+        >
+          <Zap className="h-3.5 w-3.5" />
+          স্পিড ব্লিটজ খেলুন
+        </button>
       </div>
 
       {isAdmin && mode === 'admin' && user ? (
@@ -1143,6 +1169,13 @@ export const ContestView: React.FC<ContestViewProps> = ({
         open={Boolean(shareModalPayload)}
         payload={shareModalPayload}
         onClose={() => setShareModalPayload(null)}
+        onToast={onToast}
+      />
+
+      <SpeedBlitzModal
+        open={speedBlitzOpen}
+        onClose={() => setSpeedBlitzOpen(false)}
+        questions={bankQuestions}
         onToast={onToast}
       />
     </section>
