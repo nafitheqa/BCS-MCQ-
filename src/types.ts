@@ -1,4 +1,4 @@
-export type TabId = 'lib' | 'exam' | 'contest' | 'hist' | 'rank' | 'profile' | 'up';
+export type TabId = 'lib' | 'exam' | 'contest' | 'blog' | 'anim' | 'hist' | 'rank' | 'profile' | 'up';
 
 export interface LeaderboardEntry {
   uid: string;
@@ -147,6 +147,7 @@ export interface Contest {
   trashedFromStatus?: 'draft' | 'published';
   trashedAtMs?: number;
   questionCount: 30 | 50;
+  durationMinutes?: number;
   marksPerQuestion: number;
   negativeMark: number;
   startAtMs: number;
@@ -155,6 +156,8 @@ export interface Contest {
   regDeadlineMs: number;
   resultsPublished: boolean;
   resultsPublishedAtMs?: number;
+  paperPublished?: boolean;
+  paperPublishedAtMs?: number;
   autoRepeatWeekly: boolean;
   secretCount: number;
   bankCount: number;

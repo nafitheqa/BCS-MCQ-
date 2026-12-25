@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Download, Loader2, Printer, X } from 'lucide-react';
 import { OPTION_LETTERS } from '../lib/constants';
 import { toBanglaDigits } from '../lib/bangladesh';
@@ -45,6 +46,20 @@ export const GuideBookModal: React.FC<GuideBookModalProps> = ({
       setPdfStatus('');
     }
   }, [open, initialCategory]);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open, onClose]);
 
   const catCounts = useMemo(() => countCategories(questions), [questions]);
   const catNames = useMemo(
@@ -157,9 +172,9 @@ export const GuideBookModal: React.FC<GuideBookModalProps> = ({
     }
   };
 
-  return (
+  const modalUi = (
     <div
-      className="guide-print-root fixed inset-0 z-50 overflow-y-auto bg-[#d8d0be] dark:bg-[#0d1613]"
+      className="guide-print-root fixed inset-0 z-[80] overflow-y-auto bg-[#d8d0be] dark:bg-[#0d1613]"
       role="dialog"
       aria-modal="true"
       aria-label="Guide Book Preview"
@@ -370,8 +385,8 @@ export const GuideBookModal: React.FC<GuideBookModalProps> = ({
                     </div>
 
                     <div
-                      className={`mt-1 pl-4 text-[13.5px] leading-[1.52] ${
-                        useTwoColOpts ? 'grid grid-cols-2 gap-x-3 gap-y-0.5' : 'space-y-0.5'
+                      className={`mt-1.5 pl-1 text-[13.5px] leading-[1.52] ${
+                        useTwoColOpts ? 'grid grid-cols-2 gap-x-3 gap-y-1' : 'space-y-1'
                       }`}
                     >
                       {q.opts.map((opt, optIdx) => {
@@ -379,25 +394,43 @@ export const GuideBookModal: React.FC<GuideBookModalProps> = ({
                         return (
                           <div
                             key={optIdx}
-                            className={
+                            className={`flex items-start gap-1.5 ${
                               isCorrect
                                 ? 'font-bold text-[#0b4634]'
                                 : 'text-[#292524]'
-                            }
+                            }`}
                           >
-                            <span className="mr-1 font-semibold">
-                              {OPTION_LETTERS[optIdx]})
+                            <span
+                              className={`mt-0.5 inline-flex h-[17px] w-[17px] shrink-0 items-center justify-center rounded-full text-[10px] font-bold leading-none ${
+                                isCorrect
+                                  ? 'bg-[#0b4634] text-white'
+                                  : 'border border-[#1c1917] text-[#1c1917]'
+                              }`}
+                            >
+                              {OPTION_LETTERS[optIdx]}
                             </span>
-                            <MathText text={opt} cat={q.cat} />
-                            {isCorrect ? ' ✓' : ''}
+                            <span className="min-w-0">
+                              <MathText text={opt} cat={q.cat} />
+                            </span>
                           </div>
                         );
                       })}
                     </div>
 
+                    {!answerKeyMode && (
+                      <div className="mt-1 flex items-center justify-end gap-1.5 text-[11px] font-bold text-[#1c1917]">
+                        <span>উত্তর:</span>
+                        <span className="inline-flex h-[17px] w-[17px] items-center justify-center rounded-full bg-[#1c1917] text-[10px] font-bold text-[#f7f2e3]">
+                          {OPTION_LETTERS[q.ans] || '—'}
+                        </span>
+                      </div>
+                    )}
+
                     {!answerKeyMode && showExp && q.exp && (
-                      <div className="mt-1.5 ml-4 rounded border border-[#d6cab0] bg-[#efe8d3]/75 px-2.5 py-1.5 text-[12px] leading-[1.55] text-[#292524]">
-                        <span className="font-bold text-[#111827]">ব্যাখ্যা: </span>
+                      <div className="mt-1.5 ml-2 rounded border border-[#c8ba98] border-l-[3px] border-l-[#1c1917] bg-[#efe8d3]/90 px-2.5 py-1.5 text-[12px] leading-[1.55] text-[#292524]">
+                        <span className="mr-1.5 inline-block bg-[#1c1917] px-1.5 py-0.5 text-[10px] font-bold text-[#f7f2e3]">
+                          ব্যাখ্যা
+                        </span>
                         <MathText text={q.exp} cat={q.cat} />
                       </div>
                     )}
@@ -480,4 +513,6 @@ export const GuideBookModal: React.FC<GuideBookModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalUi, document.body) : modalUi;
 };

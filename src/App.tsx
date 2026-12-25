@@ -128,9 +128,15 @@ import { GuideBookModal } from './components/GuideBookModal';
 import { FeedbackModal } from './components/FeedbackModal';
 import { ReportMistakeModal } from './components/ReportMistakeModal';
 import { ContestView } from './components/ContestView';
+import { BlogModal } from './components/BlogModal';
+import { AnimationGalleryModal } from './components/AnimationGalleryModal';
+import { syncPostUrlParam } from './lib/blogApi';
 import { SubmitQuestionModal } from './components/SubmitQuestionModal';
 import { CertificateVerifyView } from './components/CertificateVerifyView';
-import { fetchApprovedSubmissions } from './lib/contestsApi';
+import {
+  autoPublishDueContestsIfAdmin,
+  fetchApprovedSubmissions,
+} from './lib/contestsApi';
 import { ConfirmModal } from './components/ConfirmModal';
 import { BrandMark } from './components/BrandMark';
 import { LoginModal, type LoginMode } from './components/LoginModal';
@@ -275,9 +281,20 @@ export default function App() {
       return null;
     }
   });
+  const [initialBlogSlug, setInitialBlogSlug] = useState<string | null>(() => {
+    try {
+      const val = new URL(window.location.href).searchParams.get('post');
+      return val && val.trim() ? val.trim() : null;
+    } catch {
+      return null;
+    }
+  });
   const [tab, setTab] = useState<TabId>(() => {
     try {
       const url = new URL(window.location.href);
+      if (url.searchParams.get('post')?.trim()) {
+        return 'blog';
+      }
       if (url.searchParams.get('contest') || /contest=/.test(window.location.hash)) {
         return 'contest';
       }
@@ -1119,6 +1136,31 @@ export default function App() {
       unsubReports();
     };
   }, [authReady, isAdmin, loadTicketReplies, showToast]);
+
+  // Auto-publish due contest results, merit lists & certificate verification docs while admin is online
+  useEffect(() => {
+    if (!authReady || !isAdmin || !user) return;
+    let active = true;
+    const checkDue = async () => {
+      try {
+        const titles = await autoPublishDueContestsIfAdmin();
+        if (active && titles.length > 0) {
+          showToast(
+            `“${titles[0]}”${titles.length > 1 ? ` ও আরও ${titles.length - 1}টি` : ''} — ফলাফল, মেধাতালিকা ও সনদপত্র স্বয়ংক্রিয়ভাবে প্রকাশিত হয়েছে!`,
+          );
+        }
+      } catch {
+        // Non-fatal background check
+      }
+    };
+    const initial = window.setTimeout(() => void checkDue(), 2500);
+    const timer = window.setInterval(() => void checkDue(), 45_000);
+    return () => {
+      active = false;
+      window.clearTimeout(initial);
+      window.clearInterval(timer);
+    };
+  }, [authReady, isAdmin, user, showToast]);
 
   const loadAdminMistakeReports = useCallback(async () => {
     if (!isAdmin) return;
@@ -2069,6 +2111,9 @@ export default function App() {
         },
       });
       return;
+    }
+    if (safeNext !== 'blog') {
+      syncPostUrlParam(null);
     }
     setTab(safeNext);
     if (safeNext === 'rank' || safeNext === 'profile') {
@@ -3195,6 +3240,8 @@ export default function App() {
                   if (contestId) setInitialContestId(contestId);
                   goTab('contest');
                 }}
+                onOpenAnimations={() => goTab('anim')}
+                onOpenBlog={() => goTab('blog')}
                 highlightQuestionRequest={highlightQuestionRequest}
                 bookmarkedIds={bookmarkedIds}
                 onToggleBookmark={(id) => {
@@ -3240,6 +3287,27 @@ export default function App() {
                 onRequireLogin={() => openLoginModal('login')}
                 onReportMistake={setReportTarget}
                 onToast={showToast}
+              />
+            )}
+
+            {activeTab === 'blog' && (
+              <BlogModal
+                open
+                onClose={() => goTab('lib')}
+                onToast={showToast}
+                isAdmin={isAdmin}
+                currentUserId={user?.uid}
+                initialPostSlug={initialBlogSlug}
+                onClearInitialPostSlug={() => setInitialBlogSlug(null)}
+              />
+            )}
+
+            {activeTab === 'anim' && (
+              <AnimationGalleryModal
+                open
+                onClose={() => goTab('lib')}
+                onToast={showToast}
+                isAdmin={isAdmin}
               />
             )}
 

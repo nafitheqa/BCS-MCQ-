@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CheckCircle2,
   ChevronLeft,
@@ -163,16 +164,16 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
       ? Math.round(((finished ? deck.length : index + 1) / deck.length) * 100)
       : 0;
 
-  return (
+  const modalUi = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#061811]/80 p-2.5 sm:p-5"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-[#061811]/80 p-2.5 sm:p-5"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
       role="dialog"
       aria-modal="true"
     >
-      <div className="animate-modal-enter flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
+      <div className="animate-modal-enter flex max-h-[calc(100dvh-20px)] sm:max-h-[calc(100dvh-40px)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
         {/* Top Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-3">
           <div className="flex min-w-0 items-center gap-2">
@@ -250,7 +251,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
         )}
 
         {/* Main Card / One-liner Stage */}
-        <div className="flex-1 overflow-auto bg-[#f6f3ea] dark:bg-canvas p-4 sm:p-6">
+        <div className="min-h-0 overflow-auto bg-[#f6f3ea] dark:bg-canvas p-4 sm:p-5">
           {!deck.length ? (
             <div className="rounded-2xl border border-line bg-surface p-10 text-center text-sm text-ink-muted">
               রিভিশনের জন্য কোনো প্রশ্ন পাওয়া যায়নি।
@@ -542,4 +543,6 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalUi, document.body) : modalUi;
 };

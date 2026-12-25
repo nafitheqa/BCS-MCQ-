@@ -5,7 +5,9 @@ import type { Contest, ContestRegistration } from '../types';
 import {
   ensureAppFontsLoaded,
   formatDhakaDateTime,
+  formatDurationBn,
   formatScoreBn,
+  getContestDurationMinutes,
   toBanglaDigits,
   triggerBlobDownload,
 } from './bangladesh';
@@ -369,7 +371,7 @@ export async function renderRegistrationFormCanvas(
   cy += 56;
 
   const fullMarks = contest.questionCount * contest.marksPerQuestion;
-  const durationMin = Math.max(1, Math.round((contest.endAtMs - contest.startAtMs) / 60000));
+  const durationLabel = formatDurationBn(getContestDurationMinutes(contest));
 
   drawFormRow('প্রতিযোগিতার নাম', contest.title);
   drawFormRow('প্রতিযোগিতার ধরন', CONTEST_TYPE_BN[contest.type] || contest.type);
@@ -378,7 +380,7 @@ export async function renderRegistrationFormCanvas(
   drawFormRow('নিবন্ধনের শেষ সময় (BST)', formatDhakaDateTime(contest.regDeadlineMs));
   drawFormRow(
     'প্রশ্ন সংখ্যা, সময় ও পূর্ণমান',
-    `${toBanglaDigits(contest.questionCount)} টি প্রশ্ন  •  ${toBanglaDigits(durationMin)} মিনিট  •  পূর্ণমান ${formatScoreBn(fullMarks)}`,
+    `${toBanglaDigits(contest.questionCount)} টি প্রশ্ন  •  ${durationLabel}  •  পূর্ণমান ${formatScoreBn(fullMarks)}`,
   );
   drawFormRow(
     'প্রতিটি প্রশ্নের মান / নেগেটিভ মার্ক',

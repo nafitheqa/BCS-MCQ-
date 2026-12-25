@@ -122,7 +122,14 @@ export function makeExcerpt(body: string, explicitExcerpt?: string): string {
   if (trimmed) return trimmed.slice(0, 400);
   const clean = String(body || '').trim();
   if (clean.length <= 380) return clean;
-  return `${clean.slice(0, 377).trim()}...`;
+  let slice = clean.slice(0, 377).trimEnd();
+  const boldMarkers = (slice.match(/\*\*/g) || []).length;
+  if (boldMarkers % 2 === 1) {
+    slice = slice.endsWith('*') && !slice.endsWith('**') ? `${slice}*` : `${slice}**`;
+  } else if (slice.endsWith('*') && !slice.endsWith('**')) {
+    slice = slice.slice(0, -1).trimEnd();
+  }
+  return `${slice}...`;
 }
 
 export function isValidHttpsUrl(url: string): boolean {
@@ -180,12 +187,15 @@ export async function compressGalleryImage(file: File): Promise<CompressedImageR
     });
 
     const attempts: { maxDim: number; quality: number; mime: 'image/webp' | 'image/jpeg' }[] = [
-      { maxDim: 960, quality: 0.78, mime: 'image/webp' },
-      { maxDim: 860, quality: 0.68, mime: 'image/webp' },
-      { maxDim: 760, quality: 0.58, mime: 'image/webp' },
-      { maxDim: 760, quality: 0.68, mime: 'image/jpeg' },
-      { maxDim: 640, quality: 0.55, mime: 'image/jpeg' },
-      { maxDim: 520, quality: 0.45, mime: 'image/jpeg' },
+      { maxDim: 1280, quality: 0.88, mime: 'image/webp' },
+      { maxDim: 1200, quality: 0.82, mime: 'image/webp' },
+      { maxDim: 1080, quality: 0.78, mime: 'image/webp' },
+      { maxDim: 960, quality: 0.74, mime: 'image/webp' },
+      { maxDim: 860, quality: 0.66, mime: 'image/webp' },
+      { maxDim: 1080, quality: 0.82, mime: 'image/jpeg' },
+      { maxDim: 960, quality: 0.74, mime: 'image/jpeg' },
+      { maxDim: 800, quality: 0.66, mime: 'image/jpeg' },
+      { maxDim: 680, quality: 0.56, mime: 'image/jpeg' },
     ];
 
     const canvas = document.createElement('canvas');

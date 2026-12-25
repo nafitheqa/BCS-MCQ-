@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   BadgeCheck,
   Bold,
   Bookmark,
   Code2,
+  Copy,
+  ExternalLink,
   Eye,
   Heading2,
   Heart,
@@ -94,6 +95,21 @@ function loadFontScale(): FontScale {
   }
 }
 
+function normalizeSearch(str: string): string {
+  return String(str || '')
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function shouldShowHeadline(title: string, bodyOrExcerpt: string): boolean {
+  const cleanTitle = normalizeSearch(title).replace(/\.\.\.$/, '').trim();
+  if (!cleanTitle || cleanTitle === 'প্রজ্ঞাচর্চা আপডেট') return false;
+  const bodyPlain = normalizeSearch(bodyOrExcerpt.replace(/[#>*_`~[\]()]+/g, ' '));
+  return !bodyPlain.startsWith(cleanTitle);
+}
+
 function formatBanglaDate(ms?: number): string {
   if (!ms) return '';
   try {
@@ -150,12 +166,12 @@ const BlogPostImage: React.FC<{
     <figure className="space-y-1.5">
       <div
         onClick={onClick}
-        className={`overflow-hidden rounded-xl border border-line bg-canvas ${
+        className={`flex items-center justify-center overflow-hidden rounded-xl border border-line bg-canvas ${
           onClick ? 'cursor-pointer' : ''
         }`}
       >
         {loading ? (
-          <div className="flex h-48 items-center justify-center text-xs text-ink-muted">
+          <div className="flex h-48 w-full items-center justify-center text-xs text-ink-muted">
             ছবি লোড হচ্ছে...
           </div>
         ) : src ? (
@@ -164,12 +180,12 @@ const BlogPostImage: React.FC<{
             alt={post.title || 'প্রজ্ঞাচর্চা পোস্টের ছবি'}
             loading="lazy"
             referrerPolicy="no-referrer"
-            className={`w-full object-cover ${fullView ? 'max-h-[480px]' : 'max-h-[380px]'}`}
+            className={`h-auto w-full object-contain ${fullView ? 'max-h-[540px]' : 'max-h-[460px]'}`}
           />
         ) : null}
       </div>
       {post.coverCredit && (
-        <figcaption className="px-0.5 text-[11.5px] text-ink-muted">
+        <figcaption className="text-center font-['Hind_Siliguri','Noto_Sans_Bengali',sans-serif] text-[12px] font-medium tracking-wide text-ink-muted">
           {post.coverCredit}
         </figcaption>
       )}
@@ -198,6 +214,7 @@ export const BlogModal: React.FC<BlogModalProps> = ({
   const [bookmarks, setBookmarks] = useState<Record<string, boolean>>(() => loadBookmarks());
   const [fontScale, setFontScale] = useState<FontScale>(() => loadFontScale());
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
+  const [sharePost, setSharePost] = useState<BlogPostMeta | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -209,7 +226,6 @@ export const BlogModal: React.FC<BlogModalProps> = ({
   const [scrollProgress, setScrollProgress] = useState(0);
   const [likedMap, setLikedMap] = useState<Record<string, boolean>>({});
   const [likingId, setLikingId] = useState<string | null>(null);
-  const readerScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Facebook-style Admin Composer / Editor state
   const [composerExpanded, setComposerExpanded] = useState(false);
@@ -268,6 +284,7 @@ export const BlogModal: React.FC<BlogModalProps> = ({
       setScrollProgress(0);
       syncPostUrlParam(post.slug || post.id);
       setLoadingBody(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
 
       if (currentUserId && likedMap[post.id] === undefined) {
         void hasUserLikedBlogPost(post.id, currentUserId).then((liked) => {
@@ -311,7 +328,9 @@ export const BlogModal: React.FC<BlogModalProps> = ({
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (menuOpenId) {
+        if (sharePost) {
+          setSharePost(null);
+        } else if (menuOpenId) {
           setMenuOpenId(null);
         } else if (readingPost) {
           setReadingPost(null);
@@ -323,9 +342,10 @@ export const BlogModal: React.FC<BlogModalProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, menuOpenId, readingPost, onClose]);
+  }, [open, sharePost, menuOpenId, readingPost, onClose]);
 
   const handleCloseModal = () => {
+    setSharePost(null);
     setReadingPost(null);
     setMenuOpenId(null);
     setScrollProgress(0);
@@ -341,16 +361,29 @@ export const BlogModal: React.FC<BlogModalProps> = ({
     syncPostUrlParam(null);
   };
 
-  const handleReaderScroll = () => {
-    const el = readerScrollRef.current;
-    if (!el) return;
-    const maxScroll = el.scrollHeight - el.clientHeight;
-    if (maxScroll <= 0) {
-      setScrollProgress(100);
+  // Track natural window scroll progress while reading a full article
+  useEffect(() => {
+    if (!readingPost) {
+      setScrollProgress(0);
       return;
     }
-    setScrollProgress(Math.min(100, Math.max(0, Math.round((el.scrollTop / maxScroll) * 100))));
-  };
+    const updateProgress = () => {
+      const doc = document.documentElement;
+      const maxScroll = doc.scrollHeight - window.innerHeight;
+      if (maxScroll <= 0) {
+        setScrollProgress(100);
+        return;
+      }
+      setScrollProgress(Math.min(100, Math.max(0, Math.round((window.scrollY / maxScroll) * 100))));
+    };
+    updateProgress();
+    window.addEventListener('scroll', updateProgress, { passive: true });
+    window.addEventListener('resize', updateProgress);
+    return () => {
+      window.removeEventListener('scroll', updateProgress);
+      window.removeEventListener('resize', updateProgress);
+    };
+  }, [readingPost]);
 
   const toggleBookmark = (id: string) => {
     setBookmarks((prev) => {
@@ -379,7 +412,18 @@ export const BlogModal: React.FC<BlogModalProps> = ({
     }
   };
 
-  const handleShare = async (post: BlogPostMeta) => {
+  const handleCopyShareLink = async (post: BlogPostMeta) => {
+    const url = buildBlogShareUrl(post.slug || post.id);
+    try {
+      await navigator.clipboard.writeText(url);
+      onToast('শেয়ার লিংক কপি করা হয়েছে!');
+    } catch {
+      onToast('লিংক কপি করা যায়নি।');
+    }
+    setSharePost(null);
+  };
+
+  const handleNativeShare = async (post: BlogPostMeta) => {
     const url = buildBlogShareUrl(post.slug || post.id);
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
@@ -388,17 +432,11 @@ export const BlogModal: React.FC<BlogModalProps> = ({
           text: post.excerpt || post.title,
           url,
         });
-        return;
       } catch {
-        // fallback to clipboard
+        // user cancelled
       }
     }
-    try {
-      await navigator.clipboard.writeText(url);
-      onToast('শেয়ার লিংক কপি করা হয়েছে!');
-    } catch {
-      onToast('লিংক কপি করা যায়নি।');
-    }
+    setSharePost(null);
   };
 
   const handleLike = async (post: BlogPostMeta) => {
@@ -507,6 +545,7 @@ export const BlogModal: React.FC<BlogModalProps> = ({
     setFormError('');
     setBody('');
     setLoadingEditBody(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
 
     if (post.hasUploadedImage) {
       void fetchBlogImage(post.id).then((url) => {
@@ -566,21 +605,98 @@ export const BlogModal: React.FC<BlogModalProps> = ({
     }
   };
 
+  const toggleInlineFormat = (marker: string, sample: string) => {
+    const ta = bodyTextareaRef.current;
+    if (!ta) {
+      setBody((prev) => `${prev}${marker}${sample}${marker}`);
+      return;
+    }
+
+    const value = ta.value;
+    const rawStart = ta.selectionStart ?? value.length;
+    const rawEnd = ta.selectionEnd ?? value.length;
+    const len = marker.length;
+
+    // If selection is right inside existing markers (e.g., **|text|**), unwrap it
+    if (
+      rawStart >= len &&
+      rawEnd + len <= value.length &&
+      value.slice(rawStart - len, rawStart) === marker &&
+      value.slice(rawEnd, rawEnd + len) === marker
+    ) {
+      const inner = value.slice(rawStart, rawEnd);
+      const next = `${value.slice(0, rawStart - len)}${inner}${value.slice(rawEnd + len)}`;
+      setBody(next);
+      window.setTimeout(() => {
+        ta.focus();
+        ta.setSelectionRange(rawStart - len, rawStart - len + inner.length);
+      }, 0);
+      return;
+    }
+
+    // If nothing is selected, insert sample text and select it for immediate overtyping
+    if (rawStart === rawEnd) {
+      const next = `${value.slice(0, rawStart)}${marker}${sample}${marker}${value.slice(rawEnd)}`;
+      setBody(next);
+      window.setTimeout(() => {
+        ta.focus();
+        ta.setSelectionRange(rawStart + len, rawStart + len + sample.length);
+      }, 0);
+      return;
+    }
+
+    const selectedRaw = value.slice(rawStart, rawEnd);
+    const leadingSpaces = selectedRaw.match(/^\s*/)?.[0] || '';
+    const trailingSpaces = selectedRaw.match(/\s*$/)?.[0] || '';
+    const trimmed = selectedRaw.trim();
+
+    // If selection itself is already wrapped with markers (e.g., |**text**|), unwrap it
+    if (trimmed.length >= len * 2 && trimmed.startsWith(marker) && trimmed.endsWith(marker)) {
+      const inner = trimmed.slice(len, trimmed.length - len);
+      const next = `${value.slice(0, rawStart)}${leadingSpaces}${inner}${trailingSpaces}${value.slice(rawEnd)}`;
+      const nextStart = rawStart + leadingSpaces.length;
+      setBody(next);
+      window.setTimeout(() => {
+        ta.focus();
+        ta.setSelectionRange(nextStart, nextStart + inner.length);
+      }, 0);
+      return;
+    }
+
+    // Otherwise wrap trimmed selection cleanly, leaving outer spaces outside markers
+    const core = trimmed || sample;
+    const next = `${value.slice(0, rawStart)}${leadingSpaces}${marker}${core}${marker}${trailingSpaces}${value.slice(rawEnd)}`;
+    const nextStart = rawStart + leadingSpaces.length + len;
+    setBody(next);
+    window.setTimeout(() => {
+      ta.focus();
+      ta.setSelectionRange(nextStart, nextStart + core.length);
+    }, 0);
+  };
+
   const insertSnippet = (before: string, after = '', sample = '') => {
     const ta = bodyTextareaRef.current;
     if (!ta) {
       setBody((prev) => `${prev}${before}${sample}${after}`);
       return;
     }
-    const start = ta.selectionStart ?? body.length;
-    const end = ta.selectionEnd ?? body.length;
-    const selected = body.slice(start, end) || sample;
-    setBody(`${body.slice(0, start)}${before}${selected}${after}${body.slice(end)}`);
+    const value = ta.value;
+    const start = ta.selectionStart ?? value.length;
+    const end = ta.selectionEnd ?? value.length;
+    const selected = value.slice(start, end) || sample;
+    setBody(`${value.slice(0, start)}${before}${selected}${after}${value.slice(end)}`);
     window.setTimeout(() => {
       ta.focus();
-      const cursor = start + before.length + selected.length;
-      ta.setSelectionRange(cursor, cursor);
+      const selStart = start + before.length;
+      ta.setSelectionRange(selStart, selStart + selected.length);
     }, 0);
+  };
+
+  const handleBodyKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
+      e.preventDefault();
+      toggleInlineFormat('**', 'বোল্ড লেখা');
+    }
   };
 
   const handleSubmitPost = async (e: React.FormEvent) => {
@@ -664,10 +780,12 @@ export const BlogModal: React.FC<BlogModalProps> = ({
   }, [posts, bookmarkedCount]);
 
   const filteredPosts = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = normalizeSearch(searchQuery);
     return posts.filter((p) => {
       if (activeCategory === 'bookmark' && !bookmarks[p.id]) return false;
+      // When searching, scan across all topics (except inside Saved tab) so matches are never hidden
       if (
+        !q &&
         activeCategory !== 'all' &&
         activeCategory !== 'bookmark' &&
         p.category.trim() !== activeCategory
@@ -675,38 +793,18 @@ export const BlogModal: React.FC<BlogModalProps> = ({
         return false;
       }
       if (!q) return true;
-      return (
-        p.title.toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q) ||
-        p.excerpt.toLowerCase().includes(q)
-      );
+      const haystack = normalizeSearch(`${p.title} ${p.category} ${p.excerpt} ${p.slug}`);
+      return haystack.includes(q);
     });
   }, [posts, activeCategory, bookmarks, searchQuery]);
 
   if (!open) return null;
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-[#061811]/85 p-2 sm:p-5 backdrop-blur-sm"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) handleCloseModal();
-      }}
-      role="dialog"
-      aria-modal="true"
-    >
-      <div className="animate-modal-enter relative flex h-[92vh] max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-brass-line bg-canvas shadow-2xl">
-        {/* Reading Progress Bar */}
-        {readingPost && (
-          <div className="absolute top-0 left-0 right-0 z-20 h-1 bg-white/15">
-            <div
-              className="h-full bg-brass transition-all duration-150"
-              style={{ width: `${scrollProgress}%` }}
-            />
-          </div>
-        )}
-
-        {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b-2 border-brass bg-emerald-deep px-4 sm:px-5 py-3.5 text-white shrink-0">
+  return (
+    <div className="animate-soft-enter mx-auto w-full max-w-2xl space-y-4 pb-8">
+      {/* Page Header Bar */}
+      <div className="sticky top-0 z-20 overflow-hidden rounded-2xl border border-brass-line bg-emerald-deep text-white shadow-sm">
+        <div className="flex items-center justify-between gap-2 border-b-2 border-brass px-3.5 sm:px-5 py-3">
           {readingPost ? (
             <>
               <div className="flex items-center gap-2 min-w-0">
@@ -741,30 +839,38 @@ export const BlogModal: React.FC<BlogModalProps> = ({
                 >
                   A+
                 </button>
-                <button
-                  type="button"
-                  onClick={handleCloseModal}
-                  aria-label="বন্ধ করুন"
-                  className="rounded-lg p-1.5 text-white/85 hover:bg-white/15 hover:text-white cursor-pointer"
-                >
-                  <X className="h-5 w-5" />
-                </button>
               </div>
             </>
           ) : (
             <>
-              <div className="flex items-center gap-2 min-w-0">
-                <h3 className="text-lg font-bold tracking-tight truncate">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={handleCloseModal}
+                  aria-label="প্রশ্নব্যাংকে ফিরুন"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-white/10 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-white/20 cursor-pointer"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">প্রশ্নব্যাংক</span>
+                </button>
+                <h2 className="font-['Hind_Siliguri','Noto_Sans_Bengali',sans-serif] text-lg font-bold tracking-tight truncate">
                   প্রজ্ঞাচর্চা <span className="text-[#f0cb75]">ব্লগ</span>
-                </h3>
+                </h2>
               </div>
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setSearchOpen((v) => !v)}
+                  onClick={() => {
+                    setSearchOpen((prev) => {
+                      if (prev) setSearchQuery('');
+                      return !prev;
+                    });
+                  }}
                   aria-label="খুঁজুন"
                   title="খুঁজুন"
-                  className="rounded-lg p-1.5 text-white/85 hover:bg-white/15 hover:text-white cursor-pointer"
+                  className={`rounded-lg p-1.5 hover:bg-white/15 hover:text-white cursor-pointer ${
+                    searchOpen ? 'bg-white/20 text-white' : 'text-white/85'
+                  }`}
                 >
                   <Search className="h-4 w-4" />
                 </button>
@@ -778,27 +884,24 @@ export const BlogModal: React.FC<BlogModalProps> = ({
                 >
                   <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
                 </button>
-                <button
-                  type="button"
-                  onClick={handleCloseModal}
-                  aria-label="বন্ধ করুন"
-                  className="rounded-lg p-1.5 text-white/85 hover:bg-white/15 hover:text-white cursor-pointer"
-                >
-                  <X className="h-5 w-5" />
-                </button>
               </div>
             </>
           )}
         </div>
+        {/* Reading Progress Bar */}
+        {readingPost && (
+          <div className="h-1 w-full bg-white/15">
+            <div
+              className="h-full bg-brass transition-all duration-150"
+              style={{ width: `${scrollProgress}%` }}
+            />
+          </div>
+        )}
+      </div>
 
-        {/* FULL ARTICLE READER VIEW */}
-        {readingPost ? (
-          <div
-            ref={readerScrollRef}
-            onScroll={handleReaderScroll}
-            className="flex-1 overflow-y-auto bg-canvas p-3 sm:p-5"
-          >
-            <article className="mx-auto max-w-xl rounded-2xl border border-line bg-surface p-4 sm:p-6 shadow-xs space-y-4">
+      {/* FULL ARTICLE READER VIEW */}
+      {readingPost ? (
+        <article className="rounded-2xl border border-line bg-surface p-4 sm:p-6 shadow-xs space-y-4">
               {/* Author Header */}
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
@@ -856,7 +959,14 @@ export const BlogModal: React.FC<BlogModalProps> = ({
                   </button>
                 </div>
               ) : (
-                <BlogMarkdown content={readingBody} fontScale={fontScale} />
+                <div className="space-y-3">
+                  {shouldShowHeadline(readingPost.title, readingBody) && (
+                    <h1 className="font-['Hind_Siliguri','Noto_Sans_Bengali',sans-serif] text-xl sm:text-2xl font-bold leading-snug text-ink">
+                      {readingPost.title}
+                    </h1>
+                  )}
+                  <BlogMarkdown content={readingBody} fontScale={fontScale} />
+                </div>
               )}
 
               <BlogPostImage post={readingPost} fullView />
@@ -894,7 +1004,7 @@ export const BlogModal: React.FC<BlogModalProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleShare(readingPost)}
+                  onClick={() => setSharePost(readingPost)}
                   className="flex items-center justify-center gap-1.5 rounded-xl py-2 text-ink-soft transition hover:bg-canvas hover:text-ink cursor-pointer"
                 >
                   <Share2 className="h-4 w-4" />
@@ -902,22 +1012,39 @@ export const BlogModal: React.FC<BlogModalProps> = ({
                 </button>
               </div>
             </article>
-          </div>
-        ) : (
-          /* FACEBOOK-STYLE FEED VIEW */
-          <div className="flex-1 overflow-y-auto p-3 sm:p-5 space-y-4">
-            {/* Optional Search Bar */}
+          ) : (
+            /* FACEBOOK-STYLE FEED VIEW */
+            <div className="space-y-4">
+            {/* Search Bar */}
             {searchOpen && (
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  aria-label="পোস্ট খুঁজুন"
-                  autoFocus
-                  className="w-full rounded-xl border border-line bg-surface py-2 pl-9 pr-3 text-sm text-ink focus:border-emerald-brand focus:outline-none"
-                />
+              <div className="space-y-1.5">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="শিরোনাম, টপিক বা মূল লেখা দিয়ে খুঁজুন…"
+                    aria-label="পোস্ট খুঁজুন"
+                    autoFocus
+                    className="w-full rounded-xl border border-line bg-surface py-2.5 pl-9 pr-9 text-sm text-ink placeholder:text-ink-muted/80 focus:border-emerald-brand focus:outline-none"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="সার্চ মুছুন"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-ink-muted hover:bg-canvas hover:text-ink cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+                {searchQuery.trim() && (
+                  <p className="px-1 text-xs font-semibold text-ink-muted">
+                    “{searchQuery.trim()}” — {toBanglaDigits(filteredPosts.length)}টি পোস্ট পাওয়া গেছে
+                  </p>
+                )}
               </div>
             )}
 
@@ -1007,22 +1134,37 @@ export const BlogModal: React.FC<BlogModalProps> = ({
                       </button>
                     </div>
 
-                    {/* Topic */}
-                    <div>
-                      <label className="mb-1 block text-xs font-bold text-ink">টপিক</label>
-                      <input
-                        type="text"
-                        list="fb-blog-topics"
-                        value={category}
-                        onChange={(e) => setCategory(e.target.value)}
-                        maxLength={80}
-                        className="w-full rounded-xl border border-line bg-canvas px-3 py-1.5 text-sm text-ink focus:border-emerald-brand focus:outline-none"
-                      />
-                      <datalist id="fb-blog-topics">
-                        {BLOG_CATEGORIES.map((c) => (
-                          <option key={c} value={c} />
-                        ))}
-                      </datalist>
+                    {/* Topic & Subject / Title */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="mb-1 block text-xs font-bold text-ink">টপিক</label>
+                        <input
+                          type="text"
+                          list="fb-blog-topics"
+                          value={category}
+                          onChange={(e) => setCategory(e.target.value)}
+                          maxLength={80}
+                          className="w-full rounded-xl border border-line bg-canvas px-3 py-1.5 text-sm text-ink focus:border-emerald-brand focus:outline-none"
+                        />
+                        <datalist id="fb-blog-topics">
+                          {BLOG_CATEGORIES.map((c) => (
+                            <option key={c} value={c} />
+                          ))}
+                        </datalist>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="mb-1 block text-xs font-bold text-ink">
+                          শিরোনাম / সাবজেক্ট <span className="font-normal text-ink-muted">(ঐচ্ছিক)</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={title}
+                          onChange={(e) => setTitle(e.target.value)}
+                          placeholder="যেমন: বিসিএস প্রিলি প্রস্তুতির কৌশল"
+                          maxLength={180}
+                          className="w-full rounded-xl border border-line bg-canvas px-3 py-1.5 text-sm text-ink placeholder:text-ink-muted/75 focus:border-emerald-brand focus:outline-none"
+                        />
+                      </div>
                     </div>
 
                     {/* Description + Write/Preview */}
@@ -1060,52 +1202,68 @@ export const BlogModal: React.FC<BlogModalProps> = ({
                           <div className="flex flex-wrap items-center gap-1 rounded-xl border border-line bg-canvas p-1">
                             <button
                               type="button"
-                              onClick={() => insertSnippet('**', '**', 'বোল্ড লেখা')}
-                              title="বোল্ড"
-                              className="rounded-lg p-1 text-ink-soft hover:bg-surface cursor-pointer"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => toggleInlineFormat('**', 'বোল্ড লেখা')}
+                              title="বোল্ড (Ctrl+B)"
+                              aria-label="বোল্ড"
+                              className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-ink-soft hover:bg-surface hover:text-ink cursor-pointer"
                             >
                               <Bold className="h-3.5 w-3.5" />
+                              <span className="text-[11px] font-bold">বোল্ড</span>
                             </button>
                             <button
                               type="button"
+                              onMouseDown={(e) => e.preventDefault()}
                               onClick={() => insertSnippet('\n## ', '\n', 'উপ-শিরোনাম')}
                               title="হেডিং"
-                              className="rounded-lg p-1 text-ink-soft hover:bg-surface cursor-pointer"
+                              aria-label="হেডিং"
+                              className="rounded-lg p-1 text-ink-soft hover:bg-surface hover:text-ink cursor-pointer"
                             >
                               <Heading2 className="h-3.5 w-3.5" />
                             </button>
                             <button
                               type="button"
+                              onMouseDown={(e) => e.preventDefault()}
                               onClick={() => insertSnippet('\n- ', '\n', 'পয়েন্ট')}
                               title="তালিকা"
-                              className="rounded-lg p-1 text-ink-soft hover:bg-surface cursor-pointer"
+                              aria-label="তালিকা"
+                              className="rounded-lg p-1 text-ink-soft hover:bg-surface hover:text-ink cursor-pointer"
                             >
                               <List className="h-3.5 w-3.5" />
                             </button>
                             <button
                               type="button"
+                              onMouseDown={(e) => e.preventDefault()}
                               onClick={() => insertSnippet('\n> ', '\n', 'মনে রাখুন')}
                               title="হাইলাইট"
-                              className="rounded-lg p-1 text-ink-soft hover:bg-surface cursor-pointer"
+                              aria-label="হাইলাইট"
+                              className="rounded-lg p-1 text-ink-soft hover:bg-surface hover:text-ink cursor-pointer"
                             >
                               <Quote className="h-3.5 w-3.5" />
                             </button>
                             <button
                               type="button"
+                              onMouseDown={(e) => e.preventDefault()}
                               onClick={() => insertSnippet('\n```\n', '\n```\n', 'সূত্র')}
                               title="সূত্র বক্স"
-                              className="rounded-lg p-1 text-ink-soft hover:bg-surface cursor-pointer"
+                              aria-label="সূত্র বক্স"
+                              className="rounded-lg p-1 text-ink-soft hover:bg-surface hover:text-ink cursor-pointer"
                             >
                               <Code2 className="h-3.5 w-3.5" />
                             </button>
                             <button
                               type="button"
+                              onMouseDown={(e) => e.preventDefault()}
                               onClick={() => insertSnippet('[লিংক](', ')', 'https://')}
                               title="লিংক"
-                              className="rounded-lg p-1 text-ink-soft hover:bg-surface cursor-pointer"
+                              aria-label="লিংক"
+                              className="rounded-lg p-1 text-ink-soft hover:bg-surface hover:text-ink cursor-pointer"
                             >
                               <Link2 className="h-3.5 w-3.5" />
                             </button>
+                            <span className="ml-auto px-1.5 text-[10.5px] font-medium text-ink-muted">
+                              <span className="hidden sm:inline">Ctrl+B · </span>প্রিভিউ ও পোস্টে বোল্ড দেখাবে
+                            </span>
                           </div>
                           {loadingEditBody ? (
                             <div className="rounded-xl border border-line bg-canvas p-6 text-center text-xs text-ink-muted">
@@ -1117,6 +1275,7 @@ export const BlogModal: React.FC<BlogModalProps> = ({
                               rows={4}
                               value={body}
                               onChange={(e) => setBody(e.target.value)}
+                              onKeyDown={handleBodyKeyDown}
                               maxLength={60000}
                               className="w-full resize-y rounded-xl border border-line bg-canvas px-3 py-2.5 text-sm leading-relaxed text-ink focus:border-emerald-brand focus:outline-none"
                             />
@@ -1231,23 +1390,11 @@ export const BlogModal: React.FC<BlogModalProps> = ({
                       onClick={() => setShowMoreOptions((v) => !v)}
                       className="text-[11.5px] font-bold text-emerald-deep hover:underline cursor-pointer"
                     >
-                      {showMoreOptions ? '− কম অপশন' : '+ শিরোনাম, স্লাগ ও খসড়া অপশন'}
+                      {showMoreOptions ? '− কম অপশন' : '+ স্লাগ, খসড়া ও পিন অপশন'}
                     </button>
 
                     {showMoreOptions && (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-xl border border-line bg-canvas p-3">
-                        <div className="sm:col-span-2">
-                          <label className="mb-1 block text-[11px] font-bold text-ink">
-                            শিরোনাম (ঐচ্ছিক — না দিলে প্রথম লাইন নেবে)
-                          </label>
-                          <input
-                            type="text"
-                            value={title}
-                            onChange={(e) => setTitle(e.target.value)}
-                            maxLength={180}
-                            className="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-emerald-brand focus:outline-none"
-                          />
-                        </div>
                         <div className="sm:col-span-2">
                           <label className="mb-1 block text-[11px] font-bold text-ink">
                             শেয়ার লিংক আইডি / Slug (ঐচ্ছিক, ইংরেজি)
@@ -1370,19 +1517,29 @@ export const BlogModal: React.FC<BlogModalProps> = ({
                 পোস্টগুলো লোড হচ্ছে...
               </div>
             ) : !loadError && filteredPosts.length === 0 ? (
-              <div className="rounded-2xl border border-line bg-surface p-8 text-center space-y-2">
+              <div className="rounded-2xl border border-line bg-surface p-8 text-center space-y-2.5">
                 <p className="text-sm font-bold text-ink">
-                  {activeCategory === 'bookmark'
-                    ? 'এখনো কোনো পোস্ট সেভ করা হয়নি।'
-                    : posts.length === 0
-                      ? 'এখনো কোনো পোস্ট প্রকাশ করা হয়নি।'
-                      : 'এই ক্যাটাগরিতে কোনো পোস্ট পাওয়া যায়নি।'}
+                  {searchQuery.trim()
+                    ? `“${searchQuery.trim()}” লিখে কোনো পোস্ট পাওয়া যায়নি।`
+                    : activeCategory === 'bookmark'
+                      ? 'এখনো কোনো পোস্ট সেভ করা হয়নি।'
+                      : posts.length === 0
+                        ? 'এখনো কোনো পোস্ট প্রকাশ করা হয়নি।'
+                        : 'এই ক্যাটাগরিতে কোনো পোস্ট পাওয়া যায়নি।'}
                 </p>
-                {activeCategory === 'bookmark' && (
+                {searchQuery.trim() ? (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="btn-secondary h-8.5 px-3.5 text-xs"
+                  >
+                    সার্চ মুছে সব পোস্ট দেখুন
+                  </button>
+                ) : activeCategory === 'bookmark' ? (
                   <p className="text-xs text-ink-muted">
                     যেকোনো পোস্টের নিচে থাকা <strong>সেভ</strong> বাটনে চাপ দিলে সেটি এখানে পাবেন।
                   </p>
-                )}
+                ) : null}
               </div>
             ) : (
               /* FACEBOOK-STYLE POST CARDS */
@@ -1505,26 +1662,33 @@ export const BlogModal: React.FC<BlogModalProps> = ({
                         </div>
                       )}
 
-                      {/* Post Description / Body Preview */}
+                      {/* Post Headline + Description / Body Preview */}
                       <div
                         onClick={() => void openReader(post)}
                         className="cursor-pointer space-y-1.5"
                       >
-                        <p className="text-[14.5px] leading-[1.7] text-ink whitespace-pre-wrap break-words">
-                          {post.excerpt || post.title}
-                        </p>
+                        {shouldShowHeadline(post.title, post.excerpt) && (
+                          <h3 className="font-['Hind_Siliguri','Noto_Sans_Bengali',sans-serif] text-[17px] sm:text-[18px] font-bold leading-snug text-ink">
+                            {post.title}
+                          </h3>
+                        )}
+                        <BlogMarkdown
+                          content={post.excerpt || post.title}
+                          fontScale="md"
+                          compact
+                        />
                         {isLongExcerpt && (
-                          <span className="inline-block text-xs font-bold text-emerald-deep hover:underline">
+                          <span className="inline-block font-['Hind_Siliguri','Noto_Sans_Bengali',sans-serif] text-xs font-bold text-emerald-deep hover:underline">
                             আরও পড়ুন...
                           </span>
                         )}
                       </div>
 
-                      {/* Full-Width Post Image + Credit */}
+                      {/* Full-Width Post Image + Centered Credit */}
                       <BlogPostImage post={post} onClick={() => void openReader(post)} />
 
                       {/* Bottom 3-Action Bar */}
-                      <div className="grid grid-cols-3 border-t border-line pt-2 text-xs font-bold">
+                      <div className="grid grid-cols-3 border-t border-line pt-2 text-xs font-bold font-['Hind_Siliguri','Noto_Sans_Bengali',sans-serif]">
                         <button
                           type="button"
                           onClick={() => void handleLike(post)}
@@ -1552,7 +1716,7 @@ export const BlogModal: React.FC<BlogModalProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => void handleShare(post)}
+                          onClick={() => setSharePost(post)}
                           className="flex items-center justify-center gap-1.5 rounded-xl py-2 text-ink-soft transition hover:bg-canvas hover:text-ink cursor-pointer"
                         >
                           <Share2 className="h-4 w-4" />
@@ -1566,8 +1730,81 @@ export const BlogModal: React.FC<BlogModalProps> = ({
             )}
           </div>
         )}
-      </div>
-    </div>,
-    document.body,
+
+        {/* Dedicated Share Sheet (Facebook Timeline, WhatsApp, Copy Link) */}
+        {sharePost && (() => {
+          const shareUrl = buildBlogShareUrl(sharePost.slug || sharePost.id);
+          const fbShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
+          const waShareUrl = `https://wa.me/?text=${encodeURIComponent(`${sharePost.title}\n${shareUrl}`)}`;
+          const canNativeShare =
+            typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+          return (
+            <div
+              className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-[#061811]/60 p-3 backdrop-blur-[1px]"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setSharePost(null);
+              }}
+            >
+              <div className="animate-modal-enter w-full max-w-sm rounded-2xl border border-brass-line bg-surface p-4 shadow-2xl space-y-3 font-['Hind_Siliguri','Noto_Sans_Bengali',sans-serif]">
+                <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
+                  <h4 className="text-sm font-bold text-ink">পোস্টটি শেয়ার করুন</h4>
+                  <button
+                    type="button"
+                    onClick={() => setSharePost(null)}
+                    aria-label="বন্ধ করুন"
+                    className="rounded-lg p-1 text-ink-muted hover:bg-canvas hover:text-ink cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  <a
+                    href={fbShareUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setSharePost(null)}
+                    className="flex items-center justify-between rounded-xl border border-[#1877f2]/30 bg-[#1877f2]/10 px-3.5 py-2.5 text-sm font-bold text-[#145dbd] transition hover:bg-[#1877f2]/18"
+                  >
+                    <span>Facebook টাইমলাইনে শেয়ার</span>
+                    <ExternalLink className="h-4 w-4 shrink-0" />
+                  </a>
+
+                  <a
+                    href={waShareUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setSharePost(null)}
+                    className="flex items-center justify-between rounded-xl border border-emerald-brand/35 bg-emerald-tint/50 px-3.5 py-2.5 text-sm font-bold text-emerald-deep transition hover:bg-emerald-tint"
+                  >
+                    <span>WhatsApp-এ শেয়ার</span>
+                    <ExternalLink className="h-4 w-4 shrink-0" />
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyShareLink(sharePost)}
+                    className="flex w-full items-center justify-between rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm font-bold text-ink transition hover:border-brass cursor-pointer"
+                  >
+                    <span>লিংক কপি করুন</span>
+                    <Copy className="h-4 w-4 shrink-0 text-brass" />
+                  </button>
+
+                  {canNativeShare && (
+                    <button
+                      type="button"
+                      onClick={() => void handleNativeShare(sharePost)}
+                      className="flex w-full items-center justify-between rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-bold text-ink-muted transition hover:bg-canvas hover:text-ink cursor-pointer"
+                    >
+                      <span>অন্যান্য অ্যাপে শেয়ার</span>
+                      <Share2 className="h-3.5 w-3.5 shrink-0" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+    </div>
   );
 };

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   ChevronLeft,
@@ -183,14 +184,19 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
     };
   }, [contestKey, entriesKey, mode]);
 
-  // Escape key handler (registered once while open, never tied to rendering)
+  // Escape key handler + body scroll lock
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open]);
 
   // Render poster once per unique key, serving cached ObjectURL instantly when toggling back
@@ -347,16 +353,16 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
     }
   };
 
-  return (
+  const modalUi = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#061811]/82 p-2.5 sm:p-5"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-[#061811]/82 p-2.5 sm:p-5"
       onClick={(e) => {
         if (e.target === e.currentTarget) onCloseRef.current();
       }}
       role="dialog"
       aria-modal="true"
     >
-      <div className="animate-modal-enter flex max-h-[94vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
+      <div className="animate-modal-enter flex max-h-[calc(100dvh-20px)] sm:max-h-[calc(100dvh-40px)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-3">
           <div className="flex min-w-0 items-center gap-2">
@@ -484,9 +490,9 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
         </div>
 
         {/* High-res Canvas Image Stage */}
-        <div className="relative flex flex-1 items-center justify-center overflow-auto bg-[#e8e4da] dark:bg-[#0b1310] p-3 sm:p-5">
+        <div className="relative flex min-h-0 items-center justify-center overflow-auto bg-[#e8e4da] dark:bg-[#0b1310] p-3 sm:p-4">
           {!previewUrl ? (
-            <div className="flex flex-col items-center gap-2 py-24 text-xs font-medium text-ink-muted">
+            <div className="flex flex-col items-center gap-2 py-16 text-xs font-medium text-ink-muted">
               <Loader2 className="h-6 w-6 animate-spin text-emerald-brand" />
               <span>
                 হাই-কোয়ালিটি পোস্টার ({POSTER_ASPECT_META[aspect].labelBn}) তৈরি হচ্ছে...
@@ -496,7 +502,7 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
             <img
               src={previewUrl}
               alt={MODE_TITLES[mode]}
-              className={`max-h-[62vh] w-auto max-w-full rounded-xl border border-[#cfc5ad] shadow-[0_18px_40px_-10px_rgba(4,34,25,0.35)] transition-opacity ${
+              className={`max-h-[calc(100dvh-220px)] w-auto max-w-full rounded-xl border border-[#cfc5ad] object-contain shadow-[0_18px_40px_-10px_rgba(4,34,25,0.35)] transition-opacity ${
                 rendering ? 'opacity-60' : 'opacity-100'
               }`}
             />
@@ -505,4 +511,6 @@ export const ContestPosterModal: React.FC<ContestPosterModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalUi, document.body) : modalUi;
 };

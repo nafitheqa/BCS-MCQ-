@@ -332,6 +332,10 @@ function mapContest(id: string, data: Record<string, unknown>): Contest {
     trashedFromStatus,
     trashedAtMs: tsToMs(data.trashedAt),
     questionCount: qCount,
+    durationMinutes:
+      typeof data.durationMinutes === 'number' && data.durationMinutes > 0
+        ? Math.min(240, Math.round(data.durationMinutes))
+        : undefined,
     marksPerQuestion: Number(data.marksPerQuestion) || 1,
     negativeMark: Math.max(0, Number(data.negativeMark) || 0),
     startAtMs: tsToMs(data.startAt) || 0,
@@ -340,6 +344,8 @@ function mapContest(id: string, data: Record<string, unknown>): Contest {
     regDeadlineMs: tsToMs(data.regDeadline) || 0,
     resultsPublished: Boolean(data.resultsPublished),
     resultsPublishedAtMs: tsToMs(data.resultsPublishedAt),
+    paperPublished: Boolean(data.paperPublished),
+    paperPublishedAtMs: tsToMs(data.paperPublishedAt),
     autoRepeatWeekly: Boolean(data.autoRepeatWeekly),
     secretCount: Math.max(0, Number(data.secretCount) || 0),
     bankCount: Math.max(0, Number(data.bankCount) || 0),
@@ -377,6 +383,7 @@ export interface SaveContestInput {
   type: ContestType;
   status: ContestStatus;
   questionCount: 30 | 50;
+  durationMinutes?: number;
   marksPerQuestion: number;
   negativeMark: number;
   startAtMs: number;
@@ -387,6 +394,7 @@ export interface SaveContestInput {
   questions: ContestQuestionFull[];
   copiedFromId?: string;
   resultsPublished?: boolean;
+  paperPublished?: boolean;
 }
 
 export async function saveContestDraftOrPublish(
@@ -419,6 +427,9 @@ export async function saveContestDraftOrPublish(
       type: input.type,
       status: input.status,
       questionCount: input.questionCount,
+      ...(typeof input.durationMinutes === 'number' && Number.isFinite(input.durationMinutes) && input.durationMinutes >= 1
+        ? { durationMinutes: Math.min(240, Math.round(input.durationMinutes)) }
+        : {}),
       marksPerQuestion: Math.max(0.25, Math.min(10, Number(input.marksPerQuestion) || 1)),
       negativeMark: Math.max(0, Math.min(5, Number(input.negativeMark) || 0)),
       startAt: Timestamp.fromMillis(input.startAtMs),
@@ -426,6 +437,7 @@ export async function saveContestDraftOrPublish(
       resultAt: Timestamp.fromMillis(input.resultAtMs),
       regDeadline: Timestamp.fromMillis(input.regDeadlineMs),
       resultsPublished: Boolean(input.resultsPublished),
+      paperPublished: Boolean(input.paperPublished),
       autoRepeatWeekly: Boolean(input.autoRepeatWeekly),
       secretCount,
       bankCount,
@@ -492,6 +504,7 @@ export async function saveContestDraftOrPublish(
       type: input.type,
       status: input.status,
       questionCount: input.questionCount,
+      ...(typeof basePayload.durationMinutes === 'number' ? { durationMinutes: Number(basePayload.durationMinutes) } : {}),
       marksPerQuestion: Number(basePayload.marksPerQuestion),
       negativeMark: Number(basePayload.negativeMark),
       startAtMs: input.startAtMs,
@@ -499,6 +512,7 @@ export async function saveContestDraftOrPublish(
       resultAtMs: input.resultAtMs,
       regDeadlineMs: input.regDeadlineMs,
       resultsPublished: Boolean(input.resultsPublished),
+      paperPublished: Boolean(input.paperPublished),
       autoRepeatWeekly: Boolean(input.autoRepeatWeekly),
       secretCount,
       bankCount,
@@ -602,6 +616,7 @@ export async function copyContestAsDraft(
       type: source.type,
       status: 'draft',
       questionCount: source.questionCount,
+      durationMinutes: source.durationMinutes,
       marksPerQuestion: source.marksPerQuestion,
       negativeMark: source.negativeMark,
       startAtMs: source.startAtMs + delta,
@@ -612,6 +627,7 @@ export async function copyContestAsDraft(
       questions: fullPaper,
       copiedFromId: source.id,
       resultsPublished: false,
+      paperPublished: false,
     },
     false,
     false,
@@ -1269,6 +1285,66 @@ export async function computeAndPublishResultsAdmin(
   }
 
   return results;
+}
+
+/**
+ * Lets the verified owner admin explicitly show/hide the printable Question Paper
+ * & Answer Key for everyone. Locked (false) by default on all contests.
+ */
+export async function setContestPaperPublishedAdmin(
+  contestId: string,
+  published: boolean,
+): Promise<void> {
+  const path = `contests/${contestId}`;
+  try {
+    const payload: Record<string, unknown> = {
+      paperPublished: Boolean(published),
+      updatedAt: serverTimestamp(),
+    };
+    if (published) {
+      payload.paperPublishedAt = serverTimestamp();
+    }
+    await updateDoc(doc(db, 'contests', contestId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+const autoPublishInFlight = new Set<string>();
+
+/**
+ * Client-side auto-publish helper run whenever the verified owner admin is online.
+ * Computes scores/ranks, writes merit list results & public QR certificate verification
+ * docs, and flips resultsPublished=true for any contest whose resultAtMs has arrived.
+ */
+export async function autoPublishDueContestsIfAdmin(
+  knownContests?: Contest[],
+): Promise<string[]> {
+  const list = knownContests && knownContests.length > 0 ? knownContests : await fetchContests(true);
+  const now = Date.now();
+  const publishedTitles: string[] = [];
+
+  for (const c of list) {
+    if (
+      c.status !== 'published' ||
+      c.resultsPublished ||
+      !c.resultAtMs ||
+      now < c.resultAtMs ||
+      autoPublishInFlight.has(c.id)
+    ) {
+      continue;
+    }
+    autoPublishInFlight.add(c.id);
+    try {
+      await computeAndPublishResultsAdmin(c, true);
+      publishedTitles.push(c.title);
+    } catch {
+      // Keep non-fatal; will retry on next check if transient
+    } finally {
+      autoPublishInFlight.delete(c.id);
+    }
+  }
+  return publishedTitles;
 }
 
 export async function fetchContestResults(

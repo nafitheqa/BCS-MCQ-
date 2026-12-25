@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Award,
   Bell,
@@ -38,11 +39,14 @@ import type {
 } from '../types';
 import {
   formatDhakaDateTime,
+  formatDurationBn,
   formatPositionBn,
   formatScoreBn,
+  getContestDurationMinutes,
   toBanglaDigits,
 } from '../lib/bangladesh';
 import {
+  autoPublishDueContestsIfAdmin,
   buildContestShareUrl,
   fetchContestAnswerKey,
   fetchContestExamBundle,
@@ -99,6 +103,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
   const [profile, setProfile] = useState<ContestRollProfile | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const [remindedIds, setRemindedIds] = useState<string[]>(() => loadContestReminders());
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     if (!contests.length || !remindedIds.length) return;
@@ -132,6 +137,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
   const [omrAnsKey, setOmrAnsKey] = useState<ContestAnswerKeyItem[]>([]);
   const [omrOptLists, setOmrOptLists] = useState<string[][] | undefined>(undefined);
   const [omrResult, setOmrResult] = useState<ContestResultEntry | undefined>(undefined);
+  const [omrLoading, setOmrLoading] = useState(false);
   const [certContest, setCertContest] = useState<Contest | null>(null);
   const [certEntry, setCertEntry] = useState<ContestResultEntry | null>(null);
 
@@ -198,6 +204,46 @@ export const ContestView: React.FC<ContestViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid, isAdmin]);
 
+  // Live clock so resultAtMs / startAtMs / endAtMs transitions happen automatically without reload
+  useEffect(() => {
+    const interval = window.setInterval(() => setNowMs(Date.now()), 15_000);
+    let exactTimer: number | undefined;
+    const now = Date.now();
+    const upcoming = contests
+      .filter((c) => c.status === 'published')
+      .flatMap((c) => [c.startAtMs, c.endAtMs, c.resultAtMs])
+      .filter((t) => t > now && t - now <= 2 * 60 * 60 * 1000)
+      .sort((a, b) => a - b);
+    if (upcoming.length > 0) {
+      exactTimer = window.setTimeout(() => setNowMs(Date.now()), Math.max(500, upcoming[0] - now + 400));
+    }
+    return () => {
+      window.clearInterval(interval);
+      if (exactTimer !== undefined) window.clearTimeout(exactTimer);
+    };
+  }, [contests, nowMs]);
+
+  // Auto-publish due contests right when scheduled resultAtMs arrives while admin is viewing
+  useEffect(() => {
+    if (!isAdmin || !user || contests.length === 0) return;
+    const hasDue = contests.some(
+      (c) => c.status === 'published' && !c.resultsPublished && c.resultAtMs > 0 && nowMs >= c.resultAtMs,
+    );
+    if (!hasDue) return;
+    let active = true;
+    void autoPublishDueContestsIfAdmin(contests).then((titles) => {
+      if (!active || titles.length === 0) return;
+      onToast(
+        `“${titles[0]}”${titles.length > 1 ? ` ও আরও ${titles.length - 1}টি` : ''} — ফলাফল, মেধাতালিকা ও সনদপত্র স্বয়ংক্রিয়ভাবে প্রকাশিত হয়েছে!`,
+      );
+      void loadAll();
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin, user?.uid, contests, nowMs]);
+
   // Handle shareable deep link (?contest=<id>)
   useEffect(() => {
     if (!initialContestId || loading || contests.length === 0) return;
@@ -238,9 +284,8 @@ export const ContestView: React.FC<ContestViewProps> = ({
   };
 
   const handleOpenPublishedPaper = async (c: Contest) => {
-    if (!user) {
-      onToast('প্রশ্নপত্র ও উত্তরপত্র দেখতে অনুগ্রহ করে লগইন করুন।');
-      onRequireLogin();
+    if (!isAdmin && !c.paperPublished) {
+      onToast('অ্যাডমিন এখনো প্রশ্নপত্র ও উত্তরপত্র সবার জন্য প্রকাশ করেননি।');
       return;
     }
     setPaperBusyId(c.id);
@@ -253,7 +298,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
       setPaperItems(merged);
       setPaperContest(c);
     } catch {
-      onToast('ফলাফল প্রকাশের পর প্রশ্নপত্র ও উত্তরপত্র পাওয়া যাবে।');
+      onToast('প্রশ্নপত্র ও উত্তরপত্র এখনো পাওয়া যায়নি।');
     } finally {
       setPaperBusyId(null);
     }
@@ -310,24 +355,25 @@ export const ContestView: React.FC<ContestViewProps> = ({
     if (!att) return;
     const revealed = c.resultsPublished || Date.now() >= c.resultAtMs;
     setOmrContest(c);
+    setOmrLoading(true);
     setOmrAnsKey([]);
     setOmrResult(undefined);
     setOmrOptLists(undefined);
     try {
-      const bundle = await fetchContestExamBundle(c.id).catch(() => []);
+      const [bundle, key, resList] = await Promise.all([
+        fetchContestExamBundle(c.id).catch(() => []),
+        revealed ? fetchContestAnswerKey(c.id).catch(() => []) : Promise.resolve([]),
+        revealed ? fetchContestResults(c.id).catch(() => []) : Promise.resolve([]),
+      ]);
       if (bundle.length === c.questionCount) {
         setOmrOptLists(bundle.map((q) => q.opts));
       }
       if (revealed) {
-        const [key, resList] = await Promise.all([
-          fetchContestAnswerKey(c.id).catch(() => []),
-          fetchContestResults(c.id).catch(() => []),
-        ]);
         setOmrAnsKey(key);
         setOmrResult(resList.find((r) => r.uid === att.uid));
       }
-    } catch {
-      // Render own answers cleanly even without answer key
+    } finally {
+      setOmrLoading(false);
     }
   };
 
@@ -475,13 +521,13 @@ export const ContestView: React.FC<ContestViewProps> = ({
           {contests
             .filter((c) => c.status === 'published')
             .map((c) => {
-              const now = Date.now();
+              const now = nowMs;
               const reg = user ? myRegs[c.id] : null;
               const att = user ? myAttempts[c.id] : null;
               const isLive = now >= c.startAtMs && now <= c.endAtMs;
               const isEnded = now > c.endAtMs;
               const isRegOpen = now <= c.regDeadlineMs;
-              const resultsVisible = c.resultsPublished || now >= c.resultAtMs;
+              const resultsVisible = c.resultsPublished || (c.resultAtMs > 0 && now >= c.resultAtMs);
 
               return (
                 <div
@@ -544,7 +590,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
                       <span>শেষ: {formatDhakaDateTime(c.endAtMs)}</span>
                     </div>
                     <div>
-                      <strong>প্রশ্ন:</strong> {toBanglaDigits(c.questionCount)}টি • <strong>মান:</strong> {formatScoreBn(c.marksPerQuestion)} • <strong>নেগেটিভ:</strong> {formatScoreBn(c.negativeMark)}
+                      <strong>প্রশ্ন:</strong> {toBanglaDigits(c.questionCount)}টি ({formatDurationBn(getContestDurationMinutes(c))}) • <strong>মান:</strong> {formatScoreBn(c.marksPerQuestion)} • <strong>নেগেটিভ:</strong> {formatScoreBn(c.negativeMark)}
                     </div>
                     <div>
                       <strong>নিবন্ধন শেষ:</strong> {formatDhakaDateTime(c.regDeadlineMs)}
@@ -637,24 +683,24 @@ export const ContestView: React.FC<ContestViewProps> = ({
       {/* Contest Detail Modal (Secondary Options Inside) */}
       {detailContest && (() => {
         const c = detailContest;
-        const now = Date.now();
+        const now = nowMs;
         const reg = user ? myRegs[c.id] : null;
         const att = user ? myAttempts[c.id] : null;
         const isLive = now >= c.startAtMs && now <= c.endAtMs;
         const isEnded = now > c.endAtMs;
         const isRegOpen = now <= c.regDeadlineMs;
-        const resultsVisible = c.resultsPublished || now >= c.resultAtMs;
+        const resultsVisible = c.resultsPublished || (c.resultAtMs > 0 && now >= c.resultAtMs);
 
-        return (
+        const modalUi = (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-[2px]"
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-3 backdrop-blur-[2px]"
             onClick={(e) => {
               if (e.target === e.currentTarget) setDetailContest(null);
             }}
             role="dialog"
             aria-modal="true"
           >
-            <div className="animate-modal-enter surface-card flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl">
+            <div className="animate-modal-enter surface-card flex max-h-[calc(100dvh-24px)] w-full max-w-xl flex-col overflow-hidden rounded-2xl">
               <div className="hero-surface flex items-start justify-between gap-3 px-5 py-4 text-white">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -686,7 +732,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
                 </button>
               </div>
 
-              <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+              <div className="min-h-0 space-y-4 overflow-y-auto p-4 sm:p-5">
                 {c.description && (
                   <p className="text-xs leading-relaxed text-[var(--color-ink-muted)]">
                     {c.description}
@@ -712,6 +758,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
                   </div>
                   <div className="sm:col-span-2 border-t border-[var(--color-line)] pt-2">
                     <strong>প্রশ্ন:</strong> {toBanglaDigits(c.questionCount)}টি •{' '}
+                    <strong>সময়:</strong> {formatDurationBn(getContestDurationMinutes(c))} •{' '}
                     <strong>প্রতি প্রশ্ন:</strong> {formatScoreBn(c.marksPerQuestion)} •{' '}
                     <strong>নেগেটিভ:</strong> {formatScoreBn(c.negativeMark)}
                   </div>
@@ -817,30 +864,35 @@ export const ContestView: React.FC<ContestViewProps> = ({
                         className="btn-secondary !min-h-0 h-9 justify-start px-3 text-xs"
                       >
                         <ClipboardList className="h-3.5 w-3.5 text-[var(--color-emerald-brand)]" />
-                        আমার OMR উত্তরপত্র
+                        {resultsVisible ? 'আমার OMR (সঠিক উত্তরসহ)' : 'আমার OMR উত্তরপত্র'}
                       </button>
                     )}
 
                     {resultsVisible && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => void openResultsModal(c)}
-                          className="btn-secondary !min-h-0 h-9 justify-start px-3 text-xs"
-                        >
-                          <Trophy className="h-3.5 w-3.5 text-[var(--color-brass)]" />
-                          মেধাতালিকা দেখুন
-                        </button>
-                        <button
-                          type="button"
-                          disabled={paperBusyId === c.id}
-                          onClick={() => void handleOpenPublishedPaper(c)}
-                          className="btn-secondary !min-h-0 h-9 justify-start px-3 text-xs"
-                        >
-                          <FileText className="h-3.5 w-3.5 text-[var(--color-emerald-brand)]" />
-                          {paperBusyId === c.id ? 'খুলছে...' : 'প্রশ্ন ও উত্তরপত্র'}
-                        </button>
-                      </>
+                      <button
+                        type="button"
+                        onClick={() => void openResultsModal(c)}
+                        className="btn-secondary !min-h-0 h-9 justify-start px-3 text-xs"
+                      >
+                        <Trophy className="h-3.5 w-3.5 text-[var(--color-brass)]" />
+                        মেধাতালিকা দেখুন
+                      </button>
+                    )}
+
+                    {(c.paperPublished || isAdmin) && (
+                      <button
+                        type="button"
+                        disabled={paperBusyId === c.id}
+                        onClick={() => void handleOpenPublishedPaper(c)}
+                        className="btn-secondary !min-h-0 h-9 justify-start px-3 text-xs"
+                      >
+                        <FileText className="h-3.5 w-3.5 text-[var(--color-emerald-brand)]" />
+                        {paperBusyId === c.id
+                          ? 'খুলছে...'
+                          : c.paperPublished
+                            ? 'প্রশ্ন ও উত্তরপত্র (ডাউনলোড)'
+                            : 'প্রশ্ন ও উত্তর (শুধু অ্যাডমিন)'}
+                      </button>
                     )}
 
                     {resultsVisible && user && att?.status === 'submitted' && (
@@ -928,11 +980,13 @@ export const ContestView: React.FC<ContestViewProps> = ({
             </div>
           </div>
         );
+
+        return typeof document !== 'undefined' ? createPortal(modalUi, document.body) : modalUi;
       })()}
 
       {/* Registration Modal */}
-      {regTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]">
+      {regTarget && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]">
           <form
             onSubmit={handleRegister}
             className="surface-card w-full max-w-md space-y-4 rounded-2xl p-5"
@@ -955,7 +1009,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
                 onChange={(e) => setFullNameInput(e.target.value)}
                 required
                 minLength={2}
-                placeholder="যেমন: মো. রাশেদুল ইসলাম"
+                placeholder="আপনার পূর্ণ নাম লিখুন"
                 className="w-full rounded-xl border border-[var(--color-line-strong)] px-3 py-2 text-sm"
               />
             </div>
@@ -978,13 +1032,14 @@ export const ContestView: React.FC<ContestViewProps> = ({
               </div>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body,
       )}
 
       {/* Merit List / Results Modal */}
-      {resultContest && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 backdrop-blur-[2px]">
-          <div className="surface-card flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl">
+      {resultContest && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/55 p-3 backdrop-blur-[2px]">
+          <div className="surface-card flex max-h-[calc(100dvh-24px)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl">
             <div className="hero-surface flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-white">
               <div className="min-w-0">
                 <h3 className="text-base font-bold">{resultContest.title} — মেধাতালিকা</h3>
@@ -1009,14 +1064,16 @@ export const ContestView: React.FC<ContestViewProps> = ({
                     ছবি ডাউনলোড
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => void handleOpenPublishedPaper(resultContest)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-white/25"
-                >
-                  <FileText className="h-3.5 w-3.5" />
-                  প্রশ্ন ও উত্তর
-                </button>
+                {(resultContest.paperPublished || isAdmin) && (
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenPublishedPaper(resultContest)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-white/25"
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    প্রশ্ন ও উত্তর
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setResultContest(null)}
@@ -1026,12 +1083,14 @@ export const ContestView: React.FC<ContestViewProps> = ({
                 </button>
               </div>
             </div>
-            <div className="flex-1 overflow-y-auto p-4">
+            <div className="min-h-0 overflow-y-auto p-4">
               {loadingResults ? (
                 <p className="py-8 text-center text-sm text-[var(--color-ink-muted)]">লোড হচ্ছে...</p>
               ) : meritList.length === 0 ? (
                 <p className="py-8 text-center text-sm text-[var(--color-ink-muted)]">
-                  এখনো কোনো ফলাফল প্রকাশিত হয়নি।
+                  {resultContest.resultsPublished
+                    ? 'এই প্রতিযোগিতায় এখনো কোনো জমা পড়া উত্তরপত্র নেই।'
+                    : 'ফলাফল প্রক্রিয়াধীন — অ্যাডমিন অনলাইনে এলেই অথবা প্রস্তুতি শেষ হলেই মেধাতালিকা ও সনদপত্র এখানে দেখাবে।'}
                 </p>
               ) : (
                 <div className="space-y-2">
@@ -1062,6 +1121,16 @@ export const ContestView: React.FC<ContestViewProps> = ({
                           </div>
                           {isMe && (
                             <div className="mt-1 flex flex-wrap items-center justify-end gap-2">
+                              {myAttempts[resultContest.id]?.status === 'submitted' && (
+                                <button
+                                  type="button"
+                                  onClick={() => void openMyOmr(resultContest)}
+                                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--color-emerald-brand)] underline"
+                                >
+                                  <ClipboardList className="h-3 w-3" />
+                                  OMR (সঠিক উত্তরসহ)
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() =>
@@ -1097,7 +1166,8 @@ export const ContestView: React.FC<ContestViewProps> = ({
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
       {/* OMR Sheet Modal */}
@@ -1111,6 +1181,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
           answerKey={omrAnsKey}
           result={omrResult}
           optionLists={omrOptLists}
+          loading={omrLoading}
         />
       )}
 

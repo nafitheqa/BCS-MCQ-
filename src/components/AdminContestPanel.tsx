@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Award,
@@ -35,19 +36,23 @@ import {
   BN_OPTION_LABELS,
   dhakaInputToMs,
   formatDhakaDateTime,
+  formatDurationBn,
   formatPositionBn,
   formatScoreBn,
+  getContestDurationMinutes,
   msToDhakaInput,
   toBanglaDigits,
 } from '../lib/bangladesh';
 import {
   addLateRegistrationAdmin,
+  autoPublishDueContestsIfAdmin,
   buildContestShareUrl,
   computeAndPublishResultsAdmin,
   copyContestAsDraft,
   deleteContestAdmin,
   fetchContestAnswerKey,
   fetchContestAttemptsAdmin,
+  fetchContestExamBundle,
   fetchContestPaperAdmin,
   fetchContestRegistrationsAdmin,
   fetchContestResults,
@@ -55,6 +60,7 @@ import {
   markContestRepeatCreatedAdmin,
   restoreContestAdmin,
   saveContestDraftOrPublish,
+  setContestPaperPublishedAdmin,
   trashContestAdmin,
   updateContestDeadlineAdmin,
   updateRegistrationStatusAdmin,
@@ -127,6 +133,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
   const [description, setDescription] = useState('');
   const [type, setType] = useState<ContestType>('weekly');
   const [questionCount, setQuestionCount] = useState<30 | 50>(30);
+  const [durationMinutes, setDurationMinutes] = useState(30);
   const [marksPerQuestion, setMarksPerQuestion] = useState(1);
   const [negativeMark, setNegativeMark] = useState(0.5);
   const [startInput, setStartInput] = useState('');
@@ -167,6 +174,8 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
   const [paperModalItems, setPaperModalItems] = useState<ContestQuestionFull[]>([]);
   const [omrModalAttempt, setOmrModalAttempt] = useState<ContestAttempt | null>(null);
   const [omrModalAnsKey, setOmrModalAnsKey] = useState<{ idx: number; ans: number; exp: string }[]>([]);
+  const [omrModalOptLists, setOmrModalOptLists] = useState<string[][] | undefined>(undefined);
+  const [omrModalLoading, setOmrModalLoading] = useState(false);
   const [certModalEntry, setCertModalEntry] = useState<ContestResultEntry | null>(null);
 
   const activeContests = useMemo(
@@ -203,9 +212,9 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
       .slice(0, 60);
   }, [eligibleBank, bankCat, bankFilter]);
 
-  // Auto-repeat weekly helper when admin opens the panel
+  // Auto-repeat weekly & auto-publish due contest results when admin opens the panel
   useEffect(() => {
-    const checkRepeats = async () => {
+    const checkAutoTasks = async () => {
       const now = Date.now();
       for (const c of contests) {
         if (c.autoRepeatWeekly && c.status === 'published' && !c.nextRepeatCreated && now > c.endAtMs) {
@@ -220,8 +229,15 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
           break;
         }
       }
+      const published = await autoPublishDueContestsIfAdmin(contests);
+      if (published.length > 0) {
+        await onRefreshContests();
+        onToast(
+          `“${published[0]}”${published.length > 1 ? ` ও আরও ${published.length - 1}টি` : ''} — নির্ধারিত সময়ে ফলাফল, মেধাতালিকা ও সনদ স্বয়ংক্রিয়ভাবে প্রকাশিত হয়েছে!`,
+        );
+      }
     };
-    void checkRepeats();
+    void checkAutoTasks();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contests.length]);
 
@@ -239,6 +255,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
     setDescription('');
     setType('weekly');
     setQuestionCount(30);
+    setDurationMinutes(30);
     setMarksPerQuestion(1);
     setNegativeMark(0.5);
     setStartInput(msToDhakaInput(start));
@@ -259,6 +276,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
     setDescription(c.description || '');
     setType(c.type);
     setQuestionCount(c.questionCount);
+    setDurationMinutes(getContestDurationMinutes(c));
     setMarksPerQuestion(c.marksPerQuestion);
     setNegativeMark(c.negativeMark);
     setStartInput(msToDhakaInput(c.startAtMs));
@@ -387,6 +405,8 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
     }
     setSaving(true);
     try {
+      const existingContest = editingId ? contests.find((x) => x.id === editingId) : undefined;
+      const safeDuration = Math.max(1, Math.min(240, Math.round(durationMinutes || questionCount)));
       const saved = await saveContestDraftOrPublish(
         user.uid,
         {
@@ -396,6 +416,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
           type,
           status,
           questionCount,
+          durationMinutes: safeDuration,
           marksPerQuestion,
           negativeMark,
           startAtMs,
@@ -403,6 +424,8 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
           resultAtMs,
           regDeadlineMs,
           autoRepeatWeekly,
+          resultsPublished: existingContest ? existingContest.resultsPublished : false,
+          paperPublished: existingContest ? Boolean(existingContest.paperPublished) : false,
           questions: paperItems.map((it, i) => ({ ...it, idx: i })),
         },
         Boolean(editingId),
@@ -458,6 +481,31 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
     }
   };
 
+  const handleTogglePaperPublished = async (c: Contest) => {
+    const next = !c.paperPublished;
+    setSaving(true);
+    try {
+      await setContestPaperPublishedAdmin(c.id, next);
+      if (selected && selected.id === c.id) {
+        setSelected({
+          ...selected,
+          paperPublished: next,
+          paperPublishedAtMs: next ? Date.now() : selected.paperPublishedAtMs,
+        });
+      }
+      await onRefreshContests();
+      onToast(
+        next
+          ? 'প্রশ্নপত্র ও উত্তর সবার জন্য উন্মুক্ত করা হয়েছে — এখন সবাই ডাউনলোড করতে পারবে!'
+          : 'প্রশ্নপত্র ও উত্তর সবার কাছ থেকে লুকিয়ে রাখা হয়েছে।',
+      );
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'আপডেট করা যায়নি।');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const filteredCertResults = useMemo(() => {
     const term = certSearch.trim().toLowerCase();
     if (!term) return results;
@@ -473,15 +521,21 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
     if (!selected || attempts.length === 0) return;
     setZipProgress('OMR তৈরি হচ্ছে...');
     try {
-      const ansKey = selected.resultsPublished ? await fetchContestAnswerKey(selected.id) : [];
-      const optLists =
+      const isRevealed = selected.resultsPublished || Date.now() >= selected.resultAtMs;
+      const [ansKey, optLists] = await Promise.all([
+        isRevealed ? fetchContestAnswerKey(selected.id).catch(() => []) : Promise.resolve([]),
         paperModalItems.length === selected.questionCount
-          ? paperModalItems.map((p) => p.opts)
-          : undefined;
+          ? Promise.resolve(paperModalItems.map((p) => p.opts))
+          : fetchContestExamBundle(selected.id)
+              .then((bundle) =>
+                bundle.length === selected.questionCount ? bundle.map((b) => b.opts) : undefined,
+              )
+              .catch(() => undefined),
+      ]);
       await downloadAllOmrZip(
         selected,
         attempts,
-        selected.resultsPublished,
+        isRevealed,
         ansKey,
         results,
         optLists,
@@ -638,9 +692,19 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                             <Lock className="h-2.5 w-2.5" /> লককৃত
                           </span>
                         )}
+                        {c.resultsPublished && (
+                          <span className="inline-flex items-center gap-0.5 rounded bg-[var(--color-ok-bg)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--color-ok)]">
+                            ফলাফল প্রকাশিত
+                          </span>
+                        )}
+                        {c.paperPublished && (
+                          <span className="inline-flex items-center gap-0.5 rounded bg-[var(--color-emerald-tint)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--color-emerald-deep)]">
+                            প্রশ্নপত্র উন্মুক্ত
+                          </span>
+                        )}
                       </div>
                       <p className="mt-1 text-xs text-[var(--color-ink-muted)]">
-                        {CONTEST_TYPE_LABELS[c.type]} • {toBanglaDigits(c.questionCount)} প্রশ্ন (গোপন: {toBanglaDigits(c.secretCount)}, ব্যাংক: {toBanglaDigits(c.bankCount)}) • শুরু: {formatDhakaDateTime(c.startAtMs)}
+                        {CONTEST_TYPE_LABELS[c.type]} • {toBanglaDigits(c.questionCount)} প্রশ্ন • সময়: {formatDurationBn(getContestDurationMinutes(c))} (গোপন: {toBanglaDigits(c.secretCount)}, ব্যাংক: {toBanglaDigits(c.bankCount)}) • শুরু: {formatDhakaDateTime(c.startAtMs)}
                       </p>
                     </div>
                   </div>
@@ -855,12 +919,32 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
               <select
                 value={questionCount}
                 disabled={isLocked}
-                onChange={(e) => setQuestionCount(Number(e.target.value) === 50 ? 50 : 30)}
+                onChange={(e) => {
+                  const nextCount = Number(e.target.value) === 50 ? 50 : 30;
+                  setQuestionCount(nextCount);
+                  setDurationMinutes((prev) => (prev === 30 || prev === 50 ? nextCount : prev));
+                }}
                 className="w-full rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)] disabled:opacity-60"
               >
                 <option value={30}>৩০টি প্রশ্ন</option>
                 <option value={50}>৫০টি প্রশ্ন</option>
               </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold">পরীক্ষার সময়কাল (মিনিট)</label>
+              <input
+                type="number"
+                step="1"
+                min="1"
+                max="240"
+                disabled={isLocked}
+                value={durationMinutes}
+                onChange={(e) => setDurationMinutes(Number(e.target.value))}
+                className="w-full rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)] disabled:opacity-60"
+              />
+              <p className="mt-0.5 text-[10.5px] text-[var(--color-ink-muted)]">
+                পরীক্ষা চলার উইন্ডো বড় হলেও প্রতি পরীক্ষার্থী এই নির্দিষ্ট সময়ই পাবেন।
+              </p>
             </div>
             <div>
               <label className="mb-1 block text-xs font-bold">প্রতি প্রশ্নের মান</label>
@@ -1139,10 +1223,28 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
             <div>
               <h3 className="text-base font-bold text-[var(--color-ink)]">{selected.title}</h3>
               <p className="text-xs text-[var(--color-ink-muted)]">
-                নিবন্ধিত: {toBanglaDigits(registrations.length)} • অংশগ্রহণকারী: {toBanglaDigits(attempts.length)} • ফলাফল: {selected.resultsPublished ? 'প্রকাশিত' : 'গোপন'}
+                নিবন্ধিত: {toBanglaDigits(registrations.length)} • অংশগ্রহণকারী: {toBanglaDigits(attempts.length)} • ফলাফল:{' '}
+                {selected.resultsPublished ? 'প্রকাশিত' : 'নির্ধারিত সময়ে প্রকাশ হবে'} • প্রশ্নপত্র:{' '}
+                {selected.paperPublished ? 'সবার জন্য উন্মুক্ত' : 'শুধু অ্যাডমিন (লুকানো)'}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleTogglePaperPublished(selected)}
+                className={selected.paperPublished ? 'btn-primary' : 'btn-secondary'}
+              >
+                {selected.paperPublished ? (
+                  <>
+                    <Unlock className="h-3.5 w-3.5" /> প্রশ্নপত্র উন্মুক্ত ✓ (লুকান)
+                  </>
+                ) : (
+                  <>
+                    <Lock className="h-3.5 w-3.5" /> প্রশ্নপত্র সবার জন্য উন্মুক্ত করুন
+                  </>
+                )}
+              </button>
               <button
                 type="button"
                 onClick={() => void handleOpenPaper(selected)}
@@ -1499,11 +1601,32 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
                     <button
                       type="button"
                       onClick={async () => {
-                        const key = selected.resultsPublished
-                          ? await fetchContestAnswerKey(selected.id)
-                          : [];
-                        setOmrModalAnsKey(key);
+                        const isRevealed =
+                          selected.resultsPublished || Date.now() >= selected.resultAtMs;
                         setOmrModalAttempt(a);
+                        setOmrModalLoading(true);
+                        setOmrModalAnsKey([]);
+                        setOmrModalOptLists(
+                          paperModalItems.length === selected.questionCount
+                            ? paperModalItems.map((p) => p.opts)
+                            : undefined,
+                        );
+                        try {
+                          const [key, bundle] = await Promise.all([
+                            isRevealed
+                              ? fetchContestAnswerKey(selected.id).catch(() => [])
+                              : Promise.resolve([]),
+                            paperModalItems.length === selected.questionCount
+                              ? Promise.resolve([])
+                              : fetchContestExamBundle(selected.id).catch(() => []),
+                          ]);
+                          setOmrModalAnsKey(key);
+                          if (bundle.length === selected.questionCount) {
+                            setOmrModalOptLists(bundle.map((b) => b.opts));
+                          }
+                        } finally {
+                          setOmrModalLoading(false);
+                        }
                       }}
                       className="btn-secondary"
                     >
@@ -1548,50 +1671,55 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
           {/* RESULTS & CERTIFICATES */}
           {manageView === 'results' && (
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--color-canvas)] p-3">
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void handleComputeResults(false)}
-                    className="btn-secondary"
-                  >
-                    ফলাফল প্রস্তুত (নির্ধারিত সময়ে প্রকাশ)
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void handleComputeResults(true)}
-                    className="btn-primary"
-                  >
-                    <Award className="h-3.5 w-3.5" /> এখনই ফলাফল প্রকাশ করুন
-                  </button>
+              <div className="space-y-2 rounded-xl bg-[var(--color-canvas)] p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleComputeResults(false)}
+                      className="btn-secondary"
+                    >
+                      ফলাফল প্রস্তুত (নির্ধারিত সময়ে প্রকাশ)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleComputeResults(true)}
+                      className="btn-primary"
+                    >
+                      <Award className="h-3.5 w-3.5" /> এখনই ফলাফল প্রকাশ করুন
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={results.length === 0}
+                      onClick={() =>
+                        selected &&
+                        setPosterState({
+                          mode: 'merit',
+                          contest: selected,
+                          meritEntries: results,
+                        })
+                      }
+                      className="btn-secondary"
+                    >
+                      <ImageIcon className="h-3.5 w-3.5" /> মেধাতালিকা ছবি (FB)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={results.length === 0 || Boolean(zipProgress)}
+                      onClick={() => void handleAllCertsZip()}
+                      className="btn-brass"
+                    >
+                      <Download className="h-3.5 w-3.5" /> সকল সনদ (ZIP)
+                    </button>
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={results.length === 0}
-                    onClick={() =>
-                      selected &&
-                      setPosterState({
-                        mode: 'merit',
-                        contest: selected,
-                        meritEntries: results,
-                      })
-                    }
-                    className="btn-secondary"
-                  >
-                    <ImageIcon className="h-3.5 w-3.5" /> মেধাতালিকা ছবি (FB)
-                  </button>
-                  <button
-                    type="button"
-                    disabled={results.length === 0 || Boolean(zipProgress)}
-                    onClick={() => void handleAllCertsZip()}
-                    className="btn-brass"
-                  >
-                    <Download className="h-3.5 w-3.5" /> সকল সনদ (ZIP)
-                  </button>
-                </div>
+                <p className="text-[11px] leading-relaxed text-[var(--color-ink-muted)]">
+                  অ্যাপ খোলা থাকলেই নির্ধারিত সময়ে ফলাফল, মেধাতালিকা ও সনদ স্বয়ংক্রিয়ভাবে প্রকাশিত হবে। আপনি অফলাইনে থাকাকালীনও ইউজারদের ঠিক সময়ে দেখাতে চাইলে পরীক্ষা শেষে <strong>&ldquo;ফলাফল প্রস্তুত (নির্ধারিত সময়ে প্রকাশ)&rdquo;</strong> বাটনে ক্লিক করে রাখুন। আর প্রশ্নপত্র ও উত্তর শুধুমাত্র আপনি <strong>&ldquo;প্রশ্নপত্র সবার জন্য উন্মুক্ত করুন&rdquo;</strong> ক্লিক করলেই সবাই দেখতে ও ডাউনলোড করতে পারবে।
+                </p>
               </div>
 
               <div className="relative">
@@ -1646,14 +1774,11 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
           onClose={() => setOmrModalAttempt(null)}
           contest={selected}
           attempt={omrModalAttempt}
-          revealResults={selected.resultsPublished}
+          revealResults={selected.resultsPublished || Date.now() >= selected.resultAtMs}
           answerKey={omrModalAnsKey}
           result={results.find((r) => r.uid === omrModalAttempt.uid)}
-          optionLists={
-            paperModalItems.length === selected.questionCount
-              ? paperModalItems.map((p) => p.opts)
-              : undefined
-          }
+          optionLists={omrModalOptLists}
+          loading={omrModalLoading}
         />
       )}
       {selected && certModalEntry && (
@@ -1686,8 +1811,8 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
       )}
 
       {/* Safe Trash / Permanent Delete Confirmation Dialog */}
-      {pendingContestAction && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
+      {pendingContestAction && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
           <div className="surface-card w-full max-w-md rounded-2xl border border-[var(--color-line)] p-5 shadow-xl">
             <div className="flex items-start gap-3">
               <div
@@ -1744,7 +1869,8 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

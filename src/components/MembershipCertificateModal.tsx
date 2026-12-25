@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Award, Download, Loader2, Printer, ShieldCheck, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
@@ -55,12 +56,15 @@ export const MembershipCertificateModal: React.FC<MembershipCertificateModalProp
         if (!cancelled) setRendering(false);
       });
 
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => {
       cancelled = true;
+      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKey);
     };
   }, [open, user, username, onClose]);
@@ -89,9 +93,9 @@ export const MembershipCertificateModal: React.FC<MembershipCertificateModalProp
     }
   };
 
-  return (
+  const modalUi = (
     <div
-      className="cert-print-root fixed inset-0 z-50 flex items-center justify-center bg-[#071610]/70 backdrop-blur-[4px] p-3 sm:p-6"
+      className="cert-print-root fixed inset-0 z-[80] flex items-center justify-center bg-[#071610]/70 backdrop-blur-[4px] p-2.5 sm:p-5"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -99,7 +103,7 @@ export const MembershipCertificateModal: React.FC<MembershipCertificateModalProp
       aria-modal="true"
       aria-labelledby="cert-modal-title"
     >
-      <div className="animate-modal-enter relative flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-[0_28px_70px_-16px_rgba(7,22,16,0.5)]">
+      <div className="animate-modal-enter relative flex max-h-[calc(100dvh-20px)] sm:max-h-[calc(100dvh-40px)] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-[0_28px_70px_-16px_rgba(7,22,16,0.5)]">
         <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-5 py-3.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brass-tint border border-brass-line text-[#8a5b08]">
@@ -160,9 +164,9 @@ export const MembershipCertificateModal: React.FC<MembershipCertificateModalProp
           </div>
         </div>
 
-        <div className="overflow-y-auto bg-[#eceae2] dark:bg-[#0d1613] p-3 sm:p-6 flex-1 flex items-center justify-center">
+        <div className="min-h-0 overflow-y-auto bg-[#eceae2] dark:bg-[#0d1613] p-3 sm:p-5 flex items-center justify-center">
           {rendering || !certDataUrl ? (
-            <div className="flex flex-col items-center justify-center gap-2.5 py-20 text-xs font-medium text-ink-muted">
+            <div className="flex flex-col items-center justify-center gap-2.5 py-16 text-xs font-medium text-ink-muted">
               <Loader2 className="h-6 w-6 animate-spin text-emerald-brand" />
               <span>আপনার ব্যক্তিগত সদস্যপদ সনদ তৈরি হচ্ছে…</span>
             </div>
@@ -170,7 +174,7 @@ export const MembershipCertificateModal: React.FC<MembershipCertificateModalProp
             <img
               src={certDataUrl}
               alt="প্রজ্ঞাচর্চা Membership Certificate"
-              className="w-full max-w-[840px] h-auto rounded-xl shadow-[0_18px_45px_-12px_rgba(6,45,34,0.32)] border border-[#d6ccb4]"
+              className="max-h-[calc(100dvh-175px)] w-auto max-w-full rounded-xl border border-[#d6ccb4] object-contain shadow-[0_18px_45px_-12px_rgba(6,45,34,0.32)]"
             />
           )}
         </div>
@@ -184,4 +188,6 @@ export const MembershipCertificateModal: React.FC<MembershipCertificateModalProp
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalUi, document.body) : modalUi;
 };

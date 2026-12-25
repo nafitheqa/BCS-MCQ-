@@ -392,10 +392,10 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'title', 'description', 'type', 'status', 'trashedFromStatus', 'trashedAt',
-          'questionCount', 'marksPerQuestion',
+          'questionCount', 'durationMinutes', 'marksPerQuestion',
           'negativeMark', 'startAt', 'endAt', 'resultAt', 'regDeadline',
-          'resultsPublished', 'resultsPublishedAt', 'autoRepeatWeekly',
-          'secretCount', 'bankCount', 'copiedFromId', 'nextRepeatCreated',
+          'resultsPublished', 'resultsPublishedAt', 'paperPublished', 'paperPublishedAt',
+          'autoRepeatWeekly', 'secretCount', 'bankCount', 'copiedFromId', 'nextRepeatCreated',
           'createdBy', 'createdAt', 'updatedAt'
         ])
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 150
@@ -405,6 +405,7 @@ service cloud.firestore {
         && (!('trashedFromStatus' in data) || (data.trashedFromStatus is string && (data.trashedFromStatus in ['draft', 'published'])))
         && (!('trashedAt' in data) || data.trashedAt is timestamp)
         && data.questionCount is number && (data.questionCount == 30 || data.questionCount == 50)
+        && (!('durationMinutes' in data) || (data.durationMinutes is number && data.durationMinutes >= 1 && data.durationMinutes <= 240))
         && data.marksPerQuestion is number && data.marksPerQuestion > 0 && data.marksPerQuestion <= 10
         && data.negativeMark is number && data.negativeMark >= 0 && data.negativeMark <= 5
         && data.startAt is timestamp
@@ -413,6 +414,8 @@ service cloud.firestore {
         && data.regDeadline is timestamp
         && data.resultsPublished is bool
         && (!('resultsPublishedAt' in data) || data.resultsPublishedAt is timestamp)
+        && (!('paperPublished' in data) || data.paperPublished is bool)
+        && (!('paperPublishedAt' in data) || data.paperPublishedAt is timestamp)
         && data.autoRepeatWeekly is bool
         && data.secretCount is number && data.secretCount >= 0 && data.secretCount <= 50
         && data.bankCount is number && data.bankCount >= 0 && data.bankCount <= 50
@@ -1148,19 +1151,23 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'description', 'type', 'status', 'trashedFromStatus', 'trashedAt',
-          'questionCount', 'marksPerQuestion',
+          'questionCount', 'durationMinutes', 'marksPerQuestion',
           'negativeMark', 'startAt', 'endAt', 'resultAt', 'regDeadline',
-          'resultsPublished', 'resultsPublishedAt', 'autoRepeatWeekly',
-          'secretCount', 'bankCount', 'nextRepeatCreated', 'updatedAt'
+          'resultsPublished', 'resultsPublishedAt', 'paperPublished', 'paperPublishedAt',
+          'autoRepeatWeekly', 'secretCount', 'bankCount', 'nextRepeatCreated', 'updatedAt'
         ]);
       allow delete: if isValidId(contestId) && isAdmin();
 
-      // Exam questions WITHOUT answers/explanations (approved users strictly during live window or after results)
+      // Exam questions WITHOUT answers/explanations (approved users strictly during live window, after results, or when admin releases question paper)
       match /examBundle/{docId} {
         allow get: if isValidId(contestId)
           && docId == 'questions'
           && (
             isAdmin()
+            || (
+              get(/databases/$(database)/documents/contests/$(contestId)).data.status == 'published'
+              && get(/databases/$(database)/documents/contests/$(contestId)).data.paperPublished == true
+            )
             || (
               isSignedIn()
               && (
@@ -1188,12 +1195,16 @@ service cloud.firestore {
         allow delete: if isValidId(contestId) && isAdmin();
       }
 
-      // Answer Key & explanations (strictly locked until published OR scheduled resultAt)
+      // Answer Key & explanations (locked until published/resultAt for OMR checking, or when admin releases question paper)
       match /answerKey/{docId} {
         allow get: if isValidId(contestId)
           && docId == 'key'
           && (
             isAdmin()
+            || (
+              get(/databases/$(database)/documents/contests/$(contestId)).data.status == 'published'
+              && get(/databases/$(database)/documents/contests/$(contestId)).data.paperPublished == true
+            )
             || (
               isSignedIn()
               && (

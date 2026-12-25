@@ -3,6 +3,7 @@ import React from 'react';
 interface BlogMarkdownProps {
   content: string;
   fontScale?: 'sm' | 'md' | 'lg';
+  compact?: boolean;
 }
 
 function isSafeHttpsLink(url: string): boolean {
@@ -20,7 +21,7 @@ function isSafeHttpsLink(url: string): boolean {
  */
 function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
   const tokens: React.ReactNode[] = [];
-  const pattern = /(\[[^\]]+\]\(https:\/\/[^)\s]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
+  const pattern = /(\[[^\]]+\]\(https:\/\/[^)\s]+\)|\*\*[^*\n]+\*\*|`[^`\n]+`|\*[^*\n]+\*)/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let idx = 0;
@@ -41,6 +42,7 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
             href={linkMatch[2]}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
             className="font-semibold text-emerald-deep underline decoration-emerald-brand/60 underline-offset-2 hover:decoration-emerald-brand"
           >
             {linkMatch[1]}
@@ -87,6 +89,7 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
 export const BlogMarkdown: React.FC<BlogMarkdownProps> = ({
   content,
   fontScale = 'md',
+  compact = false,
 }) => {
   const sizeClass =
     fontScale === 'sm'
@@ -266,5 +269,11 @@ export const BlogMarkdown: React.FC<BlogMarkdownProps> = ({
     );
   }
 
-  return <div className={`space-y-3.5 ${sizeClass}`}>{blocks}</div>;
+  return (
+    <div
+      className={`${compact ? 'space-y-2.5' : 'space-y-4'} font-['Noto_Serif_Bengali','Noto_Sans_Bengali',serif] ${sizeClass}`}
+    >
+      {blocks}
+    </div>
+  );
 };

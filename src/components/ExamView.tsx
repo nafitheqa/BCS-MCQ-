@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -1052,9 +1053,9 @@ export const ExamView: React.FC<ExamViewProps> = ({
         </section>
 
         {/* Result Card Preview Modal */}
-        {cardPreview && (
+        {cardPreview && typeof document !== 'undefined' && createPortal(
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-6 backdrop-blur-[2px]"
+            className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-2.5 sm:p-5 backdrop-blur-[2px]"
             role="dialog"
             aria-modal="true"
             aria-label="রেজাল্ট কার্ড প্রিভিউ"
@@ -1062,7 +1063,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
               if (e.target === e.currentTarget) setCardPreview(null);
             }}
           >
-            <div className="animate-modal-enter surface-card flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl">
+            <div className="animate-modal-enter surface-card flex max-h-[calc(100dvh-20px)] sm:max-h-[calc(100dvh-40px)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-3">
                 <div className="min-w-0">
                   <h4 className="truncate text-sm font-bold text-ink">
@@ -1102,15 +1103,16 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   </button>
                 </div>
               </div>
-              <div className="flex-1 overflow-y-auto bg-[#eceae2] dark:bg-[#0d1613] p-3 sm:p-5 flex items-center justify-center">
+              <div className="min-h-0 overflow-y-auto bg-[#eceae2] dark:bg-[#0d1613] p-3 sm:p-5 flex items-center justify-center">
                 <img
                   src={cardPreview.url}
                   alt="রেজাল্ট কার্ড প্রিভিউ"
-                  className="max-h-[72vh] w-full max-w-[540px] object-contain rounded-xl border border-line shadow-lg"
+                  className="max-h-[calc(100dvh-165px)] w-auto max-w-[540px] object-contain rounded-xl border border-line shadow-lg"
                 />
               </div>
             </div>
-          </div>
+          </div>,
+          document.body,
         )}
 
         <SocialShareModal

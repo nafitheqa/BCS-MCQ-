@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   CheckCircle2,
@@ -1957,9 +1958,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
       </section>
 
       {/* Admin Two-Party Deletion Request Modal */}
-      {deleteReqTicket && (
+      {deleteReqTicket && typeof document !== 'undefined' && createPortal(
         <div
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#071610]/60 p-4"
+          className="no-print fixed inset-0 z-[80] flex items-center justify-center bg-[#071610]/60 p-4"
           role="dialog"
           aria-modal="true"
         >
@@ -2021,7 +2022,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

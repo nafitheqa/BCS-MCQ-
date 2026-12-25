@@ -91,6 +91,35 @@ function wrapTextLines(
   return lines;
 }
 
+function drawGuideOptionBadge(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  letter: string,
+  filled: boolean,
+  fillColor = '#0b4634',
+): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  if (filled) {
+    ctx.fillStyle = fillColor;
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+  } else {
+    ctx.strokeStyle = '#1c1917';
+    ctx.lineWidth = 1.65;
+    ctx.stroke();
+    ctx.fillStyle = '#1c1917';
+  }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 ${Math.round(radius * 1.18)}px "Noto Sans Bengali", sans-serif`;
+  ctx.fillText(letter, cx, cy + 1);
+  ctx.restore();
+}
+
 function paintCreamPaperAndWatermark(
   ctx: CanvasRenderingContext2D,
   W: number,
@@ -200,9 +229,11 @@ function renderCoverDataUrl(
   answerKeyMode: boolean,
 ): string {
   const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
+  const scale = 1.25;
+  canvas.width = Math.round(W * scale);
+  canvas.height = Math.round(H * scale);
   const ctx = canvas.getContext('2d')!;
+  ctx.scale(scale, scale);
 
   paintCreamPaperAndWatermark(ctx, W, H);
 
@@ -364,9 +395,11 @@ export async function downloadGuideBookPdf(
   doc.addImage(coverUrl, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
 
   const pageCanvas = document.createElement('canvas');
-  pageCanvas.width = W;
-  pageCanvas.height = H;
+  const pageScale = 1.25;
+  pageCanvas.width = Math.round(W * pageScale);
+  pageCanvas.height = Math.round(H * pageScale);
   const ctx = pageCanvas.getContext('2d')!;
+  ctx.scale(pageScale, pageScale);
 
   let currentPageNum = 1; // cover was page 1
   let col = 0; // 0 = left, 1 = right
@@ -402,7 +435,7 @@ export async function downloadGuideBookPdf(
   };
 
   const commitCurrentPage = async (label: string) => {
-    const jpg = pageCanvas.toDataURL('image/jpeg', 0.89);
+    const jpg = pageCanvas.toDataURL('image/jpeg', 0.93);
     doc.addPage('a4', 'portrait');
     doc.addImage(jpg, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
     onProgress?.(currentPageNum, label);
@@ -495,31 +528,33 @@ export async function downloadGuideBookPdf(
       let optBlockH = 0;
       const optWrapped: string[][] = [];
       if (useTwoColOpts) {
-        const subW = (colW - 32) / 2;
+        const subW = (colW - 58) / 2;
         for (let oi = 0; oi < cleanOpts.length; oi += 2) {
-          const leftL = wrapTextLines(ctx, `${OPTION_LETTERS[oi]}) ${cleanOpts[oi]}`, subW);
+          const leftL = wrapTextLines(ctx, cleanOpts[oi], subW);
           const rightL = cleanOpts[oi + 1]
-            ? wrapTextLines(ctx, `${OPTION_LETTERS[oi + 1]}) ${cleanOpts[oi + 1]}`, subW)
+            ? wrapTextLines(ctx, cleanOpts[oi + 1], subW)
             : [];
           optWrapped.push(leftL, rightL);
-          optBlockH += Math.max(leftL.length, rightL.length) * 28;
+          optBlockH += Math.max(leftL.length, rightL.length) * 28 + 2;
         }
       } else {
-        cleanOpts.forEach((opt, oi) => {
-          const ls = wrapTextLines(ctx, `${OPTION_LETTERS[oi]}) ${opt}`, colW - 28);
+        cleanOpts.forEach((opt) => {
+          const ls = wrapTextLines(ctx, opt, colW - 54);
           optWrapped.push(ls);
-          optBlockH += ls.length * 28;
+          optBlockH += ls.length * 28 + 2;
         });
       }
+
+      const inlineAnsH = !answerKeyMode ? 28 : 0;
 
       let expLines: string[] = [];
       if (!answerKeyMode && showExp && item.exp) {
         ctx.font = '500 18px "Noto Sans Bengali", sans-serif';
-        expLines = wrapTextLines(ctx, `ব্যাখ্যা: ${formatBookText(item.exp)}`, colW - 44);
+        expLines = wrapTextLines(ctx, formatBookText(item.exp), colW - 44);
       }
 
-      const expBoxH = expLines.length > 0 ? expLines.length * 24 + 22 : 0;
-      const blockH = qLines.length * 30 + optBlockH + expBoxH + 24;
+      const expBoxH = expLines.length > 0 ? expLines.length * 24 + 36 : 0;
+      const blockH = qLines.length * 30 + optBlockH + inlineAnsH + expBoxH + 22;
 
       await advanceColumnOrPage(
         blockH,
@@ -539,68 +574,129 @@ export async function downloadGuideBookPdf(
       });
       y += 4;
 
-      // Draw Options
+      // Draw Options with authentic circled Bangla badges
+      const badgeR = 11.5;
       if (useTwoColOpts) {
-        const subW = (colW - 32) / 2;
+        const subW = (colW - 58) / 2;
+        const col2Offset = 28 + subW + 24;
         for (let oi = 0; oi < cleanOpts.length; oi += 2) {
           const leftLines = optWrapped[oi] || [];
           const rightLines = optWrapped[oi + 1] || [];
           const leftCorrect = !answerKeyMode && oi === item.ans;
           const rightCorrect = !answerKeyMode && oi + 1 === item.ans;
 
+          drawGuideOptionBadge(
+            ctx,
+            x + 22,
+            y + 13,
+            badgeR,
+            OPTION_LETTERS[oi],
+            leftCorrect,
+            '#0b4634',
+          );
           ctx.fillStyle = leftCorrect ? '#0b4634' : '#292524';
           ctx.font = leftCorrect
             ? '700 20px "Noto Sans Bengali", sans-serif'
             : '500 20px "Noto Sans Bengali", sans-serif';
           leftLines.forEach((ln, li) => {
-            const suffix = leftCorrect && li === leftLines.length - 1 ? ' ✓' : '';
-            ctx.fillText(`${ln}${suffix}`, x + 16, y + 20 + li * 28);
+            ctx.fillText(ln, x + 40, y + 20 + li * 28);
           });
 
           if (rightLines.length > 0) {
+            drawGuideOptionBadge(
+              ctx,
+              x + col2Offset,
+              y + 13,
+              badgeR,
+              OPTION_LETTERS[oi + 1],
+              rightCorrect,
+              '#0b4634',
+            );
             ctx.fillStyle = rightCorrect ? '#0b4634' : '#292524';
             ctx.font = rightCorrect
               ? '700 20px "Noto Sans Bengali", sans-serif'
               : '500 20px "Noto Sans Bengali", sans-serif';
             rightLines.forEach((ln, li) => {
-              const suffix = rightCorrect && li === rightLines.length - 1 ? ' ✓' : '';
-              ctx.fillText(`${ln}${suffix}`, x + 24 + subW, y + 20 + li * 28);
+              ctx.fillText(ln, x + col2Offset + 18, y + 20 + li * 28);
             });
           }
 
-          y += Math.max(leftLines.length, rightLines.length) * 28;
+          y += Math.max(leftLines.length, rightLines.length) * 28 + 2;
         }
       } else {
         cleanOpts.forEach((_, oi) => {
           const ls = optWrapped[oi] || [];
           const isCorrect = !answerKeyMode && oi === item.ans;
+          drawGuideOptionBadge(
+            ctx,
+            x + 22,
+            y + 13,
+            badgeR,
+            OPTION_LETTERS[oi],
+            isCorrect,
+            '#0b4634',
+          );
           ctx.fillStyle = isCorrect ? '#0b4634' : '#292524';
           ctx.font = isCorrect
             ? '700 20px "Noto Sans Bengali", sans-serif'
             : '500 20px "Noto Sans Bengali", sans-serif';
-          ls.forEach((ln, li) => {
-            const suffix = isCorrect && li === ls.length - 1 ? ' ✓' : '';
-            ctx.fillText(`${ln}${suffix}`, x + 16, y + 20);
+          ls.forEach((ln) => {
+            ctx.fillText(ln, x + 40, y + 20);
             y += 28;
           });
+          y += 2;
         });
       }
 
-      // Draw Explanation Box
+      // Inline right-aligned "উত্তর : ●" badge (when answers are shown inline)
+      if (!answerKeyMode) {
+        const rightLabelX = x + colW - 36;
+        ctx.fillStyle = '#1c1917';
+        ctx.textAlign = 'right';
+        ctx.font = '700 18.5px "Noto Sans Bengali", sans-serif';
+        ctx.fillText('উত্তর:', rightLabelX - 18, y + 18);
+        drawGuideOptionBadge(
+          ctx,
+          rightLabelX + 4,
+          y + 12,
+          12,
+          OPTION_LETTERS[item.ans] || '—',
+          true,
+          '#1c1917',
+        );
+        ctx.textAlign = 'left';
+        y += 26;
+      }
+
+      // Draw Explanation Box with dark "ব্যাখ্যা" pill badge
       if (expLines.length > 0) {
-        y += 6;
-        const boxH = expLines.length * 24 + 14;
-        ctx.fillStyle = 'rgba(239, 232, 211, 0.85)';
+        y += 4;
+        const boxH = expLines.length * 24 + 34;
+        ctx.fillStyle = 'rgba(239, 232, 211, 0.92)';
         ctx.fillRect(x + 14, y, colW - 18, boxH);
-        ctx.strokeStyle = '#d6cab0';
+        ctx.strokeStyle = '#c8ba98';
         ctx.lineWidth = 1.4;
         ctx.strokeRect(x + 14, y, colW - 18, boxH);
 
+        ctx.fillStyle = '#1c1917';
+        ctx.fillRect(x + 14, y, 4, boxH);
+
+        // Dark pill "ব্যাখ্যা"
+        ctx.fillStyle = '#1c1917';
+        ctx.fillRect(x + 24, y + 7, 66, 22);
+        ctx.fillStyle = '#f7f2e3';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '700 14.5px "Noto Sans Bengali", sans-serif';
+        ctx.fillText('ব্যাখ্যা', x + 57, y + 18);
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
         ctx.fillStyle = '#292524';
         ctx.font = '500 18px "Noto Sans Bengali", sans-serif';
-        let ey = y + 22;
+        let ey = y + 48;
         expLines.forEach((ln) => {
-          ctx.fillText(ln, x + 26, ey);
+          ctx.fillText(ln, x + 24, ey);
           ey += 24;
         });
         y += boxH;

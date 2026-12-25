@@ -53,8 +53,6 @@ import { ContestCountdownBanner } from './ContestCountdownBanner';
 import { DailyChallengeCard } from './DailyChallengeCard';
 import { FlashcardModal } from './FlashcardModal';
 import { MathShortcutModal } from './MathShortcutModal';
-import { AnimationGalleryModal } from './AnimationGalleryModal';
-import { BlogModal } from './BlogModal';
 import { MathText } from './MathText';
 import type {
   ConfirmModalState,
@@ -96,6 +94,8 @@ interface LibraryViewProps {
   userStats: UserStats;
   userRank: number | null;
   onGoContest: (contestId?: string) => void;
+  onOpenAnimations: () => void;
+  onOpenBlog: () => void;
   highlightQuestionRequest?: { questionId: string; nonce: number } | null;
   bookmarkedIds: string[];
   onToggleBookmark: (id: string) => void;
@@ -149,6 +149,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   userStats,
   userRank,
   onGoContest,
+  onOpenAnimations,
+  onOpenBlog,
   highlightQuestionRequest,
   bookmarkedIds,
   onToggleBookmark,
@@ -172,23 +174,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [flashcardsOpen, setFlashcardsOpen] = useState(false);
   const [mathShortcutsOpen, setMathShortcutsOpen] = useState(false);
-  const [animationsOpen, setAnimationsOpen] = useState(false);
-  const [initialBlogSlug, setInitialBlogSlug] = useState<string | null>(() => {
-    try {
-      const val = new URL(window.location.href).searchParams.get('post');
-      return val && val.trim() ? val.trim() : null;
-    } catch {
-      return null;
-    }
-  });
-  const [blogOpen, setBlogOpen] = useState<boolean>(() => {
-    try {
-      const val = new URL(window.location.href).searchParams.get('post');
-      return Boolean(val && val.trim());
-    } catch {
-      return false;
-    }
-  });
   const [onlyBookmarked, setOnlyBookmarked] = useState(false);
   const [hideAnswers, setHideAnswers] = useState(false);
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
@@ -353,7 +338,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       setEditError('');
     };
 
-    if (original.src === 'sheet' && !hasScript) {
+    if (original.src === 'sheet' && !hasScript && !sheetsConnected) {
       onConfirm({
         message:
           'Sheet-এ লেখার setup নেই, তাই পরের sync-এ এই বদল ফিরে যেতে পারে। তবুও save করবেন?',
@@ -567,7 +552,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setAnimationsOpen(true)}
+              onClick={onOpenAnimations}
               className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
             >
               <Film className="h-4 w-4 shrink-0 text-brass" />
@@ -578,7 +563,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setBlogOpen(true)}
+              onClick={onOpenBlog}
               className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-line bg-canvas/70 sm:bg-surface px-2 py-2.5 sm:px-3.5 sm:py-2 text-ink transition-all hover:border-emerald-brand/70 hover:bg-emerald-tint/50 active:scale-[0.97] cursor-pointer"
             >
               <Newspaper className="h-4 w-4 shrink-0 text-emerald-brand" />
@@ -1405,23 +1390,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         onClose={() => setMathShortcutsOpen(false)}
         onToast={onToast}
         isAdmin={isAdmin}
-      />
-      {/* Educational HTML Animation Gallery & Video Player Modal */}
-      <AnimationGalleryModal
-        open={animationsOpen}
-        onClose={() => setAnimationsOpen(false)}
-        onToast={onToast}
-        isAdmin={isAdmin}
-      />
-      {/* Modern Blog Feed, Reader & Admin Editor Modal */}
-      <BlogModal
-        open={blogOpen}
-        onClose={() => setBlogOpen(false)}
-        onToast={onToast}
-        isAdmin={isAdmin}
-        currentUserId={currentUserId}
-        initialPostSlug={initialBlogSlug}
-        onClearInitialPostSlug={() => setInitialBlogSlug(null)}
       />
     </div>
   );

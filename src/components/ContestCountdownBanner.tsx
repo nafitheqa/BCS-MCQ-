@@ -303,7 +303,7 @@ export const ContestCountdownBanner: React.FC<ContestCountdownBannerProps> = ({
               </div>
               <h3 className="mt-2 text-base font-bold text-white">
                 {targetContest
-                  ? `${targetContest.title} — ফলাফল ও প্রশ্নপত্র দেখুন`
+                  ? `${targetContest.title} — ${targetContest.paperPublished ? 'ফলাফল ও প্রশ্নপত্র দেখুন' : 'ফলাফল দেখুন'}`
                   : loaded
                     ? 'সাপ্তাহিক ও বিশেষ প্রতিযোগিতায় অংশ নিন'
                     : 'প্রতিযোগিতার সময়সূচি লোড হচ্ছে…'}

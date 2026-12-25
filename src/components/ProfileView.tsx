@@ -430,7 +430,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       }}
                       autoFocus
                       maxLength={24}
-                      placeholder="rafi_bcs (a-z, 0-9, _)"
+                      placeholder="your_username (a-z, 0-9, _)"
                       className="w-full rounded-xl border border-white/25 bg-white/15 pl-8 pr-3 py-1.5 text-sm font-semibold text-white placeholder-white/55 focus:border-[#f0d07a] focus:outline-none"
                     />
                   </div>

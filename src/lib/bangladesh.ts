@@ -141,6 +141,39 @@ export function formatScoreBn(score: number): string {
 }
 
 /**
+ * Resolves the candidate exam duration in minutes.
+ * Prefers explicit `durationMinutes` when configured; otherwise falls back to
+ * `(endAtMs - startAtMs)` for standard short exams (<= 120 min), or defaults
+ * cleanly to `questionCount` min (30 / 50) when the contest window spans hours.
+ */
+export function getContestDurationMinutes(contest: {
+  durationMinutes?: number;
+  startAtMs: number;
+  endAtMs: number;
+  questionCount?: number;
+}): number {
+  if (typeof contest.durationMinutes === 'number' && Number.isFinite(contest.durationMinutes) && contest.durationMinutes > 0) {
+    return Math.round(contest.durationMinutes);
+  }
+  const windowMin = Math.max(1, Math.round((contest.endAtMs - contest.startAtMs) / 60000));
+  if (windowMin <= 120) return windowMin;
+  return contest.questionCount || 30;
+}
+
+/**
+ * Formats minutes into clean Bengali duration (uses ঘণ্টা + মিনিট when > 120 min).
+ */
+export function formatDurationBn(minutes: number): string {
+  const mins = Math.max(1, Math.round(minutes));
+  if (mins <= 120) return `${toBanglaDigits(mins)} মিনিট`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem === 0
+    ? `${toBanglaDigits(hrs)} ঘণ্টা`
+    : `${toBanglaDigits(hrs)} ঘণ্টা ${toBanglaDigits(rem)} মিনিট`;
+}
+
+/**
  * Deterministic hash (FNV-1a 32-bit) for stable per-user shuffling & set code assignment.
  */
 export function hashString(str: string): number {

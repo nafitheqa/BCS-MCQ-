@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -18,7 +19,9 @@ import type {
 import {
   BN_OPTION_LABELS,
   buildContestLayout,
+  formatDurationBn,
   formatScoreBn,
+  getContestDurationMinutes,
   toBanglaDigits,
 } from '../lib/bangladesh';
 import {
@@ -56,8 +59,18 @@ export const ContestExamRunner: React.FC<ContestExamRunnerProps> = ({
   );
   const [loading, setLoading] = useState(false);
   const [savingKey, setSavingKey] = useState<string | null>(null);
+  const durationMinutes = getContestDurationMinutes(contest);
+  const getAttemptDeadlineMs = useCallback(
+    (att?: ContestAttempt | null) => {
+      if (att?.startedAtMs) {
+        return Math.min(contest.endAtMs, att.startedAtMs + durationMinutes * 60_000);
+      }
+      return Math.min(contest.endAtMs, Date.now() + durationMinutes * 60_000);
+    },
+    [contest.endAtMs, durationMinutes],
+  );
   const [remainingSec, setRemainingSec] = useState(() =>
-    Math.max(0, Math.floor((contest.endAtMs - Date.now()) / 1000)),
+    Math.max(0, Math.floor((getAttemptDeadlineMs(existingAttempt) - Date.now()) / 1000)),
   );
   const [warnings, setWarnings] = useState(existingAttempt?.tabWarnings || 0);
   const [warningModalOpen, setWarningModalOpen] = useState(false);
@@ -136,15 +149,18 @@ export const ContestExamRunner: React.FC<ContestExamRunnerProps> = ({
   // Countdown timer
   useEffect(() => {
     if (!attempt || attempt.status !== 'in_progress') return;
-    const id = window.setInterval(() => {
-      const left = Math.max(0, Math.floor((contest.endAtMs - Date.now()) / 1000));
+    const deadlineMs = getAttemptDeadlineMs(attempt);
+    const updateLeft = () => {
+      const left = Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000));
       setRemainingSec(left);
       if (left <= 0 && !submittedRef.current) {
         void doSubmit('auto_timeout');
       }
-    }, 1000);
+    };
+    updateLeft();
+    const id = window.setInterval(updateLeft, 1000);
     return () => window.clearInterval(id);
-  }, [attempt, contest.endAtMs, doSubmit]);
+  }, [attempt, getAttemptDeadlineMs, doSubmit]);
 
   // Anti-cheat tab / app leave detection: warn once, auto-submit on 2nd leave
   useEffect(() => {
@@ -242,9 +258,9 @@ export const ContestExamRunner: React.FC<ContestExamRunnerProps> = ({
 
   // Rules Gate before entering live exam
   if (!attempt || questions.length === 0) {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-canvas)] p-4">
-        <div className="surface-card w-full max-w-lg overflow-hidden rounded-2xl">
+    const gateUi = (
+      <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-[var(--color-canvas)] p-4">
+        <div className="surface-card my-auto w-full max-w-lg overflow-hidden rounded-2xl">
           <div className="hero-surface px-5 py-4 text-white">
             <h2 className="text-lg font-bold">{contest.title}</h2>
             <p className="mt-0.5 text-xs text-white/80">
@@ -259,6 +275,7 @@ export const ContestExamRunner: React.FC<ContestExamRunnerProps> = ({
               </div>
               <ul className="list-disc space-y-1 pl-4">
                 <li>একজন পরীক্ষার্থী মাত্র একবার অংশগ্রহণ করতে পারবেন।</li>
+                <li>পরীক্ষার নির্ধারিত সময়: <strong>{formatDurationBn(durationMinutes)}</strong> ({toBanglaDigits(contest.questionCount)}টি প্রশ্ন)।</li>
                 <li>প্রতিটি প্রশ্নের মান {formatScoreBn(contest.marksPerQuestion)} ও ভুল উত্তরে কাটা যাবে {formatScoreBn(contest.negativeMark)} নম্বর।</li>
                 <li>প্রতিটি উত্তর ক্লিক করার সাথে সাথে স্বয়ংক্রিয়ভাবে সংরক্ষিত হবে।</li>
                 <li>
@@ -301,10 +318,11 @@ export const ContestExamRunner: React.FC<ContestExamRunnerProps> = ({
         </div>
       </div>
     );
+    return typeof document !== 'undefined' ? createPortal(gateUi, document.body) : gateUi;
   }
 
-  return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[var(--color-canvas)]">
+  const examUi = (
+    <div className="fixed inset-0 z-[80] flex flex-col bg-[var(--color-canvas)]">
       {/* Sticky Exam Top Bar */}
       <header className="sticky top-0 z-20 border-b border-[var(--color-line)] bg-surface/95 px-3 py-2.5 shadow-sm backdrop-blur sm:px-5">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2">
@@ -490,4 +508,6 @@ export const ContestExamRunner: React.FC<ContestExamRunnerProps> = ({
       )}
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(examUi, document.body) : examUi;
 };

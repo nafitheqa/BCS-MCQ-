@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   Film,
@@ -13,7 +12,6 @@ import {
   RotateCcw,
   Trash2,
   Upload,
-  X,
 } from 'lucide-react';
 import { toBanglaDigits } from '../lib/bangladesh';
 import {
@@ -149,6 +147,7 @@ export const AnimationGalleryModal: React.FC<AnimationGalleryModalProps> = ({
     setPlayingHtml('');
     setPayloadError(null);
     setReplayKey((k) => k + 1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
 
     if (item.sourceType === 'url') {
       return;
@@ -337,131 +336,123 @@ export const AnimationGalleryModal: React.FC<AnimationGalleryModalProps> = ({
 
   if (!open) return null;
 
-  return createPortal(
+  return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-[#061811]/85 p-2 sm:p-5 backdrop-blur-sm"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) handleCloseAll();
-      }}
+      ref={playerContainerRef}
       onContextMenu={(e) => e.preventDefault()}
-      role="dialog"
-      aria-modal="true"
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-[70] flex h-screen w-screen flex-col bg-[#0b1612]'
+          : 'animate-soft-enter mx-auto w-full max-w-5xl space-y-4 pb-8'
+      }
     >
+      {/* Header */}
       <div
-        ref={playerContainerRef}
-        className={`animate-modal-enter flex w-full flex-col overflow-hidden border border-brass-line bg-surface shadow-2xl ${
-          isFullscreen
-            ? 'h-full max-h-none max-w-none rounded-none border-0'
-            : playingItem
-              ? 'h-[90vh] max-h-[92vh] max-w-4xl rounded-2xl'
-              : 'max-h-[92vh] max-w-3xl rounded-2xl'
+        className={`flex items-center justify-between gap-2 border-b-2 border-brass bg-emerald-deep px-3.5 sm:px-5 py-3 text-white shrink-0 ${
+          isFullscreen ? 'rounded-none' : 'rounded-2xl shadow-sm'
         }`}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b border-line bg-emerald-deep px-4 sm:px-5 py-3 text-white shrink-0">
-          {playingItem ? (
-            <>
-              <div className="flex items-center gap-2 min-w-0">
-                <button
-                  type="button"
-                  onClick={handleBackToGallery}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-white/10 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-white/20 cursor-pointer"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">গ্যালারি</span>
-                </button>
-                <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-bold truncate">
-                    {playingItem.title}
-                  </h3>
-                  <p className="text-[11px] text-white/75 truncate">{playingItem.topic}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setReplayKey((k) => k + 1)}
-                  title="পুনরায় দেখুন"
-                  aria-label="পুনরায় দেখুন"
-                  className="inline-flex items-center gap-1 rounded-xl bg-white/10 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-white/20 cursor-pointer"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">রিপ্লে</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleToggleFullscreen()}
-                  title={isFullscreen ? 'ফুলস্ক্রিন বন্ধ করুন' : 'ফুলস্ক্রিন'}
-                  aria-label={isFullscreen ? 'ফুলস্ক্রিন বন্ধ করুন' : 'ফুলস্ক্রিন'}
-                  className="rounded-lg p-1.5 text-white/85 hover:bg-white/15 hover:text-white cursor-pointer"
-                >
-                  {isFullscreen ? (
-                    <Minimize2 className="h-4 w-4" />
-                  ) : (
-                    <Maximize2 className="h-4 w-4" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCloseAll}
-                  aria-label="বন্ধ করুন"
-                  className="rounded-lg p-1.5 text-white/85 hover:bg-white/15 hover:text-white cursor-pointer"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brass text-[#11221c]">
-                  <Film className="h-5 w-5" />
-                </span>
-                <div className="min-w-0">
-                  <h3 className="text-base font-bold truncate">অ্যানিমেশন ক্লাস</h3>
-                  <p className="text-[11.5px] text-white/80 truncate">
-                    সহজে বোঝার জন্য ইন্টারেক্টিভ অ্যানিমেশন ও ভিজ্যুয়াল লেসন
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={openAddForm}
-                    className="inline-flex items-center gap-1 rounded-xl bg-brass px-3 py-1.5 text-xs font-bold text-[#11221c] transition hover:opacity-90 cursor-pointer"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>নতুন</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => void loadList()}
-                  disabled={loading}
-                  aria-label="রিফ্রেশ করুন"
-                  title="রিফ্রেশ করুন"
-                  className="rounded-lg p-1.5 text-white/80 hover:bg-white/10 hover:text-white disabled:opacity-50 cursor-pointer"
-                >
-                  <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCloseAll}
-                  aria-label="বন্ধ করুন"
-                  className="rounded-lg p-1.5 text-white/80 hover:bg-white/10 hover:text-white cursor-pointer"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* Video-Style Sandboxed Player Body */}
         {playingItem ? (
+          <>
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={handleBackToGallery}
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-white/10 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-white/20 cursor-pointer"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">গ্যালারি</span>
+              </button>
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-bold truncate">
+                  {playingItem.title}
+                </h2>
+                <p className="text-[11px] text-white/75 truncate">{playingItem.topic}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setReplayKey((k) => k + 1)}
+                title="পুনরায় দেখুন"
+                aria-label="পুনরায় দেখুন"
+                className="inline-flex items-center gap-1 rounded-xl bg-white/10 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-white/20 cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">রিপ্লে</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleToggleFullscreen()}
+                title={isFullscreen ? 'ফুলস্ক্রিন বন্ধ করুন' : 'ফুলস্ক্রিন'}
+                aria-label={isFullscreen ? 'ফুলস্ক্রিন বন্ধ করুন' : 'ফুলস্ক্রিন'}
+                className="rounded-lg p-1.5 text-white/85 hover:bg-white/15 hover:text-white cursor-pointer"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="h-4 w-4" />
+                ) : (
+                  <Maximize2 className="h-4 w-4" />
+                )}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={handleCloseAll}
+                aria-label="প্রশ্নব্যাংকে ফিরুন"
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-white/10 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-white/20 cursor-pointer"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">প্রশ্নব্যাংক</span>
+              </button>
+              <span className="hidden sm:flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brass text-[#11221c]">
+                <Film className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-bold truncate">অ্যানিমেশন ক্লাস</h2>
+                <p className="hidden sm:block text-[11.5px] text-white/80 truncate">
+                  সহজে বোঝার জন্য ইন্টারেক্টিভ অ্যানিমেশন ও ভিজ্যুয়াল লেসন
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={openAddForm}
+                  className="inline-flex items-center gap-1 rounded-xl bg-brass px-3 py-1.5 text-xs font-bold text-[#11221c] transition hover:opacity-90 cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>নতুন</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void loadList()}
+                disabled={loading}
+                aria-label="রিফ্রেশ করুন"
+                title="রিফ্রেশ করুন"
+                className="rounded-lg p-1.5 text-white/80 hover:bg-white/10 hover:text-white disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Video-Style Sandboxed Player Body */}
+      {playingItem ? (
+        <div className={isFullscreen ? 'flex flex-1 flex-col min-h-0' : 'space-y-3'}>
           <div
-            className="relative flex-1 bg-[#0b1612] overflow-hidden select-none"
+            className={`relative bg-[#0b1612] overflow-hidden select-none ${
+              isFullscreen
+                ? 'flex-1 w-full'
+                : 'h-[68vh] min-h-[420px] max-h-[760px] w-full rounded-2xl border border-brass-line shadow-sm'
+            }`}
             onContextMenu={(e) => e.preventDefault()}
           >
             {loadingPayload ? (
@@ -509,30 +500,37 @@ export const AnimationGalleryModal: React.FC<AnimationGalleryModalProps> = ({
               প্রজ্ঞাচর্চা
             </div>
           </div>
-        ) : (
-          <>
-            {/* Topic Filter Tabs */}
-            {topicTabs.length > 1 && (
-              <div className="flex items-center gap-2 border-b border-line bg-canvas px-4 sm:px-5 py-2.5 overflow-x-auto shrink-0">
-                {topicTabs.map((tab) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() => setActiveTopic(tab)}
-                    className={`rounded-xl px-3 py-1.5 text-xs font-bold transition whitespace-nowrap cursor-pointer ${
-                      activeTopic === tab
-                        ? 'bg-emerald-deep text-white shadow-sm'
-                        : 'bg-surface text-ink-muted hover:bg-surface-subtle hover:text-ink'
-                    }`}
-                  >
-                    {tab === 'all' ? `সবগুলো (${toBanglaDigits(items.length)})` : tab}
-                  </button>
-                ))}
-              </div>
-            )}
 
-            {/* Gallery & Admin Form Body */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          {!isFullscreen && playingItem.description && (
+            <div className="rounded-2xl border border-line bg-surface p-4 text-sm leading-relaxed text-ink-soft">
+              {playingItem.description}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          {/* Topic Filter Tabs */}
+          {topicTabs.length > 1 && (
+            <div className="flex items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2.5 overflow-x-auto">
+              {topicTabs.map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setActiveTopic(tab)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                    activeTopic === tab
+                      ? 'bg-emerald-deep text-white shadow-sm'
+                      : 'bg-canvas text-ink-muted hover:bg-surface-subtle hover:text-ink'
+                  }`}
+                >
+                  {tab === 'all' ? `সবগুলো (${toBanglaDigits(items.length)})` : tab}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Gallery & Admin Form Body */}
+          <div className="space-y-4">
               {isAdmin && formOpen && (
                 <form
                   onSubmit={(e) => void handleSave(e)}
@@ -762,7 +760,7 @@ export const AnimationGalleryModal: React.FC<AnimationGalleryModalProps> = ({
                   )}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {filtered.map((item) => {
                     const isConfirming = pendingDeleteId === item.id;
                     return (
@@ -862,8 +860,6 @@ export const AnimationGalleryModal: React.FC<AnimationGalleryModalProps> = ({
             </div>
           </>
         )}
-      </div>
-    </div>,
-    document.body,
+    </div>
   );
 };

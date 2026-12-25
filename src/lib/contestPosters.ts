@@ -5,8 +5,10 @@ import {
   ensureAppFontsLoaded,
   formatDhakaDate,
   formatDhakaDateTime,
+  formatDurationBn,
   formatPositionBn,
   formatScoreBn,
+  getContestDurationMinutes,
   toBanglaDigits,
   triggerBlobDownload,
 } from './bangladesh';
@@ -281,10 +283,7 @@ function drawEmeraldPosterBase(
 
 function buildPromoCards(contest: Contest) {
   const fullMarks = contest.questionCount * contest.marksPerQuestion;
-  const durationMin = Math.max(
-    1,
-    Math.round((contest.endAtMs - contest.startAtMs) / 60000),
-  );
+  const durationLabel = formatDurationBn(getContestDurationMinutes(contest));
   return [
     {
       label: 'প্রশ্ন ও পূর্ণমান',
@@ -292,7 +291,7 @@ function buildPromoCards(contest: Contest) {
     },
     {
       label: 'সময় ও নেগেটিভ মার্ক',
-      val: `${toBanglaDigits(durationMin)} মিনিট • −${formatScoreBn(contest.negativeMark)}`,
+      val: `${durationLabel} • −${formatScoreBn(contest.negativeMark)}`,
     },
     {
       label: 'নিবন্ধনের শেষ সময়',

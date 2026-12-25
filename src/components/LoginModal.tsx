@@ -352,7 +352,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                       autoComplete="name"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="যেমন: রাফি আহমেদ"
+                      placeholder="আপনার পূর্ণ নাম লিখুন"
                       className="w-full rounded-xl border border-line bg-surface pl-9 pr-3.5 py-2.5 text-sm text-ink focus:border-emerald-brand focus:outline-none"
                     />
                   </div>
@@ -374,7 +374,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                       maxLength={24}
                       value={username}
                       onChange={(e) => setUsername(normalizeUsername(e.target.value))}
-                      placeholder="rafi_bcs (a-z, 0-9, _)"
+                      placeholder="your_username (a-z, 0-9, _)"
                       className="w-full rounded-xl border border-line bg-surface pl-9 pr-3.5 py-2.5 text-sm text-ink focus:border-emerald-brand focus:outline-none"
                     />
                   </div>

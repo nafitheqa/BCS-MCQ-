@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Award,
   ChevronDown,
@@ -381,9 +382,9 @@ export const AdminMemberCertSection: React.FC<AdminMemberCertSectionProps> = ({
       )}
 
       {/* Certificate Preview Modal */}
-      {previewCert && (
+      {previewCert && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-6 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-2.5 sm:p-5 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
           aria-label="সনদপত্র প্রিভিউ"
@@ -391,7 +392,7 @@ export const AdminMemberCertSection: React.FC<AdminMemberCertSectionProps> = ({
             if (e.target === e.currentTarget) setPreviewCert(null);
           }}
         >
-          <div className="animate-modal-enter surface-card flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl">
+          <div className="animate-modal-enter surface-card flex max-h-[calc(100dvh-20px)] sm:max-h-[calc(100dvh-40px)] w-full max-w-4xl flex-col overflow-hidden rounded-2xl">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-3">
               <div className="min-w-0">
                 <h4 className="truncate text-sm font-bold text-ink">
@@ -443,15 +444,16 @@ export const AdminMemberCertSection: React.FC<AdminMemberCertSectionProps> = ({
                 </button>
               </div>
             </div>
-            <div className="flex-1 overflow-y-auto bg-[#eceae2] dark:bg-[#0d1613] p-3 sm:p-5 flex items-center justify-center">
+            <div className="min-h-0 overflow-y-auto bg-[#eceae2] dark:bg-[#0d1613] p-3 sm:p-5 flex items-center justify-center">
               <img
                 src={previewCert.dataUrl}
                 alt="সদস্য সনদপত্র প্রিভিউ"
-                className="w-full max-w-[820px] h-auto rounded-xl border border-[#d6ccb4] shadow-lg"
+                className="max-h-[calc(100dvh-165px)] w-auto max-w-full rounded-xl border border-[#d6ccb4] object-contain shadow-lg"
               />
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </section>
   );
