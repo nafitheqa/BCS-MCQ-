@@ -19,7 +19,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { SpeedBlitzModal } from './SpeedBlitzModal';
-import { PraggaLudoModal } from './PraggaLudoModal';
+import { PraggaLudoModal, type LudoOnlineInvite } from './PraggaLudoModal';
 import {
   buildGoogleCalendarUrl,
   loadContestReminders,
@@ -76,6 +76,8 @@ interface ContestViewProps {
   bankQuestions: Question[];
   initialContestId?: string | null;
   onClearInitialContest?: () => void;
+  initialLudoInvite?: LudoOnlineInvite | null;
+  onClearInitialLudo?: () => void;
   onRequireLogin: () => void;
   onReportMistake?: (target: ReportMistakeTarget) => void;
   onToast: (msg: string) => void;
@@ -95,6 +97,8 @@ export const ContestView: React.FC<ContestViewProps> = ({
   bankQuestions,
   initialContestId,
   onClearInitialContest,
+  initialLudoInvite,
+  onClearInitialLudo,
   onRequireLogin,
   onReportMistake,
   onToast,
@@ -168,6 +172,12 @@ export const ContestView: React.FC<ContestViewProps> = ({
   const [detailContest, setDetailContest] = useState<Contest | null>(null);
   const [speedBlitzOpen, setSpeedBlitzOpen] = useState(false);
   const [ludoOpen, setLudoOpen] = useState(false);
+
+  useEffect(() => {
+    if (initialLudoInvite) {
+      setLudoOpen(true);
+    }
+  }, [initialLudoInvite]);
 
   const loadAll = async () => {
     setLoading(true);
@@ -539,7 +549,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
                 প্রজ্ঞা লুডু
               </h3>
               <p className="truncate text-[11.5px] text-ink-muted">
-                বট বা বন্ধুদের সাথে প্রশ্নোত্তর বোর্ড গেম
+                বট, বন্ধু বা অনলাইন সদস্যদের সাথে প্রশ্নোত্তর বোর্ড গেম
               </p>
             </div>
           </div>
@@ -1313,6 +1323,11 @@ export const ContestView: React.FC<ContestViewProps> = ({
         open={ludoOpen}
         onClose={() => setLudoOpen(false)}
         questions={bankQuestions}
+        user={user}
+        username={username}
+        initialOnlineInvite={initialLudoInvite}
+        onClearOnlineInvite={onClearInitialLudo}
+        onRequireLogin={onRequireLogin}
         onToast={onToast}
       />
     </section>

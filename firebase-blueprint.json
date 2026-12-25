@@ -982,6 +982,82 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["dataUrl", "sizeKb", "status", "updatedAt"]
+    },
+    "LudoRoomCode": {
+      "title": "LudoRoomCode",
+      "description": "Exact-code lookup entry mapping a 6-char Ludo room code to its room ID without exposing full lists.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 12, "pattern": "^[A-Z0-9]{4,12}$" },
+        "roomId": { "type": "string", "maxLength": 128 },
+        "creatorUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "roomId", "creatorUid", "createdAt"]
+    },
+    "LudoRoom": {
+      "title": "LudoRoom",
+      "description": "Real-time online multiplayer Pragga Ludo room for 2 to 4 registered members (zero PII).",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 12, "pattern": "^[A-Z0-9]{4,12}$" },
+        "creatorUid": { "type": "string", "maxLength": 128 },
+        "creatorName": { "type": "string", "maxLength": 120 },
+        "creatorUsername": { "type": "string", "maxLength": 24, "pattern": "^[a-z0-9_]{3,24}$" },
+        "isPublic": { "type": "boolean" },
+        "tokensPerPlayer": { "type": "number" },
+        "maxPlayers": { "type": "number" },
+        "subjectCat": { "type": "string", "maxLength": 120 },
+        "questionIds": { "type": "array" },
+        "qCursor": { "type": "number" },
+        "status": { "type": "string", "enum": ["waiting", "playing", "completed"] },
+        "participantUids": { "type": "array" },
+        "forfeitedUids": { "type": "array" },
+        "seats": { "type": "array" },
+        "turnIdx": { "type": "number" },
+        "turnStep": { "type": "string", "enum": ["WAIT_ROLL", "ANSWER_QUESTION", "PICK_TOKEN"] },
+        "diceFace": { "type": "number" },
+        "rolledValue": { "type": "number" },
+        "consecutiveSixes": { "type": "number" },
+        "activeQuestionId": { "type": "string", "maxLength": 64 },
+        "hiddenOpts": { "type": "array" },
+        "lastPickedOpt": { "type": "number" },
+        "lastAnswerCorrect": { "type": "number" },
+        "turnSeq": { "type": "number" },
+        "lastEventText": { "type": "string", "maxLength": 500 },
+        "winnerUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "code",
+        "creatorUid",
+        "creatorName",
+        "isPublic",
+        "tokensPerPlayer",
+        "maxPlayers",
+        "subjectCat",
+        "questionIds",
+        "qCursor",
+        "status",
+        "participantUids",
+        "forfeitedUids",
+        "seats",
+        "turnIdx",
+        "turnStep",
+        "diceFace",
+        "rolledValue",
+        "consecutiveSixes",
+        "activeQuestionId",
+        "hiddenOpts",
+        "lastPickedOpt",
+        "lastAnswerCorrect",
+        "turnSeq",
+        "lastEventText",
+        "winnerUid",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1116,6 +1192,14 @@
     "/blogImages/{postId}": {
       "schema": { "$ref": "#/entities/BlogImage" },
       "description": "Auto-compressed gallery images for blog posts; get-only, list blocked, drafts admin-only."
+    },
+    "/ludoCodes/{code}": {
+      "schema": { "$ref": "#/entities/LudoRoomCode" },
+      "description": "Exact-code lookup documents for online Pragga Ludo rooms (get-only, zero scraping)."
+    },
+    "/ludoRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/LudoRoom" },
+      "description": "Real-time multiplayer Pragga Ludo rooms for 2 to 4 signed-in members."
     }
   }
 }

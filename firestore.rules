@@ -588,6 +588,91 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidLudoCodeEntry(data, code) {
+      return data.keys().hasAll(['code', 'roomId', 'creatorUid', 'createdAt'])
+        && data.keys().hasOnly(['code', 'roomId', 'creatorUid', 'createdAt'])
+        && data.code is string && data.code == code
+        && data.roomId is string && isValidId(data.roomId)
+        && data.creatorUid is string && isValidId(data.creatorUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLudoSeat(seat) {
+      return seat is map
+        && seat.keys().hasAll([
+          'uid', 'name', 'color', 'tokens', 'shields', 'fiftyFifties',
+          'streak', 'correctCount', 'askedCount', 'captures', 'finishedOrder'
+        ])
+        && seat.keys().hasOnly([
+          'uid', 'name', 'username', 'color', 'tokens', 'shields', 'fiftyFifties',
+          'streak', 'correctCount', 'askedCount', 'captures', 'finishedOrder'
+        ])
+        && seat.uid is string && isValidId(seat.uid)
+        && seat.name is string && seat.name.size() >= 1 && seat.name.size() <= 120
+        && !seat.name.matches('.*@.*')
+        && (!('username' in seat) || isValidUsername(seat.username))
+        && seat.color is string && (seat.color in ['green', 'gold', 'blue', 'red'])
+        && seat.tokens is list && (seat.tokens.size() == 2 || seat.tokens.size() == 4)
+        && seat.shields is number && seat.shields >= 0 && seat.shields <= 20
+        && seat.fiftyFifties is number && seat.fiftyFifties >= 0 && seat.fiftyFifties <= 20
+        && seat.streak is number && seat.streak >= 0 && seat.streak <= 200
+        && seat.correctCount is number && seat.correctCount >= 0 && seat.correctCount <= 500
+        && seat.askedCount is number && seat.askedCount >= 0 && seat.askedCount <= 500
+        && seat.captures is number && seat.captures >= 0 && seat.captures <= 100
+        && seat.finishedOrder is number && seat.finishedOrder >= 0 && seat.finishedOrder <= 4;
+    }
+
+    function isValidLudoRoom(data) {
+      return data.keys().hasAll([
+          'code', 'creatorUid', 'creatorName', 'isPublic', 'tokensPerPlayer', 'maxPlayers',
+          'subjectCat', 'questionIds', 'qCursor', 'status', 'participantUids', 'forfeitedUids',
+          'seats', 'turnIdx', 'turnStep', 'diceFace', 'rolledValue', 'consecutiveSixes',
+          'activeQuestionId', 'hiddenOpts', 'lastPickedOpt', 'lastAnswerCorrect',
+          'turnSeq', 'lastEventText', 'winnerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'creatorUid', 'creatorName', 'creatorUsername', 'isPublic', 'tokensPerPlayer',
+          'maxPlayers', 'subjectCat', 'questionIds', 'qCursor', 'status', 'participantUids',
+          'forfeitedUids', 'seats', 'turnIdx', 'turnStep', 'diceFace', 'rolledValue',
+          'consecutiveSixes', 'activeQuestionId', 'hiddenOpts', 'lastPickedOpt',
+          'lastAnswerCorrect', 'turnSeq', 'lastEventText', 'winnerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidRoomCode(data.code)
+        && data.creatorUid is string && isValidId(data.creatorUid)
+        && data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 120
+        && !data.creatorName.matches('.*@.*')
+        && (!('creatorUsername' in data) || isValidUsername(data.creatorUsername))
+        && data.isPublic is bool
+        && data.tokensPerPlayer is number && (data.tokensPerPlayer == 2 || data.tokensPerPlayer == 4)
+        && data.maxPlayers is number && data.maxPlayers >= 2 && data.maxPlayers <= 4
+        && data.subjectCat is string && data.subjectCat.size() >= 1 && data.subjectCat.size() <= 120
+        && data.questionIds is list && data.questionIds.size() >= 1 && data.questionIds.size() <= 50
+        && data.questionIds[0] is string && data.questionIds[0].size() >= 1 && data.questionIds[0].size() <= 64
+        && data.qCursor is number && data.qCursor >= 0 && data.qCursor <= 1000
+        && data.status is string && (data.status in ['waiting', 'playing', 'completed'])
+        && data.participantUids is list && data.participantUids.size() >= 1 && data.participantUids.size() <= data.maxPlayers
+        && data.participantUids[0] is string && isValidId(data.participantUids[0])
+        && data.participantUids[0] == data.creatorUid
+        && data.forfeitedUids is list && data.forfeitedUids.size() <= 4
+        && data.seats is list && data.seats.size() >= 1 && data.seats.size() <= data.maxPlayers
+        && data.seats.size() == data.participantUids.size()
+        && isValidLudoSeat(data.seats[0]) && data.seats[0].uid == data.participantUids[0]
+        && data.turnIdx is number && data.turnIdx >= 0 && data.turnIdx < 4
+        && data.turnStep is string && (data.turnStep in ['WAIT_ROLL', 'ANSWER_QUESTION', 'PICK_TOKEN'])
+        && data.diceFace is number && data.diceFace >= 1 && data.diceFace <= 6
+        && data.rolledValue is number && data.rolledValue >= 0 && data.rolledValue <= 6
+        && data.consecutiveSixes is number && data.consecutiveSixes >= 0 && data.consecutiveSixes <= 3
+        && data.activeQuestionId is string && data.activeQuestionId.size() <= 64
+        && data.hiddenOpts is list && data.hiddenOpts.size() <= 2
+        && data.lastPickedOpt is number && data.lastPickedOpt >= -2 && data.lastPickedOpt <= 5
+        && data.lastAnswerCorrect is number && data.lastAnswerCorrect >= -1 && data.lastAnswerCorrect <= 1
+        && data.turnSeq is number && data.turnSeq >= 0 && data.turnSeq <= 5000
+        && data.lastEventText is string && data.lastEventText.size() <= 500
+        && data.winnerUid is string && data.winnerUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidAiAssistantConfig(data) {
       return data.keys().hasAll(['enabled', 'scriptUrl', 'model', 'quotaBlockedUntil', 'updatedBy', 'updatedAt'])
         && data.keys().hasOnly(['enabled', 'scriptUrl', 'model', 'quotaBlockedUntil', 'updatedBy', 'updatedAt'])
@@ -1528,6 +1613,145 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'undoable', 'updatedAt']);
       allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    // ---------- /ludoCodes/{code} (Exact Ludo Room Code Lookup, Zero Scraping) ----------
+    match /ludoCodes/{code} {
+      allow get: if isValidRoomCode(code) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidRoomCode(code)
+        && isSignedIn()
+        && isValidLudoCodeEntry(incoming(), code)
+        && incoming().creatorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          (
+            exists(/databases/$(database)/documents/ludoRooms/$(incoming().roomId))
+            && get(/databases/$(database)/documents/ludoRooms/$(incoming().roomId)).data.creatorUid == request.auth.uid
+          )
+          || existsAfter(/databases/$(database)/documents/ludoRooms/$(incoming().roomId))
+        );
+      allow update: if false;
+      allow delete: if isValidRoomCode(code)
+        && (isAdmin() || (isSignedIn() && existing().creatorUid == request.auth.uid));
+    }
+
+    // ---------- /ludoRooms/{roomId} (2-4 Player Online Pragga Ludo Rooms) ----------
+    match /ludoRooms/{roomId} {
+      allow get: if isValidId(roomId) && isSignedIn();
+      allow list: if isSignedIn() && (
+        request.auth.uid in existing().participantUids
+        || (existing().status == 'waiting' && existing().isPublic == true)
+      );
+      allow create: if isValidId(roomId)
+        && isSignedIn()
+        && isValidLudoRoom(incoming())
+        && incoming().creatorUid == request.auth.uid
+        && incoming().participantUids.size() == 1
+        && incoming().participantUids[0] == request.auth.uid
+        && incoming().forfeitedUids.size() == 0
+        && incoming().status == 'waiting'
+        && incoming().turnSeq == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(roomId)
+        && isSignedIn()
+        && isValidLudoRoom(incoming())
+        && incoming().code == existing().code
+        && incoming().creatorUid == existing().creatorUid
+        && incoming().creatorName == existing().creatorName
+        && ((!('creatorUsername' in existing()) && !('creatorUsername' in incoming())) || (('creatorUsername' in existing()) && incoming().creatorUsername == existing().creatorUsername))
+        && incoming().isPublic == existing().isPublic
+        && incoming().tokensPerPlayer == existing().tokensPerPlayer
+        && incoming().maxPlayers == existing().maxPlayers
+        && incoming().subjectCat == existing().subjectCat
+        && incoming().questionIds == existing().questionIds
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            // Action 1: Member joins a waiting room while capacity remains
+            existing().status == 'waiting'
+            && !(request.auth.uid in existing().participantUids)
+            && existing().participantUids.size() < existing().maxPlayers
+            && incoming().participantUids.size() == existing().participantUids.size() + 1
+            && request.auth.uid in incoming().participantUids
+            && incoming().participantUids.hasAll(existing().participantUids)
+            && incoming().status == 'waiting'
+            && incoming().turnSeq == existing().turnSeq + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['participantUids', 'seats', 'lastEventText', 'turnSeq', 'updatedAt'])
+          )
+          || (
+            // Action 2: Non-creator leaves a waiting room before start
+            existing().status == 'waiting'
+            && request.auth.uid in existing().participantUids
+            && request.auth.uid != existing().creatorUid
+            && !(request.auth.uid in incoming().participantUids)
+            && incoming().participantUids.size() == existing().participantUids.size() - 1
+            && existing().participantUids.hasAll(incoming().participantUids)
+            && incoming().status == 'waiting'
+            && incoming().turnSeq == existing().turnSeq + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['participantUids', 'seats', 'lastEventText', 'turnSeq', 'updatedAt'])
+          )
+          || (
+            // Action 3: Host starts the waiting match (requires >= 2 members)
+            existing().status == 'waiting'
+            && request.auth.uid == existing().creatorUid
+            && existing().participantUids.size() >= 2
+            && incoming().participantUids == existing().participantUids
+            && incoming().status == 'playing'
+            && incoming().turnSeq == existing().turnSeq + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'seats', 'turnIdx', 'turnStep', 'lastEventText', 'turnSeq', 'updatedAt'])
+          )
+          || (
+            // Action 4: Active turn player rolls, uses 50-50, answers MCQ, or moves a token
+            existing().status == 'playing'
+            && request.auth.uid == existing().participantUids[existing().turnIdx]
+            && !(request.auth.uid in existing().forfeitedUids)
+            && incoming().participantUids == existing().participantUids
+            && (incoming().status == 'playing' || incoming().status == 'completed')
+            && incoming().turnSeq == existing().turnSeq + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'seats', 'turnIdx', 'turnStep', 'diceFace', 'rolledValue', 'consecutiveSixes',
+              'activeQuestionId', 'qCursor', 'hiddenOpts', 'lastPickedOpt', 'lastAnswerCorrect',
+              'lastEventText', 'status', 'winnerUid', 'turnSeq', 'updatedAt'
+            ])
+          )
+          || (
+            // Action 5: Any participant skips an inactive/AFK turn after 25s
+            existing().status == 'playing'
+            && request.auth.uid in existing().participantUids
+            && request.time > existing().updatedAt + duration.value(25, 's')
+            && incoming().participantUids == existing().participantUids
+            && incoming().status == 'playing'
+            && incoming().turnStep == 'WAIT_ROLL'
+            && incoming().turnSeq == existing().turnSeq + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'turnIdx', 'turnStep', 'rolledValue', 'consecutiveSixes', 'activeQuestionId',
+              'hiddenOpts', 'lastPickedOpt', 'lastAnswerCorrect', 'lastEventText', 'turnSeq', 'updatedAt'
+            ])
+          )
+          || (
+            // Action 6: Participant forfeits an active match
+            existing().status == 'playing'
+            && request.auth.uid in existing().participantUids
+            && !(request.auth.uid in existing().forfeitedUids)
+            && incoming().participantUids == existing().participantUids
+            && request.auth.uid in incoming().forfeitedUids
+            && incoming().forfeitedUids.hasAll(existing().forfeitedUids)
+            && incoming().forfeitedUids.size() == existing().forfeitedUids.size() + 1
+            && (incoming().status == 'playing' || incoming().status == 'completed')
+            && incoming().turnSeq == existing().turnSeq + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'forfeitedUids', 'turnIdx', 'turnStep', 'rolledValue', 'consecutiveSixes',
+              'activeQuestionId', 'hiddenOpts', 'lastPickedOpt', 'lastAnswerCorrect',
+              'lastEventText', 'status', 'winnerUid', 'turnSeq', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(roomId)
+        && (isAdmin() || (isSignedIn() && existing().creatorUid == request.auth.uid));
     }
   }
 }
