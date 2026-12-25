@@ -1625,11 +1625,11 @@ service cloud.firestore {
         && incoming().creatorUid == request.auth.uid
         && incoming().createdAt == request.time
         && (
-          (
+          existsAfter(/databases/$(database)/documents/ludoRooms/$(incoming().roomId))
+          || (
             exists(/databases/$(database)/documents/ludoRooms/$(incoming().roomId))
             && get(/databases/$(database)/documents/ludoRooms/$(incoming().roomId)).data.creatorUid == request.auth.uid
           )
-          || existsAfter(/databases/$(database)/documents/ludoRooms/$(incoming().roomId))
         );
       allow update: if false;
       allow delete: if isValidRoomCode(code)

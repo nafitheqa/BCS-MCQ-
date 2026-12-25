@@ -10,6 +10,7 @@ import {
   serverTimestamp,
   setDoc,
   where,
+  writeBatch,
   type Timestamp,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -341,22 +342,17 @@ export async function createOnlineLudoRoom(params: {
 
   const roomPath = `ludoRooms/${roomId}`;
   try {
-    await setDoc(doc(db, 'ludoRooms', roomId), docPayload);
-  } catch (err) {
-    handleFirestoreError(err, OperationType.CREATE, roomPath);
-  }
-
-  const codePath = `ludoCodes/${code}`;
-  try {
-    await setDoc(doc(db, 'ludoCodes', code), {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'ludoRooms', roomId), docPayload);
+    batch.set(doc(db, 'ludoCodes', code), {
       code,
       roomId,
       creatorUid: uid,
       createdAt: serverTimestamp(),
     });
+    await batch.commit();
   } catch (err) {
-    await deleteDoc(doc(db, 'ludoRooms', roomId)).catch(() => {});
-    handleFirestoreError(err, OperationType.CREATE, codePath);
+    handleFirestoreError(err, OperationType.CREATE, roomPath);
   }
 
   return {
