@@ -587,12 +587,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <button
             type="button"
             onClick={onOpenGames}
-            className={`${onStartBookmarkExam ? 'col-span-3' : 'col-span-2'} sm:col-auto flex flex-row items-center justify-center gap-1.5 rounded-xl border border-emerald-brand/45 bg-emerald-tint/50 sm:bg-surface px-3 py-2 sm:px-3.5 text-ink transition-all hover:border-emerald-brand hover:bg-emerald-tint/80 active:scale-[0.97] cursor-pointer`}
+            className={`${onStartBookmarkExam ? 'col-span-3' : 'col-span-2'} sm:col-auto group flex flex-row items-center justify-center gap-2 rounded-xl border border-emerald-deep/90 bg-gradient-to-r from-[#0e4a38] via-emerald-deep to-[#145e47] px-3.5 py-2.5 sm:py-2 sm:px-3.5 text-white shadow-[0_6px_16px_rgba(14,74,56,0.22)] transition-all hover:brightness-110 hover:shadow-[0_8px_20px_rgba(14,74,56,0.28)] active:scale-[0.98] cursor-pointer`}
           >
-            <Gamepad2 className="h-3.5 w-3.5 shrink-0 text-emerald-deep" />
-            <span className="truncate text-[12px] font-bold sm:font-semibold leading-tight sm:whitespace-nowrap">
+            <Gamepad2 className="h-4 w-4 shrink-0 text-[#f0d07a]" />
+            <span className="truncate text-[13px] sm:text-[12px] font-bold leading-tight sm:whitespace-nowrap">
               গেম ঘর
             </span>
+            <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#f0d07a]/90 transition-transform duration-150 group-hover:translate-x-0.5 sm:hidden" />
           </button>
         </div>
       </section>
