@@ -435,7 +435,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
       <div className="editorial-banner relative overflow-hidden rounded-3xl p-5 sm:p-6">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-emerald-brand/10 dark:bg-emerald-brand/15"
+          className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-brass/12 dark:bg-brass/14"
         />
         <div className="relative flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
@@ -461,7 +461,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
           )}
         </div>
         {isAdmin && (
-          <div className="relative mt-4 flex flex-wrap gap-2 border-t border-emerald-brand/15 pt-3.5">
+          <div className="relative mt-4 flex flex-wrap gap-2 border-t border-brass-line/70 pt-3.5">
             <button
               type="button"
               onClick={() => setMode('list')}

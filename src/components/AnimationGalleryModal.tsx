@@ -375,7 +375,7 @@ export const AnimationGalleryModal: React.FC<AnimationGalleryModalProps> = ({
         {!playingItem && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-emerald-brand/10 dark:bg-emerald-brand/15"
+            className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-brass/12 dark:bg-brass/14"
           />
         )}
         {playingItem ? (

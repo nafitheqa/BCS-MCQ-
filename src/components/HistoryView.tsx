@@ -55,7 +55,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     <section className="editorial-banner relative overflow-hidden rounded-3xl p-5 sm:p-6">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -right-10 -top-12 h-32 w-32 rounded-full bg-emerald-brand/10 dark:bg-emerald-brand/15"
+        className="pointer-events-none absolute -right-10 -top-12 h-32 w-32 rounded-full bg-brass/12 dark:bg-brass/14"
       />
       <div className="relative flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">

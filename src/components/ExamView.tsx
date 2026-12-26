@@ -1168,10 +1168,10 @@ export const ExamView: React.FC<ExamViewProps> = ({
   return (
     <div className="animate-soft-enter max-w-4xl space-y-6">
       <section className="surface-card rounded-3xl overflow-hidden">
-        <div className="editorial-banner relative overflow-hidden p-5 sm:p-6 space-y-4 border-0 border-b border-emerald-brand/15 rounded-none">
+        <div className="editorial-banner relative overflow-hidden p-5 sm:p-6 space-y-4 border-0 border-b border-brass-line/70 rounded-none">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-emerald-brand/10 dark:bg-emerald-brand/15"
+            className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-brass/12 dark:bg-brass/14"
           />
           <div className="relative space-y-1.5">
             <div className="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-emerald-deep dark:text-[#7de0b7]">

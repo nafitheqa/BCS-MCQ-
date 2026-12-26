@@ -3947,7 +3947,7 @@ export default function App() {
 
       {/* Mobile Fixed Bottom Navigation */}
       <nav
-        className="no-print md:hidden fixed bottom-0 left-0 right-0 z-30 rounded-t-3xl border-t border-emerald-brand/15 bg-surface/97 backdrop-blur-md shadow-[0_-8px_28px_rgba(6,78,59,0.09)] dark:border-emerald-brand/20"
+        className="no-print md:hidden fixed bottom-0 left-0 right-0 z-30 rounded-t-3xl border-t border-brass-line/70 bg-surface/97 backdrop-blur-md shadow-[0_-8px_28px_rgba(96,62,18,0.1)] dark:border-brass/25"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
         aria-label="Mobile navigation"
       >

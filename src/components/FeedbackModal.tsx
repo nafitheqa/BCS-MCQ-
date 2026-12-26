@@ -442,7 +442,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
         <div className="editorial-banner relative overflow-hidden rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-emerald-brand/10 dark:bg-emerald-brand/15"
+            className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-brass/12 dark:bg-brass/14"
           />
           <div className="relative flex items-center gap-3.5">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#f2d07a] to-brass text-[#11221c] shadow-sm">

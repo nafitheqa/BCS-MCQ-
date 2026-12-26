@@ -145,7 +145,7 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
       <section className="editorial-banner relative overflow-hidden rounded-3xl p-5 sm:p-6">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-emerald-brand/10 dark:bg-emerald-brand/15"
+          className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-brass/12 dark:bg-brass/14"
         />
         <div className="relative flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3 min-w-0">
@@ -197,7 +197,7 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
 
         {/* Spaced Repetition Segment Bar */}
         {mistakeQuestions.length > 0 && (
-          <div className="relative mt-4 pt-4 border-t border-emerald-brand/15 space-y-2.5">
+          <div className="relative mt-4 pt-4 border-t border-brass-line/70 space-y-2.5">
             <div className="flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <button
                 type="button"

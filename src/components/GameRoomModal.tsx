@@ -678,10 +678,10 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
   return (
     <div className="space-y-4 pb-8">
       {/* Cohesive Header & Filter Card */}
-      <section className="surface-card relative overflow-hidden rounded-3xl border border-emerald-brand/20 bg-gradient-to-br from-[#e7f2eb] via-[#edf5f0] to-[#f7f4e9] dark:from-[#132922] dark:via-[#14251f] dark:to-[#18241d] p-4 sm:p-5">
+      <section className="editorial-banner relative overflow-hidden rounded-3xl p-4 sm:p-5">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-12 -right-12 h-40 w-40 rounded-full bg-emerald-brand/[0.06]"
+          className="pointer-events-none absolute -top-12 -right-12 h-40 w-40 rounded-full bg-brass/10 dark:bg-brass/12"
         />
 
         <div className="relative z-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -689,7 +689,7 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-emerald-brand/20 bg-surface/90 text-emerald-deep shadow-xs hover:bg-emerald-tint transition-colors cursor-pointer"
+              className="editorial-back-btn mt-0.5"
               aria-label="লাইব্রেরিতে ফিরে যান"
             >
               <ArrowLeft className="h-4 w-4" />
@@ -738,16 +738,16 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
         </div>
 
         {/* Search, Sort & Category Filter Strip */}
-        <div className="relative z-10 mt-4 pt-4 border-t border-emerald-brand/15 space-y-3">
+        <div className="relative z-10 mt-4 pt-4 border-t border-brass-line/70 space-y-3">
           <div className="flex flex-col sm:flex-row gap-2.5">
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-emerald-brand" />
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-brass" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="গেমের নাম বা বিষয় লিখুন..."
-                className="w-full h-10 rounded-xl border border-emerald-brand/20 bg-surface/95 pl-10 pr-9 text-sm text-ink placeholder:text-ink-muted/75 shadow-2xs focus:outline-none focus:border-emerald-brand"
+                className="editorial-field w-full h-10 rounded-xl pl-10 pr-9 text-sm placeholder:text-ink-muted/75"
               />
               {searchQuery && (
                 <button
@@ -762,12 +762,12 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
             </div>
 
             <div className="relative shrink-0">
-              <Layers className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-emerald-brand" />
+              <Layers className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-brass" />
               <select
                 value={sortMode}
                 onChange={(e) => setSortMode(e.target.value as SortMode)}
                 aria-label="গেম সাজানোর ধরন"
-                className="h-10 w-full sm:w-auto rounded-xl border border-emerald-brand/20 bg-surface/95 pl-9 pr-4 text-xs sm:text-sm font-semibold text-ink shadow-2xs focus:outline-none focus:border-emerald-brand"
+                className="editorial-field h-10 w-full sm:w-auto rounded-xl pl-9 pr-4 text-xs sm:text-sm font-semibold"
               >
                 <option value="order">সাজানো ক্রম</option>
                 <option value="favorites">প্রিয় গেম আগে</option>

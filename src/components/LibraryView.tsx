@@ -437,29 +437,33 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   return (
     <div className="animate-soft-enter space-y-5">
       {/* Primary Editorial Hero Banner */}
-      <section className="surface-card relative overflow-hidden rounded-3xl border border-emerald-brand/20 bg-gradient-to-br from-[#e7f2eb] via-[#edf5f0] to-[#f7f4e9] dark:from-[#132922] dark:via-[#14251f] dark:to-[#18241d] px-4 py-4 sm:px-7 sm:py-6">
+      <section className="editorial-banner relative overflow-hidden rounded-3xl px-4 py-4 sm:px-7 sm:py-6">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-brass/10 dark:bg-brass/12"
+        />
         <div className="relative z-10 flex items-center justify-between gap-3 sm:gap-6">
           <div className="min-w-0 flex-1 space-y-2 sm:space-y-2.5">
             {/* Clean unboxed kicker */}
-            <p className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold tracking-wide text-emerald-deep dark:text-[#74e0b5]">
-              <GraduationCap className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-emerald-brand" aria-hidden="true" />
+            <p className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold tracking-wide text-emerald-deep dark:text-[#f0cf80]">
+              <GraduationCap className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-brass" aria-hidden="true" />
               <span className="truncate">প্রজ্ঞাচর্চা · বিসিএস ও প্রিলিমিনারি প্রস্তুতি</span>
             </p>
 
             {/* Inline unboxed stat row with crisp separators */}
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] sm:text-xs font-semibold text-ink-muted tabular-nums">
               <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                <BookOpen className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-emerald-brand shrink-0" aria-hidden="true" />
+                <BookOpen className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-brass shrink-0" aria-hidden="true" />
                 {toBanglaDigits(questions.length)} প্রশ্ন
               </span>
-              <span className="text-line-strong" aria-hidden="true">|</span>
+              <span className="text-brass-line" aria-hidden="true">|</span>
               <span className="inline-flex items-center gap-1 whitespace-nowrap">
                 <Layers className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-emerald-brand shrink-0" aria-hidden="true" />
                 {toBanglaDigits(catNames.length)} বিষয়
               </span>
-              <span className="text-line-strong" aria-hidden="true">|</span>
+              <span className="text-brass-line" aria-hidden="true">|</span>
               <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                <Clock className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-emerald-brand shrink-0" aria-hidden="true" />
+                <Clock className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-brass shrink-0" aria-hidden="true" />
                 {toBanglaDigits(sessionCount)} সেশন
               </span>
             </div>
@@ -482,7 +486,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           {/* Harmonized Study Illustration */}
           <div className="shrink-0 flex items-center justify-center">
             {!heroImgFailed ? (
-              <div className="relative h-[68px] w-[68px] min-[410px]:h-20 min-[410px]:w-20 sm:h-36 sm:w-36 md:h-40 md:w-40 overflow-hidden rounded-2xl dark:bg-[#e5f0e9] dark:p-1 dark:shadow-md dark:ring-1 dark:ring-white/10">
+              <div className="relative h-[68px] w-[68px] min-[410px]:h-20 min-[410px]:w-20 sm:h-36 sm:w-36 md:h-40 md:w-40 overflow-hidden rounded-2xl dark:bg-[#f4ead4] dark:p-1 dark:shadow-md dark:ring-1 dark:ring-brass/25">
                 <img
                   src={heroStudyBooksImg}
                   alt="বিসিএস প্রস্তুতির বই ও গ্র্যাজুয়েশন ক্যাপ"
