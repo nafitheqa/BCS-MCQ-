@@ -19,7 +19,8 @@ import {
   Zap,
 } from 'lucide-react';
 import { SpeedBlitzModal } from './SpeedBlitzModal';
-import { PraggaLudoModal, type LudoOnlineInvite } from './PraggaLudoModal';
+import { PraggaLudoModal } from './PraggaLudoModal';
+import { unlockLudoAudio } from '../lib/ludoEngine';
 import {
   buildGoogleCalendarUrl,
   loadContestReminders,
@@ -76,8 +77,6 @@ interface ContestViewProps {
   bankQuestions: Question[];
   initialContestId?: string | null;
   onClearInitialContest?: () => void;
-  initialLudoInvite?: LudoOnlineInvite | null;
-  onClearInitialLudo?: () => void;
   onRequireLogin: () => void;
   onReportMistake?: (target: ReportMistakeTarget) => void;
   onToast: (msg: string) => void;
@@ -97,8 +96,6 @@ export const ContestView: React.FC<ContestViewProps> = ({
   bankQuestions,
   initialContestId,
   onClearInitialContest,
-  initialLudoInvite,
-  onClearInitialLudo,
   onRequireLogin,
   onReportMistake,
   onToast,
@@ -170,14 +167,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
 
   // Contest Detail modal (holds all secondary contest actions inside)
   const [detailContest, setDetailContest] = useState<Contest | null>(null);
-  const [speedBlitzOpen, setSpeedBlitzOpen] = useState(false);
-  const [ludoOpen, setLudoOpen] = useState(false);
-
-  useEffect(() => {
-    if (initialLudoInvite) {
-      setLudoOpen(true);
-    }
-  }, [initialLudoInvite]);
+  const [activeMiniGame, setActiveMiniGame] = useState<'blitz' | 'ludo' | null>(null);
 
   const loadAll = async () => {
     setLoading(true);
@@ -490,18 +480,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
 
       {/* Quick Knowledge Games Strip */}
       <div className="grid gap-3 md:grid-cols-2">
-        <div
-          onClick={() => setSpeedBlitzOpen(true)}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setSpeedBlitzOpen(true);
-            }
-          }}
-          className="surface-card group flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5 transition-all hover:border-brass/70 hover:shadow-sm"
-        >
+        <div className="surface-card flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brass-tint text-[#9a6808] border border-brass-line">
               <Zap className="h-5 w-5" />
@@ -517,10 +496,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
           </div>
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setSpeedBlitzOpen(true);
-            }}
+            onClick={() => setActiveMiniGame('blitz')}
             className="btn-primary !min-h-0 h-9 shrink-0 px-3.5 text-xs font-bold whitespace-nowrap cursor-pointer"
           >
             খেলুন
@@ -528,18 +504,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
           </button>
         </div>
 
-        <div
-          onClick={() => setLudoOpen(true)}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setLudoOpen(true);
-            }
-          }}
-          className="surface-card group flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5 transition-all hover:border-emerald-brand/60 hover:shadow-sm"
-        >
+        <div className="surface-card flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-tint text-emerald-deep border border-emerald-brand/25">
               <Dices className="h-5 w-5" />
@@ -549,15 +514,15 @@ export const ContestView: React.FC<ContestViewProps> = ({
                 প্রজ্ঞা লুডু
               </h3>
               <p className="truncate text-[11.5px] text-ink-muted">
-                বট, বন্ধু বা অনলাইন সদস্যদের সাথে প্রশ্নোত্তর বোর্ড গেম
+                স্মার্ট বটের সাথে MCQ প্রশ্নোত্তর বোর্ড গেম
               </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setLudoOpen(true);
+            onClick={() => {
+              unlockLudoAudio();
+              setActiveMiniGame('ludo');
             }}
             className="btn-brass !min-h-0 h-9 shrink-0 px-3.5 text-xs font-bold whitespace-nowrap cursor-pointer"
           >
@@ -1313,21 +1278,16 @@ export const ContestView: React.FC<ContestViewProps> = ({
       />
 
       <SpeedBlitzModal
-        open={speedBlitzOpen}
-        onClose={() => setSpeedBlitzOpen(false)}
+        open={activeMiniGame === 'blitz'}
+        onClose={() => setActiveMiniGame(null)}
         questions={bankQuestions}
         onToast={onToast}
       />
 
       <PraggaLudoModal
-        open={ludoOpen}
-        onClose={() => setLudoOpen(false)}
+        open={activeMiniGame === 'ludo'}
+        onClose={() => setActiveMiniGame(null)}
         questions={bankQuestions}
-        user={user}
-        username={username}
-        initialOnlineInvite={initialLudoInvite}
-        onClearOnlineInvite={onClearInitialLudo}
-        onRequireLogin={onRequireLogin}
         onToast={onToast}
       />
     </section>

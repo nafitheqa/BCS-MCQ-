@@ -128,7 +128,6 @@ import { GuideBookModal } from './components/GuideBookModal';
 import { FeedbackModal } from './components/FeedbackModal';
 import { ReportMistakeModal } from './components/ReportMistakeModal';
 import { ContestView } from './components/ContestView';
-import type { LudoOnlineInvite } from './components/PraggaLudoModal';
 import { BlogModal } from './components/BlogModal';
 import { AnimationGalleryModal } from './components/AnimationGalleryModal';
 import { syncPostUrlParam } from './lib/blogApi';
@@ -283,18 +282,6 @@ export default function App() {
       return null;
     }
   });
-  const [initialLudoInvite, setInitialLudoInvite] = useState<LudoOnlineInvite | null>(() => {
-    try {
-      const url = new URL(window.location.href);
-      const code = url.searchParams.get('ludoCode')?.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 12);
-      const roomId = url.searchParams.get('ludo')?.trim();
-      if (code && code.length >= 4) return { code };
-      if (roomId && /^[a-zA-Z0-9_-]{4,128}$/.test(roomId)) return { roomId };
-    } catch {
-      // ignore
-    }
-    return null;
-  });
   const [initialBlogSlug, setInitialBlogSlug] = useState<string | null>(() => {
     try {
       const val = new URL(window.location.href).searchParams.get('post');
@@ -311,8 +298,6 @@ export default function App() {
       }
       if (
         url.searchParams.get('contest') ||
-        url.searchParams.get('ludoCode') ||
-        url.searchParams.get('ludo') ||
         /contest=/.test(window.location.hash)
       ) {
         return 'contest';
@@ -3298,18 +3283,6 @@ export default function App() {
                   try {
                     const url = new URL(window.location.href);
                     url.searchParams.delete('contest');
-                    window.history.replaceState(null, '', url.pathname + url.search);
-                  } catch {
-                    // ignore
-                  }
-                }}
-                initialLudoInvite={initialLudoInvite}
-                onClearInitialLudo={() => {
-                  setInitialLudoInvite(null);
-                  try {
-                    const url = new URL(window.location.href);
-                    url.searchParams.delete('ludoCode');
-                    url.searchParams.delete('ludo');
                     window.history.replaceState(null, '', url.pathname + url.search);
                   } catch {
                     // ignore

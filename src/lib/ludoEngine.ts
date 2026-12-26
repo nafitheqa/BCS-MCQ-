@@ -263,62 +263,115 @@ export function saveLudoStats(next: LudoLocalStats): void {
   }
 }
 
-// Gentle Web Audio API feedback (zero external audio files)
+// Clear, crisp Web Audio API sound effects (zero external audio files)
 let audioCtx: AudioContext | null = null;
 
-export function playLudoSfx(
-  kind: 'roll' | 'correct' | 'wrong' | 'capture' | 'win' | 'boost',
-  muted: boolean,
-): void {
-  if (muted || typeof window === 'undefined') return;
+function getOrCreateAudioCtx(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const Ctx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return null;
+  if (!audioCtx) audioCtx = new Ctx();
+  return audioCtx;
+}
+
+export function unlockLudoAudio(): void {
   try {
-    const Ctx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return;
-    if (!audioCtx) audioCtx = new Ctx();
-    if (audioCtx.state === 'suspended') {
-      void audioCtx.resume();
-    }
-    const now = audioCtx.currentTime;
-
-    const tone = (freq: number, start: number, dur: number, type: OscillatorType = 'sine', gainVal = 0.06) => {
-      if (!audioCtx) return;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, now + start);
-      gain.gain.setValueAtTime(gainVal, now + start);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now + start);
-      osc.stop(now + start + dur);
-    };
-
-    if (kind === 'roll') {
-      tone(320, 0, 0.05, 'triangle', 0.04);
-      tone(440, 0.06, 0.06, 'triangle', 0.04);
-    } else if (kind === 'correct') {
-      tone(523.25, 0, 0.09, 'sine', 0.06);
-      tone(659.25, 0.09, 0.14, 'sine', 0.06);
-    } else if (kind === 'wrong') {
-      tone(240, 0, 0.12, 'sawtooth', 0.035);
-      tone(190, 0.12, 0.16, 'sawtooth', 0.03);
-    } else if (kind === 'capture') {
-      tone(587.33, 0, 0.08, 'triangle', 0.07);
-      tone(783.99, 0.08, 0.1, 'triangle', 0.07);
-      tone(987.77, 0.16, 0.18, 'triangle', 0.06);
-    } else if (kind === 'boost') {
-      tone(659.25, 0, 0.08, 'sine', 0.06);
-      tone(880, 0.08, 0.15, 'sine', 0.06);
-    } else if (kind === 'win') {
-      tone(523.25, 0, 0.12, 'triangle', 0.07);
-      tone(659.25, 0.12, 0.12, 'triangle', 0.07);
-      tone(783.99, 0.24, 0.14, 'triangle', 0.07);
-      tone(1046.5, 0.38, 0.3, 'triangle', 0.08);
+    const ctx = getOrCreateAudioCtx();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      void ctx.resume();
     }
   } catch {
     // Ignore audio context restriction errors
   }
 }
+
+export type LudoSfxKind =
+  | 'roll'
+  | 'step'
+  | 'correct'
+  | 'wrong'
+  | 'capture'
+  | 'win'
+  | 'boost'
+  | 'toggle';
+
+export function playLudoSfx(kind: LudoSfxKind, muted: boolean): void {
+  if (muted || typeof window === 'undefined') return;
+
+  const run = async () => {
+    try {
+      const ctx = getOrCreateAudioCtx();
+      if (!ctx) return;
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+      if (ctx.state !== 'running') return;
+
+      const now = ctx.currentTime + 0.01;
+
+      const tone = (
+        freq: number,
+        start: number,
+        dur: number,
+        type: OscillatorType = 'sine',
+        gainVal = 0.24,
+        endFreq?: number,
+      ) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now + start);
+        if (endFreq !== undefined) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + start + dur);
+        }
+        gain.gain.setValueAtTime(0.001, now + start);
+        gain.gain.linearRampToValueAtTime(gainVal, now + start + Math.min(0.012, dur * 0.25));
+        gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + start);
+        osc.stop(now + start + dur + 0.02);
+      };
+
+      if (kind === 'roll') {
+        // Multi-tap dice rattle matching the tumble animation
+        [0, 0.065, 0.13, 0.2, 0.28].forEach((offset, idx) => {
+          const baseFreq = 260 + (idx % 3) * 75;
+          tone(baseFreq, offset, 0.048, 'triangle', 0.22, baseFreq * 0.72);
+        });
+      } else if (kind === 'step') {
+        tone(420, 0, 0.065, 'triangle', 0.24, 680);
+      } else if (kind === 'toggle') {
+        tone(620, 0, 0.06, 'sine', 0.18, 780);
+      } else if (kind === 'correct') {
+        tone(523.25, 0, 0.09, 'triangle', 0.24);
+        tone(659.25, 0.08, 0.1, 'triangle', 0.24);
+        tone(783.99, 0.17, 0.16, 'triangle', 0.26);
+      } else if (kind === 'wrong') {
+        tone(250, 0, 0.12, 'sawtooth', 0.14, 200);
+        tone(190, 0.12, 0.18, 'sawtooth', 0.13, 145);
+      } else if (kind === 'capture') {
+        tone(587.33, 0, 0.075, 'triangle', 0.26);
+        tone(783.99, 0.075, 0.09, 'triangle', 0.27);
+        tone(1046.5, 0.16, 0.18, 'triangle', 0.28);
+      } else if (kind === 'boost') {
+        tone(659.25, 0, 0.08, 'sine', 0.24);
+        tone(880, 0.075, 0.09, 'sine', 0.25);
+        tone(1174.66, 0.15, 0.16, 'sine', 0.25);
+      } else if (kind === 'win') {
+        tone(523.25, 0, 0.11, 'triangle', 0.26);
+        tone(659.25, 0.11, 0.11, 'triangle', 0.26);
+        tone(783.99, 0.22, 0.13, 'triangle', 0.27);
+        tone(1046.5, 0.35, 0.32, 'triangle', 0.3);
+      }
+    } catch {
+      // Ignore audio context restriction errors
+    }
+  };
+
+  void run();
+}
+
