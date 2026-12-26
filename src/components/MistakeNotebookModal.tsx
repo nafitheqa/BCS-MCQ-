@@ -1,13 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   BookOpenCheck,
   CalendarClock,
   Check,
   CheckCircle2,
+  ChevronDown,
   Play,
   RotateCcw,
   Trash2,
-  X,
 } from 'lucide-react';
 import { OPTION_LETTERS } from '../lib/constants';
 import { toBanglaDigits } from '../lib/bangladesh';
@@ -22,6 +23,8 @@ import { MathText } from './MathText';
 import type { Question } from '../types';
 
 type MistakeTab = 'due' | 'upcoming' | 'all';
+
+const PAGE_STEP = 20;
 
 interface MistakeNotebookModalProps {
   open: boolean;
@@ -47,8 +50,20 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
   onClearAll,
 }) => {
   const [activeTab, setActiveTab] = useState<MistakeTab>('due');
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_STEP);
+  const wasOpenRef = useRef(false);
 
-  const nowMs = open ? Date.now() : 0;
+  const nowMs = useMemo(() => (open ? Date.now() : 0), [open]);
+
+  // Close cleanly on Escape key
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   const mistakeQuestions = useMemo(() => {
     if (!open || !mistakeIds.length) return [];
@@ -75,22 +90,40 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
     [mistakeQuestions, mistakeSrs, nowMs],
   );
 
+  // Pick initial tab & scroll to top ONLY when opening (never jump tabs while user interacts)
   useEffect(() => {
-    if (!open) return;
-    if (dueQuestions.length > 0) {
-      setActiveTab('due');
-    } else if (upcomingQuestions.length > 0) {
-      setActiveTab('upcoming');
-    } else {
-      setActiveTab('all');
+    if (open && !wasOpenRef.current) {
+      if (dueQuestions.length > 0) {
+        setActiveTab('due');
+      } else if (upcomingQuestions.length > 0) {
+        setActiveTab('upcoming');
+      } else {
+        setActiveTab('all');
+      }
+      setVisibleLimit(PAGE_STEP);
+      window.scrollTo({ top: 0 });
     }
+    wasOpenRef.current = open;
   }, [open, dueQuestions.length, upcomingQuestions.length]);
+
+  const handleTabChange = (tab: MistakeTab) => {
+    setActiveTab(tab);
+    setVisibleLimit(PAGE_STEP);
+    window.scrollTo({ top: 0 });
+  };
 
   const visibleQuestions = useMemo(() => {
     if (activeTab === 'due') return dueQuestions;
     if (activeTab === 'upcoming') return upcomingQuestions;
     return mistakeQuestions;
   }, [activeTab, dueQuestions, upcomingQuestions, mistakeQuestions]);
+
+  const renderedQuestions = useMemo(
+    () => visibleQuestions.slice(0, visibleLimit),
+    [visibleQuestions, visibleLimit],
+  );
+
+  const remainingCount = Math.max(0, visibleQuestions.length - renderedQuestions.length);
 
   if (!open) return null;
 
@@ -107,54 +140,64 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
     activeTab === 'due' ? dueQuestions.length > 0 : dueQuestions.length > 0;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-[2px]"
-      role="dialog"
-      aria-modal="true"
-      aria-label="ভুল খাতা ও স্মার্ট রিভিশন"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="animate-modal-enter surface-card flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl">
-        {/* Header */}
-        <div className="hero-surface flex items-center justify-between gap-3 px-5 py-4 text-white">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-[#f5d27b]">
-              <BookOpenCheck className="h-5 w-5" />
-            </span>
+    <div className="space-y-4 pb-8">
+      {/* Full-Page Header */}
+      <section className="surface-card rounded-2xl border border-line bg-surface p-4 sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="ফিরে যান"
+              className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-surface-subtle text-ink hover:border-emerald-brand/50 hover:text-emerald-brand transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
             <div className="min-w-0">
-              <h3 className="text-base font-bold leading-tight">
-                ভুল খাতা ও স্মার্ট রিভিশন
-              </h3>
-              <p className="text-xs text-white/80 tabular-nums">
+              <h1 className="text-lg sm:text-xl font-bold text-ink leading-snug flex items-center gap-2">
+                <BookOpenCheck className="h-5 w-5 text-bad shrink-0" />
+                <span>ভুল খাতা ও স্মার্ট রিভিশন</span>
+              </h1>
+              <p className="mt-1 text-[13px] sm:text-sm text-ink-muted leading-relaxed tabular-nums">
                 {dueQuestions.length > 0
                   ? `আজকের রিভিশন ${toBanglaDigits(dueQuestions.length)}টি · মোট জমা ${toBanglaDigits(mistakeQuestions.length)}টি`
-                  : `${toBanglaDigits(mistakeQuestions.length)}টি প্রশ্ন ৩, ৭ ও ১৪ দিনের রিভিশন সূচিতে আছে`}
+                  : mistakeQuestions.length > 0
+                    ? `${toBanglaDigits(mistakeQuestions.length)}টি প্রশ্ন ৩, ৭ ও ১৪ দিনের রিভিশন সূচিতে আছে`
+                    : 'অনুশীলন বা মডেল টেস্টের ভুল প্রশ্নগুলো এখানে স্বয়ংক্রিয়ভাবে জমা হবে'}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="বন্ধ করুন"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/12 text-white hover:bg-white/20 cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
+
+          {mistakeQuestions.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onStartRevision(startTarget, isStartingDue);
+              }}
+              className="btn-primary h-10 px-4 text-sm whitespace-nowrap shrink-0 self-start sm:self-auto"
+            >
+              <Play className="h-4 w-4 fill-current" />
+              <span>
+                {dueQuestions.length > 0
+                  ? `রিভিশন শুরু (${toBanglaDigits(dueQuestions.length)})`
+                  : `সব প্রশ্নে পরীক্ষা (${toBanglaDigits(startTarget.length)})`}
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Spaced Repetition Segment Bar */}
         {mistakeQuestions.length > 0 && (
-          <div className="border-b border-line bg-surface-subtle/50 px-4 sm:px-5 py-2.5">
-            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto overflow-y-hidden">
+          <div className="mt-4 pt-4 border-t border-line/75 space-y-2.5">
+            <div className="flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <button
                 type="button"
-                onClick={() => setActiveTab('due')}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                onClick={() => handleTabChange('due')}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-[13px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   activeTab === 'due'
-                    ? 'border-emerald-deep bg-emerald-deep text-white shadow-xs'
-                    : 'border-line bg-surface text-ink-soft hover:text-ink'
+                    ? 'border-emerald-deep bg-emerald-deep text-white'
+                    : 'border-line bg-surface-subtle/70 text-ink-soft hover:text-ink hover:border-emerald-brand/50'
                 }`}
               >
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -166,11 +209,11 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
 
               <button
                 type="button"
-                onClick={() => setActiveTab('upcoming')}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                onClick={() => handleTabChange('upcoming')}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-[13px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   activeTab === 'upcoming'
-                    ? 'border-emerald-deep bg-emerald-deep text-white shadow-xs'
-                    : 'border-line bg-surface text-ink-soft hover:text-ink'
+                    ? 'border-emerald-deep bg-emerald-deep text-white'
+                    : 'border-line bg-surface-subtle/70 text-ink-soft hover:text-ink hover:border-emerald-brand/50'
                 }`}
               >
                 <CalendarClock className="h-3.5 w-3.5" />
@@ -182,11 +225,11 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
 
               <button
                 type="button"
-                onClick={() => setActiveTab('all')}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                onClick={() => handleTabChange('all')}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-[13px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   activeTab === 'all'
-                    ? 'border-emerald-deep bg-emerald-deep text-white shadow-xs'
-                    : 'border-line bg-surface text-ink-soft hover:text-ink'
+                    ? 'border-emerald-deep bg-emerald-deep text-white'
+                    : 'border-line bg-surface-subtle/70 text-ink-soft hover:text-ink hover:border-emerald-brand/50'
                 }`}
               >
                 <span>সব প্রশ্ন</span>
@@ -195,173 +238,197 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                 </span>
               </button>
             </div>
-            <p className="mt-2 text-[11px] text-ink-muted">
-              রিভিশন সূচি: ভুল প্রশ্ন প্রথমবার আজ, এরপর সঠিক হলে স্বয়ংক্রিয়ভাবে ৩ দিন, ৭ দিন ও ১৪ দিন পর সামনে আসবে।
+            <p className="text-[12.5px] text-ink-muted leading-relaxed">
+              রিভিশন সূচি: ভুল প্রশ্ন প্রথমবার আজ, এরপর সঠিক হলে স্বয়ংক্রিয়ভাবে ৩ দিন, ৭ দিন ও ১৪ দিন পর সামনে আসবে।
             </p>
           </div>
         )}
+      </section>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
-          {mistakeQuestions.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-line-strong bg-canvas/50 p-10 text-center">
-              <p className="text-sm font-semibold text-ink">
-                আপনার ভুল খাতা এখন ফাঁকা
-              </p>
-              <p className="mt-1.5 text-xs text-ink-muted leading-relaxed">
-                অনুশীলন বা মডেল টেস্টে যে প্রশ্নগুলো ভুল হবে, সেগুলো স্বয়ংক্রিয়ভাবে এখানে ৩, ৭ ও ১৪ দিনের স্মার্ট রিভিশন সূচিতে জমা হবে।
-              </p>
-            </div>
-          ) : visibleQuestions.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-line-strong bg-canvas/50 p-8 text-center space-y-2.5">
-              <CheckCircle2 className="mx-auto h-7 w-7 text-ok" />
-              <p className="text-sm font-bold text-ink">
-                {activeTab === 'due'
-                  ? 'আজকের সব রিভিশন সম্পন্ন হয়েছে'
-                  : 'পরবর্তী সূচিতে এখনো কোনো প্রশ্ন নেই'}
-              </p>
-              <p className="text-xs text-ink-muted leading-relaxed">
-                {activeTab === 'due' && upcomingQuestions.length > 0
-                  ? `${toBanglaDigits(upcomingQuestions.length)}টি প্রশ্ন পরবর্তী ৩/৭/১৪ দিনের সূচিতে অপেক্ষমাণ আছে। চাইলে "পরবর্তী সূচি" বা "সব প্রশ্ন" ট্যাব থেকে এখনই ঝালিয়ে নিতে পারেন।`
-                  : 'যে প্রশ্নগুলো আজ রিভিশন করবেন, সেগুলো পরবর্তী ৩ ও ৭ দিনের সূচিতে চলে যাবে।'}
-              </p>
-            </div>
-          ) : (
-            visibleQuestions.map((q, idx) => {
-              const entry = mistakeSrs[q.id];
-              const due = isMistakeDue(entry, nowMs);
-              const boxStep = (entry?.box ?? 0) + 1;
-              const scheduleLabel = due
-                ? 'আজকের রিভিশন'
-                : toBanglaDigits(formatMistakeNextReviewBn(entry, nowMs));
-              const daysUntil = getMistakeDaysUntil(entry, nowMs);
-              const nextStepDays = getNextStepDaysAfterPass(entry);
+      {/* Native Full-Page Question List (zero nested scroll box) */}
+      {mistakeQuestions.length === 0 ? (
+        <section className="surface-card rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center">
+          <p className="text-base font-bold text-ink">
+            আপনার ভুল খাতা এখন ফাঁকা
+          </p>
+          <p className="mt-2 text-sm text-ink-muted max-w-md mx-auto leading-relaxed">
+            অনুশীলন বা মডেল টেস্টে যে প্রশ্নগুলো ভুল হবে, সেগুলো স্বয়ংক্রিয়ভাবে এখানে ৩, ৭ ও ১৪ দিনের স্মার্ট রিভিশন সূচিতে জমা হবে।
+          </p>
+          <button
+            type="button"
+            onClick={onClose}
+            className="btn-secondary mt-5 h-10 px-5 text-sm mx-auto"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>ফিরে যান</span>
+          </button>
+        </section>
+      ) : visibleQuestions.length === 0 ? (
+        <section className="surface-card rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center space-y-2.5">
+          <CheckCircle2 className="mx-auto h-8 w-8 text-ok" />
+          <p className="text-base font-bold text-ink">
+            {activeTab === 'due'
+              ? 'আজকের সব রিভিশন সম্পন্ন হয়েছে'
+              : 'পরবর্তী সূচিতে এখনো কোনো প্রশ্ন নেই'}
+          </p>
+          <p className="text-sm text-ink-muted max-w-md mx-auto leading-relaxed">
+            {activeTab === 'due' && upcomingQuestions.length > 0
+              ? `${toBanglaDigits(upcomingQuestions.length)}টি প্রশ্ন পরবর্তী ৩/৭/১৪ দিনের সূচিতে অপেক্ষমাণ আছে। চাইলে "পরবর্তী সূচি" বা "সব প্রশ্ন" ট্যাব থেকে এখনই ঝালিয়ে নিতে পারেন।`
+              : 'যে প্রশ্নগুলো আজ রিভিশন করবেন, সেগুলো পরবর্তী ৩ ও ৭ দিনের সূচিতে চলে যাবে।'}
+          </p>
+        </section>
+      ) : (
+        <section className="space-y-3.5">
+          {renderedQuestions.map((q, idx) => {
+            const entry = mistakeSrs[q.id];
+            const due = isMistakeDue(entry, nowMs);
+            const boxStep = (entry?.box ?? 0) + 1;
+            const scheduleLabel = due
+              ? 'আজকের রিভিশন'
+              : toBanglaDigits(formatMistakeNextReviewBn(entry, nowMs));
+            const daysUntil = getMistakeDaysUntil(entry, nowMs);
+            const nextStepDays = getNextStepDaysAfterPass(entry);
 
-              return (
-                <article
-                  key={q.id}
-                  className={`rounded-xl border p-4 space-y-2.5 ${
-                    due
-                      ? 'border-brass-line bg-canvas/70'
-                      : 'border-line bg-canvas/45'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex flex-wrap items-center gap-1.5 text-ink-muted min-w-0">
-                      <span className="tabular-nums text-ink-soft font-semibold">
-                        #{toBanglaDigits(idx + 1)}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-semibold text-brass truncate">
-                        {q.cat}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span
-                        className={`font-semibold tabular-nums ${
-                          due ? 'text-warn' : 'text-emerald-brand'
-                        }`}
-                      >
-                        {due
-                          ? `আজ রিভিশন (ধাপ ${toBanglaDigits(boxStep)}/৪)`
-                          : daysUntil > 0
-                            ? `${scheduleLabel} (ধাপ ${toBanglaDigits(boxStep)}/৪)`
-                            : scheduleLabel}
-                      </span>
-                    </div>
+            return (
+              <article
+                key={q.id}
+                className={`surface-card rounded-2xl border bg-surface p-4 sm:p-5 space-y-3.5 ${
+                  due ? 'border-brass-line' : 'border-line'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[12.5px] sm:text-[13px] text-ink-muted min-w-0">
+                    <span className="tabular-nums text-ink font-bold">
+                      #{toBanglaDigits(idx + 1)}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-semibold text-brass truncate">
+                      {q.cat}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span
+                      className={`font-semibold tabular-nums ${
+                        due ? 'text-warn' : 'text-emerald-brand'
+                      }`}
+                    >
+                      {due
+                        ? `আজ রিভিশন (ধাপ ${toBanglaDigits(boxStep)}/৪)`
+                        : daysUntil > 0
+                          ? `${scheduleLabel} (ধাপ ${toBanglaDigits(boxStep)}/৪)`
+                          : scheduleLabel}
+                    </span>
+                  </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {due && (
-                        <button
-                          type="button"
-                          onClick={() => onAdvanceMistake(q.id)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-brand/35 bg-emerald-tint/60 px-2.5 py-1 text-[11px] font-bold text-emerald-deep hover:bg-emerald-tint transition-colors cursor-pointer whitespace-nowrap"
-                          title={
-                            nextStepDays
-                              ? `সঠিক মনে আছে — ${toBanglaDigits(nextStepDays)} দিন পর আবার আসবে`
-                              : 'সম্পূর্ণ আয়ত্ত হয়েছে — তালিকা থেকে সরবে'
-                          }
-                        >
-                          <Check className="h-3 w-3" />
-                          {nextStepDays
-                            ? `পেরেছি (${toBanglaDigits(nextStepDays)} দিন পর)`
-                            : 'আয়ত্ত হয়েছে'}
-                        </button>
-                      )}
+                  <div className="flex items-center gap-2 shrink-0">
+                    {due && (
                       <button
                         type="button"
-                        onClick={() => onRemoveMistake(q.id)}
-                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-ok hover:bg-ok-bg transition-colors shrink-0 cursor-pointer whitespace-nowrap"
+                        onClick={() => onAdvanceMistake(q.id)}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-brand/35 bg-emerald-tint/65 px-3 text-xs font-bold text-emerald-deep hover:bg-emerald-tint transition-colors cursor-pointer whitespace-nowrap"
+                        title={
+                          nextStepDays
+                            ? `সঠিক মনে আছে — ${toBanglaDigits(nextStepDays)} দিন পর আবার আসবে`
+                            : 'সম্পূর্ণ আয়ত্ত হয়েছে — তালিকা থেকে সরবে'
+                        }
                       >
-                        <Check className="h-3 w-3" />
-                        সরান
+                        <Check className="h-3.5 w-3.5" />
+                        <span>
+                          {nextStepDays
+                            ? `পেরেছি (${toBanglaDigits(nextStepDays)} দিন পর)`
+                            : 'আয়ত্ত হয়েছে'}
+                        </span>
                       </button>
-                    </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onRemoveMistake(q.id)}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-ok-line/60 px-2.5 text-xs font-semibold text-ok hover:bg-ok-bg transition-colors shrink-0 cursor-pointer whitespace-nowrap"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      <span>সরান</span>
+                    </button>
                   </div>
+                </div>
 
-                  <p className="text-[14.5px] font-semibold leading-relaxed text-ink whitespace-pre-wrap">
-                    <MathText text={q.q} cat={q.cat} />
+                <p className="text-[16px] sm:text-[17.5px] font-bold leading-[1.68] text-ink whitespace-pre-wrap">
+                  <MathText text={q.q} cat={q.cat} />
+                </p>
+
+                <div className="rounded-xl border border-ok-line bg-ok-bg px-3.5 py-2.5 text-[14px] sm:text-[15px] font-semibold leading-[1.6] text-ok">
+                  সঠিক উত্তর ({OPTION_LETTERS[q.ans]}):{' '}
+                  <MathText text={q.opts[q.ans] || ''} cat={q.cat} />
+                </div>
+
+                {q.exp && (
+                  <p className="text-[14px] sm:text-[15px] leading-[1.72] text-ink-soft whitespace-pre-wrap">
+                    <MathText text={q.exp} cat={q.cat} />
                   </p>
+                )}
+              </article>
+            );
+          })}
 
-                  <div className="rounded-lg border border-ok-line bg-ok-bg px-3 py-2 text-xs font-semibold text-ok">
-                    সঠিক উত্তর ({OPTION_LETTERS[q.ans]}):{' '}
-                    <MathText text={q.opts[q.ans] || ''} cat={q.cat} />
-                  </div>
-
-                  {q.exp && (
-                    <p className="text-xs leading-relaxed text-ink-muted whitespace-pre-wrap">
-                      <MathText text={q.exp} cat={q.cat} />
-                    </p>
-                  )}
-                </article>
-              );
-            })
-          )}
-        </div>
-
-        {/* Footer Actions */}
-        {mistakeQuestions.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-line bg-surface px-4 py-3.5 sm:px-5">
+          {remainingCount > 0 && (
             <button
               type="button"
-              onClick={onClearAll}
-              className="btn-danger h-9 px-3 text-xs"
+              onClick={() => setVisibleLimit((prev) => prev + PAGE_STEP)}
+              className="btn-secondary w-full h-11 text-sm font-bold"
             >
-              <Trash2 className="h-3.5 w-3.5" />
-              সব মুছুন
+              <ChevronDown className="h-4 w-4" />
+              <span>
+                আরও {toBanglaDigits(Math.min(PAGE_STEP, remainingCount))}টি প্রশ্ন দেখুন
+                {' '}(বাকি {toBanglaDigits(remainingCount)}টি)
+              </span>
             </button>
+          )}
+        </section>
+      )}
 
-            <div className="flex flex-wrap items-center gap-2">
-              {dueQuestions.length > 0 &&
-                mistakeQuestions.length > dueQuestions.length && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onStartRevision(mistakeQuestions, false);
-                    }}
-                    className="btn-secondary h-10 px-3.5 text-xs"
-                  >
-                    সব ({toBanglaDigits(mistakeQuestions.length)})
-                  </button>
-                )}
+      {/* Bottom Actions */}
+      {mistakeQuestions.length > 0 && (
+        <section className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4 sm:px-5">
+          <button
+            type="button"
+            onClick={onClearAll}
+            className="btn-danger h-10 px-3.5 text-xs sm:text-sm"
+          >
+            <Trash2 className="h-4 w-4" />
+            <span>সব মুছুন</span>
+          </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onStartRevision(startTarget, isStartingDue);
-                }}
-                className="btn-primary h-10 px-4 text-xs sm:text-sm"
-              >
-                <Play className="h-3.5 w-3.5 fill-current" />
+          <div className="flex flex-wrap items-center gap-2">
+            {dueQuestions.length > 0 &&
+              mistakeQuestions.length > dueQuestions.length && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onStartRevision(mistakeQuestions, false);
+                  }}
+                  className="btn-secondary h-10 px-4 text-xs sm:text-sm"
+                >
+                  সব ({toBanglaDigits(mistakeQuestions.length)})
+                </button>
+              )}
+
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onStartRevision(startTarget, isStartingDue);
+              }}
+              className="btn-primary h-10 px-4 text-xs sm:text-sm"
+            >
+              <Play className="h-4 w-4 fill-current" />
+              <span>
                 {dueQuestions.length > 0
                   ? `আজকের রিভিশন পরীক্ষা (${toBanglaDigits(dueQuestions.length)})`
                   : `সব প্রশ্নে রিভিশন (${toBanglaDigits(startTarget.length)})`}
-              </button>
-            </div>
+              </span>
+            </button>
           </div>
-        )}
-      </div>
+        </section>
+      )}
     </div>
   );
 };

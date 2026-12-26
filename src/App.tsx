@@ -2190,6 +2190,7 @@ export default function App() {
     if (safeNext !== 'blog') {
       syncPostUrlParam(null);
     }
+    setMistakeModalOpen(false);
     setTab(safeNext);
     if (safeNext === 'rank' || safeNext === 'profile') {
       void refreshLeaderboard();
@@ -3396,6 +3397,64 @@ export default function App() {
                 </div>
               )}
 
+            {mistakeModalOpen ? (
+              <MistakeNotebookModal
+                open
+                onClose={() => {
+                  setMistakeModalOpen(false);
+                  window.scrollTo({ top: 0 });
+                }}
+                mistakeIds={mistakeIds}
+                mistakeSrs={mistakeSrs}
+                questions={allQuestions}
+                onStartRevision={(items) => {
+                  const retryCfg: ExamSetup = {
+                    ...setup,
+                    mode: 'practice',
+                    shuf: false,
+                    sopt: true,
+                  };
+                  setMistakeModalOpen(false);
+                  startSession(items, retryCfg);
+                }}
+                onAdvanceMistake={(id) => {
+                  const res = advanceSingleMistakeSrs(
+                    mistakeIdsRef.current,
+                    mistakeSrsRef.current,
+                    id,
+                  );
+                  mistakeIdsRef.current = res.nextIds;
+                  mistakeSrsRef.current = res.nextSrs;
+                  setMistakeIds(res.nextIds);
+                  setMistakeSrs(res.nextSrs);
+                  showToast(
+                    res.nextIntervalDays
+                      ? `পরবর্তী রিভিশন ${res.nextIntervalDays} দিন পর নির্ধারিত হয়েছে`
+                      : 'প্রশ্নটি সম্পূর্ণ আয়ত্ত হয়েছে ও ভুল খাতা থেকে সরানো হয়েছে!',
+                  );
+                }}
+                onRemoveMistake={(id) => {
+                  const next = mistakeIdsRef.current.filter((x) => x !== id);
+                  saveMistakeIds(next);
+                  const synced = syncMistakeSrsMap(next, mistakeSrsRef.current);
+                  mistakeIdsRef.current = next;
+                  mistakeSrsRef.current = synced;
+                  setMistakeIds(next);
+                  setMistakeSrs(synced);
+                  showToast('প্রশ্নটি ভুল খাতা থেকে সরানো হয়েছে');
+                }}
+                onClearAll={() => {
+                  saveMistakeIds([]);
+                  saveMistakeSrsMap({});
+                  mistakeIdsRef.current = [];
+                  mistakeSrsRef.current = {};
+                  setMistakeIds([]);
+                  setMistakeSrs({});
+                  showToast('ভুল খাতা পরিষ্কার করা হয়েছে');
+                }}
+              />
+            ) : (
+            <>
             {activeTab === 'lib' && (
               <LibraryView
                 questions={allQuestions}
@@ -3847,6 +3906,8 @@ export default function App() {
                 onApproveAiQuestions={handleApproveAiQuestions}
               />
             )}
+            </>
+            )}
 
             {/* Mobile & Tablet Text Size Control Bar (kept cleanly below content) */}
             <div className="surface-card no-print mt-6 flex lg:hidden items-center justify-between gap-2 rounded-2xl px-4 py-2.5 text-xs text-ink-muted">
@@ -4046,58 +4107,6 @@ export default function App() {
           goTab('up');
         }}
         onToast={showToast}
-      />
-
-      <MistakeNotebookModal
-        open={mistakeModalOpen}
-        onClose={() => setMistakeModalOpen(false)}
-        mistakeIds={mistakeIds}
-        mistakeSrs={mistakeSrs}
-        questions={allQuestions}
-        onStartRevision={(items) => {
-          const retryCfg: ExamSetup = {
-            ...setup,
-            mode: 'practice',
-            shuf: false,
-            sopt: true,
-          };
-          startSession(items, retryCfg);
-        }}
-        onAdvanceMistake={(id) => {
-          const res = advanceSingleMistakeSrs(
-            mistakeIdsRef.current,
-            mistakeSrsRef.current,
-            id,
-          );
-          mistakeIdsRef.current = res.nextIds;
-          mistakeSrsRef.current = res.nextSrs;
-          setMistakeIds(res.nextIds);
-          setMistakeSrs(res.nextSrs);
-          showToast(
-            res.nextIntervalDays
-              ? `পরবর্তী রিভিশন ${res.nextIntervalDays} দিন পর নির্ধারিত হয়েছে`
-              : 'প্রশ্নটি সম্পূর্ণ আয়ত্ত হয়েছে ও ভুল খাতা থেকে সরানো হয়েছে!',
-          );
-        }}
-        onRemoveMistake={(id) => {
-          const next = mistakeIdsRef.current.filter((x) => x !== id);
-          saveMistakeIds(next);
-          const synced = syncMistakeSrsMap(next, mistakeSrsRef.current);
-          mistakeIdsRef.current = next;
-          mistakeSrsRef.current = synced;
-          setMistakeIds(next);
-          setMistakeSrs(synced);
-          showToast('প্রশ্নটি ভুল খাতা থেকে সরানো হয়েছে');
-        }}
-        onClearAll={() => {
-          saveMistakeIds([]);
-          saveMistakeSrsMap({});
-          mistakeIdsRef.current = [];
-          mistakeSrsRef.current = {};
-          setMistakeIds([]);
-          setMistakeSrs({});
-          showToast('ভুল খাতা পরিষ্কার করা হয়েছে');
-        }}
       />
 
       <ChallengeModal
