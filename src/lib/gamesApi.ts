@@ -564,31 +564,186 @@ export async function setGameHidden(game: GameMetaItem, hidden: boolean): Promis
   }
 }
 
+const FAVORITES_KEY = 'prg_fav_games_v1';
+const MAX_FAVORITE_GAMES = 200;
+
+export function loadFavoriteGameIds(): string[] {
+  try {
+    const raw = window.localStorage.getItem(FAVORITES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of parsed) {
+      if (typeof item === 'string' && item.trim() && !seen.has(item)) {
+        seen.add(item);
+        out.push(item);
+        if (out.length >= MAX_FAVORITE_GAMES) break;
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function saveFavoriteGameIds(ids: string[]): void {
+  try {
+    const unique = Array.from(new Set(ids.filter((id) => typeof id === 'string' && id.trim()))).slice(
+      0,
+      MAX_FAVORITE_GAMES,
+    );
+    window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(unique));
+  } catch {
+    // ignore storage quota / privacy mode errors
+  }
+}
+
+export function toggleFavoriteGameId(
+  currentIds: string[],
+  gameId: string,
+): { next: string[]; isFav: boolean } {
+  const exists = currentIds.includes(gameId);
+  const next = exists
+    ? currentIds.filter((id) => id !== gameId)
+    : [gameId, ...currentIds.filter((id) => id !== gameId)].slice(0, MAX_FAVORITE_GAMES);
+  saveFavoriteGameIds(next);
+  return { next, isFav: !exists };
+}
+
+export function parseGamesErrorMessage(error: unknown, fallback: string): string {
+  const raw = error instanceof Error ? error.message : String(error || '');
+  let detail = raw;
+  try {
+    const parsed = JSON.parse(raw) as { error?: unknown };
+    if (typeof parsed?.error === 'string' && parsed.error.trim()) {
+      detail = parsed.error;
+    }
+  } catch {
+    // not JSON
+  }
+  const lower = detail.toLowerCase();
+  if (lower.includes('permission') || lower.includes('insufficient')) {
+    return 'অনুমতি নেই (permission-denied)। অ্যাডমিন অ্যাকাউন্ট দিয়ে আবার লগইন করে চেষ্টা করুন অথবা গেমটি এডিট করে একবার সেভ করুন।';
+  }
+  if (lower.includes('not-found') || lower.includes('no document to update')) {
+    return 'গেমটি ডাটাবেসে পাওয়া যায়নি। তালিকা রিফ্রেশ করে আবার চেষ্টা করুন।';
+  }
+  if (lower.includes('unavailable') || lower.includes('network') || lower.includes('offline')) {
+    return 'ইন্টারনেট সংযোগে সমস্যা হয়েছে। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।';
+  }
+  if (lower.includes('quota')) {
+    return 'আজকের ফ্রি ডাটাবেস কোটা শেষ হয়ে গেছে। আগামীকাল আবার চেষ্টা করুন।';
+  }
+  return fallback;
+}
+
+function clampSortOrder(val: number): number {
+  if (!Number.isFinite(val)) return 0;
+  return Math.max(0, Math.min(100000, Math.floor(val)));
+}
+
+/**
+ * Atomically moves a game inside the full ordered list and persists only docs whose
+ * sortOrder changed. Assigning sequential indices guarantees the move always takes effect
+ * even when legacy documents share duplicate or out-of-range sortOrder values.
+ */
+export async function reorderGames(
+  orderedItems: GameMetaItem[],
+  fromIndex: number,
+  toIndex: number,
+): Promise<Map<string, number>> {
+  const updates = new Map<string, number>();
+  if (
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= orderedItems.length ||
+    toIndex >= orderedItems.length ||
+    fromIndex === toIndex
+  ) {
+    return updates;
+  }
+
+  const nextList = [...orderedItems];
+  const [moved] = nextList.splice(fromIndex, 1);
+  nextList.splice(toIndex, 0, moved);
+
+  const changedItems: { item: GameMetaItem; nextOrder: number }[] = [];
+  nextList.forEach((item, idx) => {
+    const nextOrder = clampSortOrder(idx);
+    if (item.sortOrder !== nextOrder) {
+      changedItems.push({ item, nextOrder });
+      updates.set(item.id, nextOrder);
+    }
+  });
+
+  if (changedItems.length === 0) {
+    return updates;
+  }
+
+  try {
+    const chunkSize = 400;
+    for (let i = 0; i < changedItems.length; i += chunkSize) {
+      const slice = changedItems.slice(i, i + chunkSize);
+      const batch = writeBatch(db);
+      for (const { item, nextOrder } of slice) {
+        const patch: Record<string, unknown> = {
+          sortOrder: nextOrder,
+          updatedAt: serverTimestamp(),
+        };
+        // Keep legacy docs valid against isValidGameMeta without mutating valid fields
+        if (item.sourceType === 'upload') {
+          patch.sourceType = 'upload';
+          patch.url = '';
+        } else if (item.sourceType === 'url' && isValidAnimationHttpsUrl(item.url)) {
+          patch.sourceType = 'url';
+          patch.url = item.url;
+        }
+        batch.update(doc(db, META_COLLECTION, item.id), patch);
+      }
+      await batch.commit();
+    }
+    return updates;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `${META_COLLECTION}/${moved.id}`,
+    );
+  }
+}
+
 export async function swapGameOrder(
   gameA: GameMetaItem,
   gameB: GameMetaItem,
 ): Promise<{ aOrder: number; bOrder: number }> {
-  // Ensure distinct orders even if legacy docs share the same sortOrder
-  let aOrder = gameB.sortOrder;
-  let bOrder = gameA.sortOrder;
+  let aOrder = clampSortOrder(gameB.sortOrder);
+  let bOrder = clampSortOrder(gameA.sortOrder);
   if (aOrder === bOrder) {
-    aOrder = gameB.sortOrder;
-    bOrder = gameB.sortOrder + 1;
+    aOrder = clampSortOrder(gameB.sortOrder + 1);
+    bOrder = clampSortOrder(gameB.sortOrder);
   }
 
   try {
     const batch = writeBatch(db);
-    batch.update(doc(db, META_COLLECTION, gameA.id), {
-      sortOrder: aOrder,
-      updatedAt: serverTimestamp(),
-    });
-    batch.update(doc(db, META_COLLECTION, gameB.id), {
-      sortOrder: bOrder,
-      updatedAt: serverTimestamp(),
-    });
+    const buildPatch = (item: GameMetaItem, order: number): Record<string, unknown> => {
+      const patch: Record<string, unknown> = {
+        sortOrder: order,
+        updatedAt: serverTimestamp(),
+      };
+      if (item.sourceType === 'upload') {
+        patch.sourceType = 'upload';
+        patch.url = '';
+      } else if (item.sourceType === 'url' && isValidAnimationHttpsUrl(item.url)) {
+        patch.sourceType = 'url';
+        patch.url = item.url;
+      }
+      return patch;
+    };
+    batch.update(doc(db, META_COLLECTION, gameA.id), buildPatch(gameA, aOrder));
+    batch.update(doc(db, META_COLLECTION, gameB.id), buildPatch(gameB, bOrder));
     await batch.commit();
-    evictCachedPayload(gameA.id);
-    evictCachedPayload(gameB.id);
     return { aOrder, bOrder };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${META_COLLECTION}/${gameA.id}`);

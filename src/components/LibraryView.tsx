@@ -432,8 +432,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   return (
     <div className="animate-soft-enter space-y-6">
       {/* Primary Hero Launch Panel */}
-      <section className="surface-card rounded-3xl bg-surface p-5 sm:p-7">
-        <div className="flex flex-col gap-2">
+      <section className="surface-card relative overflow-hidden rounded-3xl border border-emerald-brand/20 bg-gradient-to-br from-emerald-tint/70 via-surface to-brass-tint/40 p-5 sm:p-7">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-16 -right-14 h-52 w-52 rounded-full bg-emerald-brand/[0.07]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-20 -left-12 h-44 w-44 rounded-full bg-brass/[0.07]"
+        />
+
+        <div className="relative z-10 flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-[11.5px] font-semibold tracking-wide text-emerald-brand">
               প্রজ্ঞাচর্চা · বিসিএস ও প্রিলিমিনারি প্রস্তুতি
@@ -456,7 +465,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
 
         {/* Quick Start Action Tiles */}
-        <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div className="relative z-10 mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <button
             type="button"
             onClick={() => onQuickStart('practice')}
@@ -483,7 +492,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <button
             type="button"
             onClick={() => onQuickStart('exam')}
-            className="group flex items-center justify-between gap-3 rounded-2xl border border-brass-line bg-gradient-to-br from-brass-tint/55 via-surface to-surface p-4 sm:p-5 text-left text-ink shadow-[var(--shadow-card)] transition-all duration-150 hover:-translate-y-0.5 hover:border-brass/75 hover:shadow-[var(--shadow-card-hover)] active:translate-y-0 active:scale-[0.99] cursor-pointer"
+            className="group flex items-center justify-between gap-3 rounded-2xl border border-brass-line bg-surface p-4 sm:p-5 text-left text-ink shadow-[var(--shadow-card)] transition-all duration-150 hover:-translate-y-0.5 hover:border-brass/75 hover:shadow-[var(--shadow-card-hover)] active:translate-y-0 active:scale-[0.99] cursor-pointer"
           >
             <div className="min-w-0 flex items-start gap-3.5">
               <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brass-tint border border-brass-line text-warn">
@@ -505,14 +514,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
 
         {/* Quick Action Row: Mistake Notebook, Bookmarks & Tools */}
-        <div className={`mt-4 pt-4 border-t border-line/75 grid w-full ${onStartBookmarkExam ? 'grid-cols-3' : 'grid-cols-2'} gap-2 sm:flex sm:w-auto sm:flex-wrap`}>
+        <div className={`relative z-10 mt-4 pt-4 border-t border-emerald-brand/15 grid w-full ${onStartBookmarkExam ? 'grid-cols-3' : 'grid-cols-2'} gap-2 sm:flex sm:w-auto sm:flex-wrap`}>
           <button
             type="button"
             onClick={onOpenMistakeNotebook}
             className={`flex flex-row items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 sm:px-3.5 text-ink transition-all active:scale-[0.97] cursor-pointer ${
               dueMistakeCount > 0
-                ? 'border-bad/45 bg-bad-bg/55 hover:border-bad/70 hover:bg-bad-bg/80'
-                : 'border-line bg-surface-subtle/55 sm:bg-surface hover:border-bad/40 hover:bg-bad-bg/50'
+                ? 'border-bad/45 bg-bad-bg/75 hover:border-bad/70 hover:bg-bad-bg/95'
+                : 'border-line bg-surface/90 hover:border-bad/40 hover:bg-bad-bg/60'
             }`}
           >
             <BookOpenCheck className="h-3.5 w-3.5 shrink-0 text-bad" />
@@ -529,7 +538,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             <button
               type="button"
               onClick={() => onStartBookmarkExam('exam')}
-              className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
+              className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface/90 px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/70 active:scale-[0.97] cursor-pointer"
             >
               <Bookmark className={`h-3.5 w-3.5 shrink-0 text-brass ${bookmarkedIds.length ? 'fill-current' : ''}`} />
               <span className="truncate text-[12px] font-semibold leading-tight">
@@ -544,7 +553,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <button
             type="button"
             onClick={onOpenChallengeModal}
-            className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
+            className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface/90 px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/70 active:scale-[0.97] cursor-pointer"
           >
             <Swords className="h-3.5 w-3.5 shrink-0 text-brass" />
             <span className="truncate text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
@@ -555,7 +564,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <button
             type="button"
             onClick={() => setMathShortcutsOpen(true)}
-            className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-emerald-brand/70 hover:bg-emerald-tint/50 active:scale-[0.97] cursor-pointer"
+            className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface/90 px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-emerald-brand/70 hover:bg-emerald-tint/70 active:scale-[0.97] cursor-pointer"
           >
             <Calculator className="h-3.5 w-3.5 shrink-0 text-emerald-brand" />
             <span className="truncate text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
@@ -566,7 +575,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <button
             type="button"
             onClick={onOpenAnimations}
-            className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
+            className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface/90 px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/70 active:scale-[0.97] cursor-pointer"
           >
             <Film className="h-3.5 w-3.5 shrink-0 text-brass" />
             <span className="truncate text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
@@ -577,7 +586,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <button
             type="button"
             onClick={onOpenBlog}
-            className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-emerald-brand/70 hover:bg-emerald-tint/50 active:scale-[0.97] cursor-pointer"
+            className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface/90 px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-emerald-brand/70 hover:bg-emerald-tint/70 active:scale-[0.97] cursor-pointer"
           >
             <Newspaper className="h-3.5 w-3.5 shrink-0 text-emerald-brand" />
             <span className="truncate text-[12px] font-semibold leading-tight sm:whitespace-nowrap">

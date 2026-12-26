@@ -10,6 +10,7 @@ import {
   FileCode2,
   Gamepad2,
   Globe,
+  Loader2,
   Maximize2,
   Minimize2,
   Pencil,
@@ -19,6 +20,7 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
+  Star,
   Trash2,
   Upload,
   X,
@@ -40,11 +42,15 @@ import {
   fetchGamePayload,
   fetchGamesList,
   isNewGame,
+  loadFavoriteGameIds,
   normalizeGameUrl,
+  parseGamesErrorMessage,
   recordGamePlay,
+  reorderGames,
+  saveFavoriteGameIds,
   setGameHidden,
   slugifyGameFilename,
-  swapGameOrder,
+  toggleFavoriteGameId,
   updateGame,
   uploadGameToGithub,
   type GameMetaItem,
@@ -59,8 +65,10 @@ interface GameRoomModalProps {
   isAdmin?: boolean;
 }
 
-type SortMode = 'order' | 'popular' | 'newest';
+type SortMode = 'order' | 'favorites' | 'popular' | 'newest';
 type EditorTab = 'form' | 'preview';
+
+const FAVORITES_FILTER = '__fav__';
 
 const EMOJI_STAGE_TONES = [
   'bg-emerald-tint/65 border-emerald-brand/20',
@@ -99,6 +107,7 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [sortMode, setSortMode] = useState<SortMode>('order');
   const [page, setPage] = useState(1);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadFavoriteGameIds());
 
   // Fullscreen player state
   const [playingGame, setPlayingGame] = useState<GameMetaItem | null>(null);
@@ -213,6 +222,26 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, editorOpen, saving, playingGame, closePlayer, onClose]);
 
+  const favoriteIdSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+
+  const favoriteItemsCount = useMemo(
+    () => items.filter((item) => favoriteIdSet.has(item.id)).length,
+    [items, favoriteIdSet],
+  );
+
+  const handleToggleFavorite = useCallback(
+    (game: GameMetaItem) => {
+      const { next, isFav } = toggleFavoriteGameId(favoriteIds, game.id);
+      setFavoriteIds(next);
+      onToast(
+        isFav
+          ? `“${game.title}” প্রিয় তালিকায় যোগ হয়েছে ★`
+          : `“${game.title}” প্রিয় তালিকা থেকে সরানো হয়েছে।`,
+      );
+    },
+    [favoriteIds, onToast],
+  );
+
   const categories = useMemo(() => {
     const map = new Map<string, number>();
     for (const item of items) {
@@ -224,7 +253,11 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = items.filter((item) => {
-      if (activeCategory !== 'all' && item.category !== activeCategory) return false;
+      if (activeCategory === FAVORITES_FILTER) {
+        if (!favoriteIdSet.has(item.id)) return false;
+      } else if (activeCategory !== 'all' && item.category !== activeCategory) {
+        return false;
+      }
       if (!q) return true;
       return (
         item.title.toLowerCase().includes(q) ||
@@ -233,6 +266,15 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
       );
     });
 
+    if (sortMode === 'favorites') {
+      return [...list].sort((a, b) => {
+        const aFav = favoriteIdSet.has(a.id) ? 1 : 0;
+        const bFav = favoriteIdSet.has(b.id) ? 1 : 0;
+        if (aFav !== bFav) return bFav - aFav;
+        if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+        return b.createdAtMs - a.createdAtMs;
+      });
+    }
     if (sortMode === 'popular') {
       return [...list].sort((a, b) => b.playCount - a.playCount || b.createdAtMs - a.createdAtMs);
     }
@@ -243,7 +285,7 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
       if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
       return b.createdAtMs - a.createdAtMs;
     });
-  }, [items, activeCategory, searchQuery, sortMode]);
+  }, [items, activeCategory, searchQuery, sortMode, favoriteIdSet]);
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / GAMES_PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -565,20 +607,22 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
       if (!canReorder) return;
       const targetIndex = indexInFiltered + direction;
       if (targetIndex < 0 || targetIndex >= filteredItems.length) return;
-      const a = filteredItems[indexInFiltered];
-      const b = filteredItems[targetIndex];
-      setBusyId(a.id);
+      const moved = filteredItems[indexInFiltered];
+      setBusyId(moved.id);
       try {
-        const { aOrder, bOrder } = await swapGameOrder(a, b);
-        setItems((prev) =>
-          prev.map((it) => {
-            if (it.id === a.id) return { ...it, sortOrder: aOrder };
-            if (it.id === b.id) return { ...it, sortOrder: bOrder };
-            return it;
-          }),
-        );
-      } catch {
-        onToast('ক্রম পরিবর্তন করা যায়নি।');
+        const orderUpdates = await reorderGames(filteredItems, indexInFiltered, targetIndex);
+        if (orderUpdates.size > 0) {
+          setItems((prev) =>
+            prev.map((it) => {
+              const nextOrder = orderUpdates.get(it.id);
+              return nextOrder !== undefined ? { ...it, sortOrder: nextOrder } : it;
+            }),
+          );
+          onToast(direction === -1 ? 'গেমটি আগে নেওয়া হয়েছে।' : 'গেমটি পরে নেওয়া হয়েছে।');
+        }
+      } catch (err) {
+        console.error('Game reorder failed:', err);
+        onToast(parseGamesErrorMessage(err, 'ক্রম পরিবর্তন করা যায়নি। আবার চেষ্টা করুন।'));
       } finally {
         setBusyId(null);
       }
@@ -601,6 +645,12 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
         }
         await deleteGame(game);
         setItems((prev) => prev.filter((it) => it.id !== game.id));
+        setFavoriteIds((prev) => {
+          if (!prev.includes(game.id)) return prev;
+          const next = prev.filter((id) => id !== game.id);
+          saveFavoriteGameIds(next);
+          return next;
+        });
         setPendingDeleteId(null);
         onToast(
           deletedFromGithub
@@ -711,13 +761,14 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
               className="h-10 rounded-xl border border-line bg-canvas px-3 text-xs sm:text-sm font-medium text-ink focus:outline-none focus:border-emerald-brand shrink-0"
             >
               <option value="order">সাজানো ক্রম</option>
+              <option value="favorites">প্রিয় গেম আগে</option>
               <option value="popular">সবচেয়ে বেশি খেলা</option>
               <option value="newest">সর্বশেষ যুক্ত</option>
             </select>
           </div>
 
-          {/* Horizontal Category Filter Strip (hidden scrollbar for clean mobile look) */}
-          {categories.length > 0 && (
+          {/* Horizontal Category & Favorites Filter Strip */}
+          {items.length > 0 && (
             <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <button
                 type="button"
@@ -729,6 +780,26 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
                 }`}
               >
                 সব ({toBanglaDigits(items.length)})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveCategory(FAVORITES_FILTER)}
+                className={`shrink-0 inline-flex items-center gap-1 h-8 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  activeCategory === FAVORITES_FILTER
+                    ? 'border-brass bg-brass text-white'
+                    : favoriteItemsCount > 0
+                      ? 'border-brass-line bg-brass-tint text-brass hover:border-brass'
+                      : 'border-line bg-surface-subtle/70 text-ink hover:border-brass/60 hover:text-brass'
+                }`}
+              >
+                <Star
+                  className={`h-3.5 w-3.5 ${
+                    activeCategory === FAVORITES_FILTER || favoriteItemsCount > 0
+                      ? 'fill-current'
+                      : ''
+                  }`}
+                />
+                <span>প্রিয় ({toBanglaDigits(favoriteItemsCount)})</span>
               </button>
               {categories.map(([cat, count]) => (
                 <button
@@ -791,8 +862,18 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
       {/* Empty State */}
       {hasLoaded && !loadError && filteredItems.length === 0 && (
         <section className="surface-card rounded-2xl border border-dashed border-line bg-surface px-5 py-12 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-tint border border-emerald-brand/25 text-2xl">
-            🎮
+          <div
+            className={`mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border text-2xl ${
+              activeCategory === FAVORITES_FILTER && items.length > 0
+                ? 'bg-brass-tint border-brass-line text-brass'
+                : 'bg-emerald-tint border-emerald-brand/25'
+            }`}
+          >
+            {activeCategory === FAVORITES_FILTER && items.length > 0 ? (
+              <Star className="h-7 w-7" />
+            ) : (
+              '🎮'
+            )}
           </div>
           {items.length === 0 ? (
             <>
@@ -814,6 +895,22 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
                   <span>প্রথম গেম আপলোড করুন</span>
                 </button>
               )}
+            </>
+          ) : activeCategory === FAVORITES_FILTER && !searchQuery.trim() ? (
+            <>
+              <h2 className="mt-4 text-base font-bold text-ink">
+                এখনো কোনো প্রিয় গেম যোগ করা হয়নি
+              </h2>
+              <p className="mt-1.5 text-xs sm:text-sm text-ink-muted max-w-sm mx-auto leading-relaxed">
+                যেকোনো গেমের উপরের স্টার (★) আইকনে ট্যাপ করে এখানে সংরক্ষণ করুন — পরে এক ট্যাপেই খেলতে পারবেন।
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveCategory('all')}
+                className="btn-primary mt-4 h-9 px-4 text-xs mx-auto"
+              >
+                সব গেম দেখুন
+              </button>
             </>
           ) : (
             <>
@@ -845,15 +942,34 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
             const globalIndex = filteredItems.findIndex((x) => x.id === game.id);
             const showNew = isNewGame(game.createdAtMs);
             const isBusy = busyId === game.id;
+            const isFav = favoriteIdSet.has(game.id);
             const confirmingDelete = pendingDeleteId === game.id;
+            const canMoveUp = !isBusy && canReorder && globalIndex > 0;
+            const canMoveDown = !isBusy && canReorder && globalIndex < filteredItems.length - 1;
 
             return (
               <article
                 key={game.id}
-                className={`group surface-card flex flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-all duration-150 hover:border-emerald-brand/55 hover:shadow-[var(--shadow-card-hover)] ${
+                className={`group relative surface-card flex flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-all duration-150 hover:border-emerald-brand/55 hover:shadow-[var(--shadow-card-hover)] ${
                   game.hidden ? 'opacity-80 border-dashed border-warn/55' : ''
                 }`}
               >
+                {/* Favorite Star Toggle (outside launch button for valid semantics) */}
+                <button
+                  type="button"
+                  onClick={() => handleToggleFavorite(game)}
+                  aria-pressed={isFav}
+                  aria-label={isFav ? 'প্রিয় তালিকা থেকে সরান' : 'প্রিয় তালিকায় যোগ করুন'}
+                  title={isFav ? 'প্রিয় তালিকা থেকে সরান' : 'প্রিয় তালিকায় রাখুন'}
+                  className={`absolute top-2 right-2 z-10 flex h-8 w-8 items-center justify-center rounded-full border shadow-xs transition-colors cursor-pointer ${
+                    isFav
+                      ? 'border-brass/70 bg-brass-tint text-brass'
+                      : 'border-line/85 bg-surface/90 text-ink-muted hover:border-brass/60 hover:text-brass'
+                  }`}
+                >
+                  <Star className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                </button>
+
                 {/* Tappable Game Stage */}
                 <button
                   type="button"
@@ -931,27 +1047,41 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
                         </div>
                       </div>
                     ) : (
-                      <div className="flex items-center justify-between gap-0.5">
-                        <div className="flex items-center gap-0.5">
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center gap-1">
                           <button
                             type="button"
-                            disabled={isBusy || !canReorder || globalIndex <= 0}
+                            disabled={!canMoveUp}
                             onClick={() => void handleMove(globalIndex, -1)}
-                            title="আগে নিন"
+                            title={
+                              !canReorder
+                                ? 'ক্রম বদলাতে “সব” ও “সাজানো ক্রম” রাখুন'
+                                : globalIndex <= 0
+                                  ? 'এটিই প্রথম গেম'
+                                  : 'আগে নিন'
+                            }
                             aria-label="গেম আগে নিন"
-                            className="h-7 w-7 flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                            className="h-7 w-7 flex items-center justify-center rounded-md border border-line/80 bg-surface text-ink hover:border-emerald-brand/60 hover:text-emerald-deep disabled:border-transparent disabled:bg-transparent disabled:text-ink-muted disabled:opacity-25 cursor-pointer disabled:cursor-not-allowed transition-colors"
                           >
-                            <ArrowUp className="h-3.5 w-3.5" />
+                            {isBusy ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            )}
                           </button>
                           <button
                             type="button"
-                            disabled={
-                              isBusy || !canReorder || globalIndex >= filteredItems.length - 1
-                            }
+                            disabled={!canMoveDown}
                             onClick={() => void handleMove(globalIndex, 1)}
-                            title="পরে নিন"
+                            title={
+                              !canReorder
+                                ? 'ক্রম বদলাতে “সব” ও “সাজানো ক্রম” রাখুন'
+                                : globalIndex >= filteredItems.length - 1
+                                  ? 'এটিই শেষ গেম'
+                                  : 'পরে নিন'
+                            }
                             aria-label="গেম পরে নিন"
-                            className="h-7 w-7 flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                            className="h-7 w-7 flex items-center justify-center rounded-md border border-line/80 bg-surface text-ink hover:border-emerald-brand/60 hover:text-emerald-deep disabled:border-transparent disabled:bg-transparent disabled:text-ink-muted disabled:opacity-25 cursor-pointer disabled:cursor-not-allowed transition-colors"
                           >
                             <ArrowDown className="h-3.5 w-3.5" />
                           </button>
@@ -1062,6 +1192,30 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleToggleFavorite(playingGame)}
+                aria-pressed={favoriteIdSet.has(playingGame.id)}
+                aria-label={
+                  favoriteIdSet.has(playingGame.id)
+                    ? 'প্রিয় তালিকা থেকে সরান'
+                    : 'প্রিয় তালিকায় যোগ করুন'
+                }
+                title={
+                  favoriteIdSet.has(playingGame.id)
+                    ? 'প্রিয় তালিকা থেকে সরান'
+                    : 'প্রিয় তালিকায় রাখুন'
+                }
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                  favoriteIdSet.has(playingGame.id)
+                    ? 'bg-[#f0d07a]/25 text-[#f0d07a]'
+                    : 'bg-white/12 text-white hover:bg-white/20'
+                }`}
+              >
+                <Star
+                  className={`h-4 w-4 ${favoriteIdSet.has(playingGame.id) ? 'fill-current' : ''}`}
+                />
+              </button>
               <button
                 type="button"
                 onClick={() => setReplayKey((k) => k + 1)}
