@@ -638,13 +638,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       )}
 
       {/* Membership Certificate Banner (clean, compact) */}
-      <section className="surface-card rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 border-brass-line/80 bg-gradient-to-r from-surface via-surface to-brass-tint/45">
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-deep text-[#f0d07a] shadow-sm">
+      <section className="rounded-3xl border border-brass-line/85 bg-gradient-to-br from-brass-tint/75 via-surface to-surface px-5 py-4.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 shadow-xs dark:from-brass/14 dark:via-surface dark:to-surface dark:border-brass/30">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-deep text-[#f0d07a] shadow-sm">
             <Award className="h-5 w-5" />
           </span>
           <div className="min-w-0">
-            <h3 className="text-[15px] font-bold text-ink truncate">
+            <h3 className="text-[15.5px] font-bold text-emerald-deep dark:text-ink truncate">
               সদস্যপদ সনদ
             </h3>
             <p className="text-xs text-ink-muted truncate">
@@ -658,7 +658,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <button
             type="button"
             onClick={() => setCertOpen(true)}
-            className="btn-brass h-9 px-4 text-xs shrink-0 self-start sm:self-center"
+            className="btn-brass h-10 rounded-full px-5 text-xs shrink-0 self-start sm:self-center"
           >
             <Download className="h-3.5 w-3.5" />
             ডাউনলোড
@@ -667,7 +667,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <button
             type="button"
             onClick={onOpenLogin}
-            className="btn-secondary h-9 px-4 text-xs shrink-0 self-start sm:self-center"
+            className="btn-secondary h-10 rounded-full px-5 text-xs shrink-0 self-start sm:self-center"
           >
             <LogIn className="h-3.5 w-3.5" />
             লগইন করুন
@@ -675,9 +675,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         )}
       </section>
 
-      {/* 4 Key Stat Tiles (Duolingo-inspired) */}
+      {/* 4 Key Stat Tiles */}
       <section className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-        <div className="surface-card rounded-2xl p-4 space-y-1.5">
+        <div className="rounded-2xl border border-warn-line/80 bg-gradient-to-br from-warn-bg/55 to-surface p-4 space-y-1.5 shadow-xs dark:from-warn/10 dark:to-surface dark:border-warn/25">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-ink-muted">বর্তমান স্ট্রিক</span>
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-warn-bg text-warn border border-warn-line">
@@ -692,7 +692,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </p>
         </div>
 
-        <div className="surface-card rounded-2xl p-4 space-y-1.5">
+        <div className="rounded-2xl border border-brass-line/80 bg-gradient-to-br from-brass-tint/65 to-surface p-4 space-y-1.5 shadow-xs dark:from-brass/12 dark:to-surface dark:border-brass/30">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-ink-muted">মোট XP</span>
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brass-tint text-brass border border-brass-line">
@@ -707,14 +707,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </p>
         </div>
 
-        <div className="surface-card rounded-2xl p-4 space-y-1.5">
+        <div className="rounded-2xl border border-emerald-brand/25 bg-gradient-to-br from-emerald-tint/60 to-surface p-4 space-y-1.5 shadow-xs dark:from-emerald-brand/12 dark:to-surface dark:border-emerald-brand/30">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-ink-muted">গড় নির্ভুলতা</span>
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-tint text-emerald-brand border border-ok-line">
               <Target className="h-4 w-4" />
             </span>
           </div>
-          <p className="text-2xl font-bold text-ink tabular-nums leading-none">
+          <p className="text-2xl font-bold text-emerald-deep dark:text-[#7de0b7] tabular-nums leading-none">
             {stats.accuracy}%
           </p>
           <p className="text-[11.5px] text-ink-soft tabular-nums">
@@ -749,29 +749,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <button
               type="button"
               onClick={onGoHistory}
-              className="surface-card surface-card-interactive animate-card-rise stagger-1 flex items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left active:scale-[0.985] transition-transform cursor-pointer"
+              className="surface-card surface-card-interactive animate-card-rise stagger-1 flex items-center justify-between gap-3 rounded-2xl px-4.5 py-3.5 text-left active:scale-[0.985] transition-transform cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-tint text-emerald-deep">
-                  <History className="h-4 w-4" />
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-tint text-emerald-deep border border-emerald-brand/20">
+                  <History className="h-4.5 w-4.5" />
                 </span>
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-ink truncate">পরীক্ষার ইতিহাস</p>
                   <p className="text-xs text-ink-muted tabular-nums">{stats.sessionsCount}টি সম্পন্ন সেশন দেখুন</p>
                 </div>
               </div>
-              <span className="text-xs font-semibold text-emerald-brand shrink-0">দেখুন ›</span>
+              <span className="text-xs font-bold text-emerald-brand shrink-0">দেখুন ›</span>
             </button>
           )}
           {onOpenMistakeNotebook && (
             <button
               type="button"
               onClick={onOpenMistakeNotebook}
-              className="surface-card surface-card-interactive animate-card-rise stagger-2 flex items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left active:scale-[0.985] transition-transform cursor-pointer"
+              className="surface-card surface-card-interactive animate-card-rise stagger-2 flex items-center justify-between gap-3 rounded-2xl px-4.5 py-3.5 text-left active:scale-[0.985] transition-transform cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-bad-bg text-bad">
-                  <BookOpenCheck className="h-4 w-4" />
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-bad-bg text-bad border border-bad/20">
+                  <BookOpenCheck className="h-4.5 w-4.5" />
                 </span>
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-ink truncate">ভুল খাতা ও স্মার্ট রিভিশন</p>
@@ -782,7 +782,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </p>
                 </div>
               </div>
-              <span className="text-xs font-semibold text-emerald-brand shrink-0">খুলুন ›</span>
+              <span className="text-xs font-bold text-emerald-brand shrink-0">খুলুন ›</span>
             </button>
           )}
         </section>

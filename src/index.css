@@ -199,6 +199,75 @@
     box-shadow: var(--shadow-card-hover);
   }
 
+  /* Unified serene emerald-cream-brass editorial design system */
+  .editorial-banner {
+    background-color: #ebf4ee;
+    background-image: linear-gradient(135deg, #e7f2eb 0%, #edf5f0 52%, #f7f4e9 100%);
+    border: 1px solid rgba(5, 105, 75, 0.2);
+    box-shadow: var(--shadow-card);
+  }
+
+  html.dark .editorial-banner {
+    background-color: #14251f;
+    background-image: linear-gradient(135deg, #132922 0%, #14251f 55%, #19241c 100%);
+    border-color: rgba(44, 192, 142, 0.22);
+  }
+
+  .editorial-back-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    flex-shrink: 0;
+    border-radius: 9999px;
+    border: 1px solid rgba(5, 105, 75, 0.2);
+    background-color: rgba(255, 253, 248, 0.92);
+    color: var(--color-emerald-deep);
+    box-shadow: 0 1px 2px rgba(6, 78, 59, 0.06);
+    transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+    cursor: pointer;
+  }
+
+  .editorial-back-btn:hover {
+    background-color: var(--color-emerald-tint);
+    border-color: rgba(5, 105, 75, 0.38);
+  }
+
+  html.dark .editorial-back-btn {
+    background-color: rgba(20, 33, 28, 0.92);
+    border-color: rgba(44, 192, 142, 0.24);
+    color: #74e0b5;
+  }
+
+  .editorial-field {
+    border: 1px solid rgba(5, 105, 75, 0.2);
+    background-color: rgba(255, 253, 248, 0.95);
+    color: var(--color-ink);
+    box-shadow: 0 1px 2px rgba(6, 78, 59, 0.04);
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  .editorial-field:focus {
+    outline: none;
+    border-color: var(--color-emerald-brand);
+    box-shadow: 0 0 0 3px rgba(5, 105, 75, 0.12);
+  }
+
+  html.dark .editorial-field {
+    background-color: #0e1915;
+    border-color: rgba(44, 192, 142, 0.24);
+  }
+
+  .editorial-underline {
+    display: block;
+    height: 3px;
+    width: 72%;
+    margin-top: 0.25rem;
+    border-radius: 9999px;
+    background-image: linear-gradient(90deg, var(--color-brass) 0%, #e0b24e 55%, transparent 100%);
+  }
+
   .btn-primary {
     display: inline-flex;
     align-items: center;

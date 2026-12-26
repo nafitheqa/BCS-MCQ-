@@ -808,15 +808,25 @@ export const BlogModal: React.FC<BlogModalProps> = ({
   return (
     <div className="animate-soft-enter mx-auto w-full max-w-2xl space-y-4 pb-8">
       {/* Page Header Bar */}
-      <div className="sticky top-0 z-20 overflow-hidden rounded-2xl border border-brass-line bg-emerald-deep text-white shadow-sm">
-        <div className="flex items-center justify-between gap-2 border-b-2 border-brass px-3.5 sm:px-5 py-3">
+      <div
+        className={`sticky top-0 z-20 overflow-hidden ${
+          readingPost
+            ? 'rounded-2xl border border-brass-line bg-emerald-deep text-white shadow-sm'
+            : 'editorial-banner rounded-3xl'
+        }`}
+      >
+        <div
+          className={`flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 ${
+            readingPost ? 'border-b-2 border-brass' : ''
+          }`}
+        >
           {readingPost ? (
             <>
               <div className="flex items-center gap-2 min-w-0">
                 <button
                   type="button"
                   onClick={handleBackFromReader}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-white/10 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-white/20 cursor-pointer"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/20 cursor-pointer"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   <span>ফিড</span>
@@ -831,7 +841,7 @@ export const BlogModal: React.FC<BlogModalProps> = ({
                   onClick={() => cycleFontScale(-1)}
                   disabled={fontScale === 'sm'}
                   aria-label="লেখা ছোট করুন"
-                  className="rounded-lg bg-white/10 px-2 py-1 text-xs font-bold hover:bg-white/20 disabled:opacity-40 cursor-pointer"
+                  className="rounded-full bg-white/10 px-2.5 py-1 text-xs font-bold hover:bg-white/20 disabled:opacity-40 cursor-pointer"
                 >
                   A−
                 </button>
@@ -840,7 +850,7 @@ export const BlogModal: React.FC<BlogModalProps> = ({
                   onClick={() => cycleFontScale(1)}
                   disabled={fontScale === 'lg'}
                   aria-label="লেখা বড় করুন"
-                  className="rounded-lg bg-white/10 px-2 py-1 text-xs font-bold hover:bg-white/20 disabled:opacity-40 cursor-pointer"
+                  className="rounded-full bg-white/10 px-2.5 py-1 text-xs font-bold hover:bg-white/20 disabled:opacity-40 cursor-pointer"
                 >
                   A+
                 </button>
@@ -848,21 +858,23 @@ export const BlogModal: React.FC<BlogModalProps> = ({
             </>
           ) : (
             <>
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
                   onClick={handleCloseModal}
                   aria-label="প্রশ্নব্যাংকে ফিরুন"
-                  className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-white/10 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-white/20 cursor-pointer"
+                  className="editorial-back-btn"
                 >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">প্রশ্নব্যাংক</span>
+                  <ArrowLeft className="h-4 w-4" />
                 </button>
-                <h2 className="font-['Hind_Siliguri','Noto_Sans_Bengali',sans-serif] text-lg font-bold tracking-tight truncate">
-                  প্রজ্ঞাচর্চা <span className="text-[#f0cb75]">ব্লগ</span>
-                </h2>
+                <div className="min-w-0">
+                  <h2 className="inline-block font-['Hind_Siliguri','Noto_Sans_Bengali',sans-serif] text-xl font-bold tracking-tight text-emerald-deep dark:text-ink truncate">
+                    প্রজ্ঞাচর্চা <span className="text-brass">ব্লগ</span>
+                    <span className="editorial-underline" />
+                  </h2>
+                </div>
               </div>
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -873,8 +885,10 @@ export const BlogModal: React.FC<BlogModalProps> = ({
                   }}
                   aria-label="খুঁজুন"
                   title="খুঁজুন"
-                  className={`rounded-lg p-1.5 hover:bg-white/15 hover:text-white cursor-pointer ${
-                    searchOpen ? 'bg-white/20 text-white' : 'text-white/85'
+                  className={`inline-flex h-9 w-9 items-center justify-center rounded-full border transition cursor-pointer ${
+                    searchOpen
+                      ? 'hero-surface border-emerald-deep text-white shadow-xs'
+                      : 'border-emerald-brand/25 bg-surface/90 text-emerald-deep dark:text-ink hover:border-emerald-brand/55 hover:bg-surface'
                   }`}
                 >
                   <Search className="h-4 w-4" />
@@ -885,7 +899,7 @@ export const BlogModal: React.FC<BlogModalProps> = ({
                   disabled={loading}
                   aria-label="রিফ্রেশ করুন"
                   title="রিফ্রেশ করুন"
-                  className="rounded-lg p-1.5 text-white/85 hover:bg-white/15 hover:text-white disabled:opacity-50 cursor-pointer"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-emerald-brand/25 bg-surface/90 text-emerald-deep dark:text-ink hover:border-emerald-brand/55 hover:bg-surface disabled:opacity-50 transition cursor-pointer"
                 >
                   <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
                 </button>
@@ -1032,7 +1046,7 @@ export const BlogModal: React.FC<BlogModalProps> = ({
                     placeholder="শিরোনাম, টপিক বা মূল লেখা দিয়ে খুঁজুন…"
                     aria-label="পোস্ট খুঁজুন"
                     autoFocus
-                    className="w-full rounded-xl border border-line bg-surface py-2.5 pl-9 pr-9 text-sm text-ink placeholder:text-ink-muted/80 focus:border-emerald-brand focus:outline-none"
+                    className="editorial-field w-full rounded-xl py-2.5 pl-9 pr-9 text-sm placeholder:text-ink-muted/80"
                   />
                   {searchQuery && (
                     <button
@@ -1484,16 +1498,16 @@ export const BlogModal: React.FC<BlogModalProps> = ({
 
             {/* Topic Filter Chips */}
             {categoryTabs.length > 1 && (
-              <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto overflow-y-hidden sm:flex-wrap sm:overflow-visible pb-0.5">
+              <div className="no-scrollbar flex items-center gap-2 overflow-x-auto overflow-y-hidden sm:flex-wrap sm:overflow-visible pb-0.5">
                 {categoryTabs.map((tab) => (
                   <button
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveCategory(tab.id)}
-                    className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap cursor-pointer ${
+                    className={`shrink-0 min-h-[38px] rounded-full border px-4 py-1.5 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
                       activeCategory === tab.id
-                        ? 'border-emerald-deep bg-emerald-deep text-white shadow-xs'
-                        : 'border-line bg-surface text-ink-soft hover:border-emerald-brand/45 hover:text-ink'
+                        ? 'hero-surface border-emerald-deep text-white shadow-xs'
+                        : 'border-brass-line/80 bg-brass-tint/55 text-ink hover:border-emerald-brand/50 hover:bg-surface dark:bg-brass/12 dark:border-brass/30'
                     }`}
                   >
                     {tab.label}

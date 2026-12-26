@@ -142,23 +142,31 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
   return (
     <div className="space-y-4 pb-8">
       {/* Full-Page Header */}
-      <section className="surface-card rounded-2xl border border-line bg-surface p-4 sm:p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <section className="editorial-banner relative overflow-hidden rounded-3xl p-5 sm:p-6">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-emerald-brand/10 dark:bg-emerald-brand/15"
+        />
+        <div className="relative flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3 min-w-0">
             <button
               type="button"
               onClick={onClose}
               aria-label="ফিরে যান"
-              className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-surface-subtle text-ink hover:border-emerald-brand/50 hover:text-emerald-brand transition-colors cursor-pointer"
+              className="editorial-back-btn mt-0.5"
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
             <div className="min-w-0">
-              <h1 className="text-lg sm:text-xl font-bold text-ink leading-snug flex items-center gap-2">
-                <BookOpenCheck className="h-5 w-5 text-bad shrink-0" />
-                <span>ভুল খাতা ও স্মার্ট রিভিশন</span>
+              <div className="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-bad">
+                <BookOpenCheck className="h-3.5 w-3.5 shrink-0" />
+                <span>স্মার্ট স্পেসড রিভিশন</span>
+              </div>
+              <h1 className="mt-0.5 inline-block text-xl sm:text-2xl font-bold text-emerald-deep dark:text-ink leading-snug">
+                ভুল খাতা ও স্মার্ট রিভিশন
+                <span className="editorial-underline" />
               </h1>
-              <p className="mt-1 text-[13px] sm:text-sm text-ink-muted leading-relaxed tabular-nums">
+              <p className="mt-1 text-[13px] text-ink-muted leading-relaxed tabular-nums">
                 {dueQuestions.length > 0
                   ? `আজকের রিভিশন ${toBanglaDigits(dueQuestions.length)}টি · মোট জমা ${toBanglaDigits(mistakeQuestions.length)}টি`
                   : mistakeQuestions.length > 0
@@ -175,7 +183,7 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                 onClose();
                 onStartRevision(startTarget, isStartingDue);
               }}
-              className="btn-primary h-10 px-4 text-sm whitespace-nowrap shrink-0 self-start sm:self-auto"
+              className="btn-primary h-10 rounded-full px-5 text-sm whitespace-nowrap shrink-0 self-start sm:self-auto"
             >
               <Play className="h-4 w-4 fill-current" />
               <span>
@@ -189,15 +197,15 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
 
         {/* Spaced Repetition Segment Bar */}
         {mistakeQuestions.length > 0 && (
-          <div className="mt-4 pt-4 border-t border-line/75 space-y-2.5">
+          <div className="relative mt-4 pt-4 border-t border-emerald-brand/15 space-y-2.5">
             <div className="flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <button
                 type="button"
                 onClick={() => handleTabChange('due')}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-[13px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                className={`inline-flex shrink-0 min-h-[40px] items-center gap-1.5 rounded-full border px-4 py-2 text-[13px] font-bold whitespace-nowrap transition-all cursor-pointer ${
                   activeTab === 'due'
-                    ? 'border-emerald-deep bg-emerald-deep text-white'
-                    : 'border-line bg-surface-subtle/70 text-ink-soft hover:text-ink hover:border-emerald-brand/50'
+                    ? 'hero-surface border-emerald-deep text-white shadow-xs'
+                    : 'border-brass-line/80 bg-brass-tint/55 text-ink hover:border-emerald-brand/50 hover:bg-surface dark:bg-brass/12 dark:border-brass/30'
                 }`}
               >
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -210,10 +218,10 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
               <button
                 type="button"
                 onClick={() => handleTabChange('upcoming')}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-[13px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                className={`inline-flex shrink-0 min-h-[40px] items-center gap-1.5 rounded-full border px-4 py-2 text-[13px] font-bold whitespace-nowrap transition-all cursor-pointer ${
                   activeTab === 'upcoming'
-                    ? 'border-emerald-deep bg-emerald-deep text-white'
-                    : 'border-line bg-surface-subtle/70 text-ink-soft hover:text-ink hover:border-emerald-brand/50'
+                    ? 'hero-surface border-emerald-deep text-white shadow-xs'
+                    : 'border-brass-line/80 bg-brass-tint/55 text-ink hover:border-emerald-brand/50 hover:bg-surface dark:bg-brass/12 dark:border-brass/30'
                 }`}
               >
                 <CalendarClock className="h-3.5 w-3.5" />
@@ -226,10 +234,10 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
               <button
                 type="button"
                 onClick={() => handleTabChange('all')}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-[13px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                className={`inline-flex shrink-0 min-h-[40px] items-center gap-1.5 rounded-full border px-4 py-2 text-[13px] font-bold whitespace-nowrap transition-all cursor-pointer ${
                   activeTab === 'all'
-                    ? 'border-emerald-deep bg-emerald-deep text-white'
-                    : 'border-line bg-surface-subtle/70 text-ink-soft hover:text-ink hover:border-emerald-brand/50'
+                    ? 'hero-surface border-emerald-deep text-white shadow-xs'
+                    : 'border-brass-line/80 bg-brass-tint/55 text-ink hover:border-emerald-brand/50 hover:bg-surface dark:bg-brass/12 dark:border-brass/30'
                 }`}
               >
                 <span>সব প্রশ্ন</span>
@@ -247,17 +255,20 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
 
       {/* Native Full-Page Question List (zero nested scroll box) */}
       {mistakeQuestions.length === 0 ? (
-        <section className="surface-card rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center">
-          <p className="text-base font-bold text-ink">
+        <section className="editorial-banner rounded-3xl p-10 text-center space-y-2.5">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-surface text-emerald-brand border border-emerald-brand/20 shadow-xs">
+            <BookOpenCheck className="h-6 w-6" />
+          </div>
+          <p className="text-base font-bold text-emerald-deep dark:text-ink">
             আপনার ভুল খাতা এখন ফাঁকা
           </p>
-          <p className="mt-2 text-sm text-ink-muted max-w-md mx-auto leading-relaxed">
+          <p className="mt-1 text-sm text-ink-muted max-w-md mx-auto leading-relaxed">
             অনুশীলন বা মডেল টেস্টে যে প্রশ্নগুলো ভুল হবে, সেগুলো স্বয়ংক্রিয়ভাবে এখানে ৩, ৭ ও ১৪ দিনের স্মার্ট রিভিশন সূচিতে জমা হবে।
           </p>
           <button
             type="button"
             onClick={onClose}
-            className="btn-secondary mt-5 h-10 px-5 text-sm mx-auto"
+            className="btn-secondary mt-4 h-10 rounded-full px-5 text-sm mx-auto"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>ফিরে যান</span>

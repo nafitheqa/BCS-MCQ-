@@ -364,17 +364,27 @@ export const AnimationGalleryModal: React.FC<AnimationGalleryModalProps> = ({
     >
       {/* Header */}
       <div
-        className={`flex items-center justify-between gap-2 border-b-2 border-brass bg-emerald-deep px-3.5 sm:px-5 py-3 text-white shrink-0 ${
-          isFullscreen ? 'rounded-none' : 'rounded-2xl shadow-sm'
+        className={`flex items-center justify-between gap-2 shrink-0 ${
+          playingItem
+            ? isFullscreen
+              ? 'border-b-2 border-brass bg-emerald-deep px-3.5 sm:px-5 py-3 text-white rounded-none'
+              : 'border-b-2 border-brass bg-emerald-deep px-3.5 sm:px-5 py-3 text-white rounded-2xl shadow-sm'
+            : 'editorial-banner relative overflow-hidden rounded-3xl p-5 sm:p-6'
         }`}
       >
+        {!playingItem && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-emerald-brand/10 dark:bg-emerald-brand/15"
+          />
+        )}
         {playingItem ? (
           <>
             <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 onClick={handleBackToGallery}
-                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-white/10 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-white/20 cursor-pointer"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/20 cursor-pointer"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">গ্যালারি</span>
@@ -399,7 +409,7 @@ export const AnimationGalleryModal: React.FC<AnimationGalleryModalProps> = ({
                 onClick={() => setReplayKey((k) => k + 1)}
                 title="পুনরায় দেখুন"
                 aria-label="পুনরায় দেখুন"
-                className="inline-flex items-center gap-1 rounded-xl bg-white/10 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-white/20 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/20 cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">রিপ্লে</span>
@@ -409,7 +419,7 @@ export const AnimationGalleryModal: React.FC<AnimationGalleryModalProps> = ({
                 onClick={() => void handleToggleFullscreen()}
                 title={isFullscreen ? 'ফুলস্ক্রিন বন্ধ করুন' : 'ফুলস্ক্রিন'}
                 aria-label={isFullscreen ? 'ফুলস্ক্রিন বন্ধ করুন' : 'ফুলস্ক্রিন'}
-                className="rounded-lg p-1.5 text-white/85 hover:bg-white/15 hover:text-white cursor-pointer"
+                className="rounded-full p-2 text-white/85 hover:bg-white/15 hover:text-white cursor-pointer"
               >
                 {isFullscreen ? (
                   <Minimize2 className="h-4 w-4" />
@@ -421,32 +431,35 @@ export const AnimationGalleryModal: React.FC<AnimationGalleryModalProps> = ({
           </>
         ) : (
           <>
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="relative flex items-start sm:items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={handleCloseAll}
                 aria-label="প্রশ্নব্যাংকে ফিরুন"
-                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-white/10 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-white/20 cursor-pointer"
+                className="editorial-back-btn mt-0.5 sm:mt-0"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">প্রশ্নব্যাংক</span>
+                <ArrowLeft className="h-4 w-4" />
               </button>
-              <span className="hidden sm:flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brass text-[#11221c]">
-                <Film className="h-5 w-5" />
-              </span>
               <div className="min-w-0">
-                <h2 className="text-base sm:text-lg font-bold truncate">অ্যানিমেশন ক্লাস</h2>
-                <p className="hidden sm:block text-[11.5px] text-white/80 truncate">
+                <div className="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-emerald-deep dark:text-[#7de0b7]">
+                  <Film className="h-3.5 w-3.5 text-brass shrink-0" />
+                  <span>ভিজ্যুয়াল লেসন</span>
+                </div>
+                <h2 className="inline-block text-xl sm:text-2xl font-bold text-emerald-deep dark:text-ink leading-tight truncate">
+                  অ্যানিমেশন ক্লাস
+                  <span className="editorial-underline" />
+                </h2>
+                <p className="mt-1 text-xs sm:text-[13px] text-ink-muted">
                   সহজে বোঝার জন্য ইন্টারেক্টিভ অ্যানিমেশন ও ভিজ্যুয়াল লেসন
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="relative flex items-center gap-2 shrink-0 self-start sm:self-center">
               {isAdmin && (
                 <button
                   type="button"
                   onClick={openAddForm}
-                  className="inline-flex items-center gap-1 rounded-xl bg-brass px-3 py-1.5 text-xs font-bold text-[#11221c] transition hover:opacity-90 cursor-pointer"
+                  className="btn-primary h-10 rounded-full px-4 text-xs font-bold"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>নতুন</span>
@@ -458,7 +471,7 @@ export const AnimationGalleryModal: React.FC<AnimationGalleryModalProps> = ({
                 disabled={loading}
                 aria-label="রিফ্রেশ করুন"
                 title="রিফ্রেশ করুন"
-                className="rounded-lg p-1.5 text-white/80 hover:bg-white/10 hover:text-white disabled:opacity-50 cursor-pointer"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-emerald-brand/25 bg-surface/90 text-emerald-deep dark:text-ink hover:border-emerald-brand/55 hover:bg-surface disabled:opacity-50 transition cursor-pointer"
               >
                 <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
               </button>
@@ -534,16 +547,16 @@ export const AnimationGalleryModal: React.FC<AnimationGalleryModalProps> = ({
         <>
           {/* Topic Filter Tabs */}
           {topicTabs.length > 1 && (
-            <div className="no-scrollbar flex items-center gap-1.5 rounded-2xl border border-line bg-surface px-3.5 py-2.5 overflow-x-auto overflow-y-hidden sm:flex-wrap sm:overflow-visible">
+            <div className="no-scrollbar flex items-center gap-2 overflow-x-auto overflow-y-hidden pb-0.5 sm:flex-wrap sm:overflow-visible">
               {topicTabs.map((tab) => (
                 <button
                   key={tab}
                   type="button"
                   onClick={() => setActiveTopic(tab)}
-                  className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap cursor-pointer ${
+                  className={`shrink-0 min-h-[38px] rounded-full border px-4 py-1.5 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
                     activeTopic === tab
-                      ? 'border-emerald-deep bg-emerald-deep text-white shadow-xs'
-                      : 'border-line/80 bg-canvas text-ink-soft hover:border-emerald-brand/45 hover:text-ink'
+                      ? 'hero-surface border-emerald-deep text-white shadow-xs'
+                      : 'border-brass-line/80 bg-brass-tint/55 text-ink hover:border-emerald-brand/50 hover:bg-surface dark:bg-brass/12 dark:border-brass/30'
                   }`}
                 >
                   {tab === 'all' ? `সবগুলো (${toBanglaDigits(items.length)})` : tab}

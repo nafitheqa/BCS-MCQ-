@@ -167,17 +167,22 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   return (
     <div className="animate-soft-enter space-y-5 max-w-4xl">
       {/* Hero Banner */}
-      <section className="hero-surface rounded-3xl p-6 sm:p-7 text-white">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brass text-[#11221c] shadow-[inset_0_1px_0_rgba(255,248,224,0.6),0_6px_16px_rgba(0,0,0,0.22)]">
-              <Trophy className="h-7 w-7" />
+      <section className="editorial-banner relative overflow-hidden rounded-3xl p-5 sm:p-6">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-emerald-brand/10 dark:bg-emerald-brand/15"
+        />
+        <div className="relative flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
+            <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#f2d07a] to-brass text-[#11221c] shadow-[inset_0_1px_0_rgba(255,248,224,0.7),0_6px_14px_rgba(168,120,24,0.22)]">
+              <Trophy className="h-6 w-6" />
             </div>
-            <div>
-              <h2 className="text-2xl font-bold text-white leading-tight">
+            <div className="min-w-0">
+              <h2 className="inline-block text-2xl font-bold text-emerald-deep dark:text-ink leading-tight">
                 লিডারবোর্ড
+                <span className="editorial-underline" />
               </h2>
-              <p className="mt-0.5 text-[13px] text-white/80">
+              <p className="mt-1 text-[12.5px] sm:text-[13px] text-ink-muted tabular-nums">
                 {myRank
                   ? `আপনার অবস্থান #${toBanglaDigits(myRank)} · ${toBanglaDigits(myXp)} XP${
                       entryAbove
@@ -193,12 +198,12 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {!isSignedIn && (
               <button
                 type="button"
                 onClick={onOpenLogin}
-                className="btn-brass h-10 px-4 text-xs sm:text-[13px]"
+                className="btn-primary h-10 rounded-full px-4 text-xs sm:text-[13px]"
               >
                 <LogIn className="h-4 w-4" />
                 যুক্ত হোন
@@ -208,9 +213,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               type="button"
               disabled={loading}
               onClick={onRefresh}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 text-xs font-semibold text-white hover:bg-white/20 transition-colors disabled:opacity-60 cursor-pointer"
+              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-emerald-brand/25 bg-surface/90 px-4 text-xs font-semibold text-emerald-deep dark:text-ink hover:border-emerald-brand/55 hover:bg-surface transition-colors disabled:opacity-60 cursor-pointer"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-3.5 w-3.5 text-emerald-brand ${loading ? 'animate-spin' : ''}`} />
               রিফ্রেশ
             </button>
           </div>
@@ -219,14 +224,14 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
       {/* Scope Switcher: All-Time vs Weekly Top */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="grid grid-cols-2 rounded-2xl border border-line bg-surface p-1 gap-1 w-full sm:w-auto sm:min-w-[300px]">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setScope('all')}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+            className={`inline-flex min-h-[40px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
               scope === 'all'
-                ? 'bg-emerald-deep text-white shadow-xs'
-                : 'text-ink-muted hover:text-ink'
+                ? 'hero-surface text-white border-emerald-deep shadow-xs'
+                : 'border-brass-line/80 bg-brass-tint/55 text-ink hover:border-emerald-brand/50 hover:bg-surface dark:bg-brass/12 dark:border-brass/30'
             }`}
           >
             <Trophy className="h-3.5 w-3.5" />
@@ -235,10 +240,10 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           <button
             type="button"
             onClick={() => setScope('weekly')}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+            className={`inline-flex min-h-[40px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
               scope === 'weekly'
-                ? 'bg-emerald-deep text-white shadow-xs'
-                : 'text-ink-muted hover:text-ink'
+                ? 'hero-surface text-white border-emerald-deep shadow-xs'
+                : 'border-brass-line/80 bg-brass-tint/55 text-ink hover:border-emerald-brand/50 hover:bg-surface dark:bg-brass/12 dark:border-brass/30'
             }`}
           >
             <Calendar className="h-3.5 w-3.5" />
@@ -247,7 +252,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         </div>
 
         {scope === 'weekly' && (
-          <span className="text-xs font-medium text-ink-muted">
+          <span className="text-xs font-medium text-ink-muted tabular-nums">
             চলতি সপ্তাহ ({currentWeekKey}) · প্রতি সোমবার নতুন সপ্তাহ শুরু
           </span>
         )}
@@ -267,14 +272,16 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           </div>
         </div>
       ) : activeEntries.length === 0 ? (
-        <div className="surface-card rounded-2xl p-10 text-center space-y-2">
-          <Trophy className="mx-auto h-10 w-10 text-ink-soft" />
-          <h3 className="text-base font-bold text-ink">
+        <div className="editorial-banner rounded-3xl p-10 text-center space-y-2.5">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brass-tint text-brass border border-brass-line">
+            <Trophy className="h-6 w-6" />
+          </div>
+          <h3 className="text-base font-bold text-emerald-deep dark:text-ink">
             {scope === 'weekly'
               ? 'এই সপ্তাহে এখনো কেউ স্কোর করেনি'
               : 'এখনও কেউ র‍্যাংকিংয়ে যুক্ত হয়নি'}
           </h3>
-          <p className="text-xs text-ink-muted">
+          <p className="text-xs text-ink-muted max-w-sm mx-auto">
             {scope === 'weekly'
               ? 'আজই একটি অনুশীলন বা মডেল টেস্ট শেষ করে সপ্তাহের শীর্ষে উঠে আসুন!'
               : 'লগইন করে প্রথম একটি অনুশীলন বা পরীক্ষা সম্পন্ন করে শীর্ষে জায়গা করে নিন!'}

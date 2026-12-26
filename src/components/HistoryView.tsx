@@ -52,31 +52,47 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   }, [history, lifetimeStats]);
 
   const headerBar = (
-    <div className="flex items-center justify-between gap-3">
-      {onBack ? (
+    <section className="editorial-banner relative overflow-hidden rounded-3xl p-5 sm:p-6">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-10 -top-12 h-32 w-32 rounded-full bg-emerald-brand/10 dark:bg-emerald-brand/15"
+      />
+      <div className="relative flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="প্রোফাইলে ফিরুন"
+              className="editorial-back-btn"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+          )}
+          <div className="min-w-0">
+            <h2 className="inline-block text-xl sm:text-2xl font-bold text-emerald-deep dark:text-ink leading-tight">
+              পরীক্ষার ইতিহাস
+              <span className="editorial-underline" />
+            </h2>
+            <p className="mt-1 text-xs sm:text-[13px] text-ink-muted">
+              {signedIn && userEmail
+                ? `ক্লাউডে সংরক্ষিত · ${userEmail}`
+                : 'এই ব্রাউজারে সংরক্ষিত পূর্ববর্তী সেশনসমূহ'}
+            </p>
+          </div>
+        </div>
         <button
           type="button"
-          onClick={onBack}
-          className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 text-sm font-semibold text-ink hover:border-emerald-brand hover:bg-emerald-tint/50 active:scale-[0.97] transition-all cursor-pointer"
+          onClick={onStartExam}
+          className="btn-primary h-10 rounded-full px-4 text-xs sm:text-[13px] shrink-0"
         >
-          <ArrowLeft className="h-4 w-4 text-emerald-brand" />
-          <span>প্রোফাইলে ফিরুন</span>
+          নতুন পরীক্ষা
         </button>
-      ) : (
-        <div />
-      )}
-      <h2 className="text-base font-bold text-ink">পরীক্ষার ইতিহাস</h2>
-    </div>
+      </div>
+    </section>
   );
 
-  const syncNotice = signedIn ? (
-    <div className="flex items-center justify-between gap-3 rounded-2xl border border-ok-line bg-ok-bg px-4 py-3 text-[13px] text-ok">
-      <span className="inline-flex items-center gap-2 font-medium min-w-0">
-        <Cloud className="h-4 w-4 shrink-0" />
-        <span className="truncate">{userEmail}</span>
-      </span>
-    </div>
-  ) : null;
+  const syncNotice = null;
 
   if (cloudLoading) {
     return (
@@ -100,25 +116,25 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         {syncNotice}
         {stats && hasPreserved && (
           <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <div className="animate-card-rise stagger-1 rounded-2xl border border-line bg-surface p-5 shadow-sm">
+            <div className="animate-card-rise stagger-1 rounded-2xl border border-line bg-surface p-5 shadow-xs">
               <div className="text-xs font-medium text-ink-muted">মোট সেশন</div>
               <div className="mt-1 text-3xl font-bold text-ink tabular-nums">
                 {stats.sessions}
               </div>
             </div>
-            <div className="animate-card-rise stagger-2 rounded-2xl border border-line bg-surface p-5 shadow-sm">
+            <div className="animate-card-rise stagger-2 rounded-2xl border border-emerald-brand/25 bg-gradient-to-br from-emerald-tint/60 to-surface p-5 shadow-xs dark:from-emerald-brand/12 dark:to-surface">
               <div className="text-xs font-medium text-ink-muted">গড় নির্ভুলতা</div>
-              <div className="mt-1 text-3xl font-bold text-emerald-deep tabular-nums">
+              <div className="mt-1 text-3xl font-bold text-emerald-deep dark:text-[#7de0b7] tabular-nums">
                 {stats.avgPct}%
               </div>
             </div>
-            <div className="animate-card-rise stagger-3 rounded-2xl border border-line bg-surface p-5 shadow-sm">
+            <div className="animate-card-rise stagger-3 rounded-2xl border border-brass-line/80 bg-gradient-to-br from-brass-tint/65 to-surface p-5 shadow-xs dark:from-brass/12 dark:to-surface dark:border-brass/30">
               <div className="text-xs font-medium text-ink-muted">সর্বোচ্চ নির্ভুলতা</div>
               <div className="mt-1 text-3xl font-bold text-brass tabular-nums">
                 {stats.bestPct}%
               </div>
             </div>
-            <div className="animate-card-rise stagger-4 rounded-2xl border border-line bg-surface p-5 shadow-sm">
+            <div className="animate-card-rise stagger-4 rounded-2xl border border-line bg-surface p-5 shadow-xs">
               <div className="text-xs font-medium text-ink-muted">মোট প্রশ্ন চর্চা</div>
               <div className="mt-1 text-3xl font-bold text-ink tabular-nums">
                 {stats.totalQuestions}
@@ -126,11 +142,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             </div>
           </section>
         )}
-        <div className="surface-card animate-card-rise stagger-2 rounded-2xl p-8 sm:p-10 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-tint text-emerald-brand">
+        <div className="editorial-banner animate-card-rise stagger-2 rounded-3xl p-8 sm:p-10 text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-surface text-emerald-brand border border-emerald-brand/20 shadow-xs">
             <History className="h-6 w-6" />
           </div>
-          <h2 className="text-xl font-bold text-ink">
+          <h2 className="text-xl font-bold text-emerald-deep dark:text-ink">
             {hasPreserved ? 'ইতিহাসের তালিকা খালি রাখা হয়েছে' : 'ইতিহাস এখনো খালি'}
           </h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-ink-muted">
@@ -143,7 +159,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               <button
                 type="button"
                 onClick={onBack}
-                className="btn-secondary h-11 px-5 text-sm"
+                className="btn-secondary h-11 rounded-full px-5 text-sm"
               >
                 <ArrowLeft className="h-4 w-4" />
                 ফিরে যান
@@ -152,7 +168,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             <button
               type="button"
               onClick={onStartExam}
-              className="btn-primary h-11 px-6 text-sm"
+              className="btn-primary h-11 rounded-full px-6 text-sm"
             >
               নতুন পরীক্ষা শুরু করুন
             </button>
@@ -170,25 +186,25 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       {/* Performance Summary Strip */}
       {stats && (
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="animate-card-rise stagger-1 rounded-2xl border border-line bg-surface p-5 shadow-sm">
+          <div className="animate-card-rise stagger-1 rounded-2xl border border-line bg-surface p-5 shadow-xs">
             <div className="text-xs font-medium text-ink-muted">মোট সেশন</div>
             <div className="mt-1 text-3xl font-bold text-ink tabular-nums">
               {stats.sessions}
             </div>
           </div>
-          <div className="animate-card-rise stagger-2 rounded-2xl border border-line bg-surface p-5 shadow-sm">
+          <div className="animate-card-rise stagger-2 rounded-2xl border border-emerald-brand/25 bg-gradient-to-br from-emerald-tint/60 to-surface p-5 shadow-xs dark:from-emerald-brand/12 dark:to-surface">
             <div className="text-xs font-medium text-ink-muted">গড় নির্ভুলতা</div>
-            <div className="mt-1 text-3xl font-bold text-emerald-deep tabular-nums">
+            <div className="mt-1 text-3xl font-bold text-emerald-deep dark:text-[#7de0b7] tabular-nums">
               {stats.avgPct}%
             </div>
           </div>
-          <div className="animate-card-rise stagger-3 rounded-2xl border border-line bg-surface p-5 shadow-sm">
+          <div className="animate-card-rise stagger-3 rounded-2xl border border-brass-line/80 bg-gradient-to-br from-brass-tint/65 to-surface p-5 shadow-xs dark:from-brass/12 dark:to-surface dark:border-brass/30">
             <div className="text-xs font-medium text-ink-muted">সর্বোচ্চ নির্ভুলতা</div>
             <div className="mt-1 text-3xl font-bold text-brass tabular-nums">
               {stats.bestPct}%
             </div>
           </div>
-          <div className="animate-card-rise stagger-4 rounded-2xl border border-line bg-surface p-5 shadow-sm">
+          <div className="animate-card-rise stagger-4 rounded-2xl border border-line bg-surface p-5 shadow-xs">
             <div className="text-xs font-medium text-ink-muted">মোট প্রশ্ন চর্চা</div>
             <div className="mt-1 text-3xl font-bold text-ink tabular-nums">
               {stats.totalQuestions}
@@ -198,18 +214,18 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       )}
 
       {/* History List */}
-      <section className="surface-card animate-card-rise stagger-2 rounded-2xl overflow-hidden">
-        <div className="flex items-center justify-between gap-3 border-b border-line px-6 py-4">
+      <section className="surface-card animate-card-rise stagger-2 rounded-3xl overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-canvas/40 px-5 sm:px-6 py-4">
           <div>
-            <h2 className="text-lg font-bold text-ink">আগের ফলাফল</h2>
-            <p className="text-xs text-ink-muted">
+            <h2 className="text-lg font-bold text-emerald-deep dark:text-ink">আগের ফলাফল</h2>
+            <p className="text-xs text-ink-muted tabular-nums">
               সর্বশেষ {history.length}টি সেশন ({signedIn ? 'ক্লাউডে সংরক্ষিত' : 'এই browser-এ সংরক্ষিত'})
             </p>
           </div>
           <button
             type="button"
             onClick={onClearHistory}
-            className="btn-danger h-9 px-3.5 text-xs"
+            className="btn-danger h-9 rounded-full px-3.5 text-xs"
           >
             <Trash2 className="h-3.5 w-3.5" />
             ইতিহাস মুছুন

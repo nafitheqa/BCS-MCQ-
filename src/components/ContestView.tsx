@@ -432,34 +432,43 @@ export const ContestView: React.FC<ContestViewProps> = ({
   return (
     <section className="animate-soft-enter mx-auto max-w-4xl space-y-5 pb-10">
       {/* Header Banner */}
-      <div className="hero-surface rounded-2xl p-5 text-white sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-1 text-[11px] font-semibold">
-              <Trophy className="h-3.5 w-3.5 text-[#f5d27b]" />
+      <div className="editorial-banner relative overflow-hidden rounded-3xl p-5 sm:p-6">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-emerald-brand/10 dark:bg-emerald-brand/15"
+        />
+        <div className="relative flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-emerald-deep dark:text-[#7de0b7]">
+              <Trophy className="h-3.5 w-3.5 text-brass shrink-0" />
               বাংলাদেশ সময় (BST) অনুযায়ী পরিচালিত
             </div>
-            <h1 className="mt-2 text-2xl font-bold tracking-tight">প্রতিযোগিতা (Contest)</h1>
-            <p className="mt-1 text-xs text-white/80">
+            <h1 className="mt-1.5 inline-block text-2xl font-bold tracking-tight text-emerald-deep dark:text-ink">
+              প্রতিযোগিতা (Contest)
+              <span className="editorial-underline" />
+            </h1>
+            <p className="mt-1.5 text-xs sm:text-[13px] text-ink-muted max-w-xl">
               নিবন্ধন করে স্থায়ী ৬-অঙ্কের রোল নম্বর নিন, নির্ধারিত সময়ে পরীক্ষা দিন এবং OMR ও সনদপত্র সংগ্রহ করুন।
             </p>
           </div>
           {profile && (
-            <div className="rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-center">
-              <div className="text-[10.5px] text-white/75">আপনার স্থায়ী রোল</div>
-              <div className="font-mono text-xl font-bold tracking-wider text-[#f5d27b]">
+            <div className="rounded-2xl border border-brass-line bg-gradient-to-br from-brass-tint/90 to-surface px-4 py-2.5 text-center shadow-xs dark:from-brass/20 dark:to-surface dark:border-brass/40">
+              <div className="text-[10.5px] font-semibold text-ink-muted">আপনার স্থায়ী রোল</div>
+              <div className="font-mono text-xl font-bold tracking-wider text-emerald-deep dark:text-[#f5d27b] tabular-nums">
                 {toBanglaDigits(profile.roll)}
               </div>
             </div>
           )}
         </div>
         {isAdmin && (
-          <div className="mt-4 flex gap-2 border-t border-white/15 pt-3">
+          <div className="relative mt-4 flex flex-wrap gap-2 border-t border-emerald-brand/15 pt-3.5">
             <button
               type="button"
               onClick={() => setMode('list')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                mode === 'list' ? 'bg-white text-[var(--color-emerald-deep)]' : 'bg-white/15 text-white'
+              className={`rounded-full px-4 py-1.5 text-xs font-bold transition cursor-pointer ${
+                mode === 'list'
+                  ? 'hero-surface text-white border border-emerald-deep'
+                  : 'border border-emerald-brand/25 bg-surface/90 text-ink hover:border-emerald-brand/50'
               }`}
             >
               পরীক্ষার্থীর ভিউ
@@ -467,8 +476,10 @@ export const ContestView: React.FC<ContestViewProps> = ({
             <button
               type="button"
               onClick={() => setMode('admin')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                mode === 'admin' ? 'bg-[#f5d27b] text-[#11221c]' : 'bg-white/15 text-white'
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition cursor-pointer ${
+                mode === 'admin'
+                  ? 'bg-brass text-white border border-brass shadow-xs'
+                  : 'border border-brass-line bg-brass-tint/70 text-ink hover:bg-surface dark:bg-brass/15 dark:border-brass/35'
               }`}
             >
               <ShieldCheck className="h-3.5 w-3.5" />
@@ -480,9 +491,9 @@ export const ContestView: React.FC<ContestViewProps> = ({
 
       {/* Quick Knowledge Games Strip */}
       <div className="grid gap-3 md:grid-cols-2">
-        <div className="surface-card flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5">
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-brass-line/85 bg-gradient-to-br from-brass-tint/70 via-surface to-surface px-4 py-3.5 shadow-xs dark:from-brass/12 dark:via-surface dark:to-surface dark:border-brass/30">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brass-tint text-[#9a6808] border border-brass-line">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brass/15 text-[#9a6808] border border-brass-line dark:text-[#f5d27b] dark:border-brass/35">
               <Zap className="h-5 w-5" />
             </span>
             <div className="min-w-0">
@@ -497,16 +508,16 @@ export const ContestView: React.FC<ContestViewProps> = ({
           <button
             type="button"
             onClick={() => setActiveMiniGame('blitz')}
-            className="btn-primary !min-h-0 h-9 shrink-0 px-3.5 text-xs font-bold whitespace-nowrap cursor-pointer"
+            className="btn-primary !min-h-0 h-9 shrink-0 rounded-full px-4 text-xs font-bold whitespace-nowrap cursor-pointer"
           >
             খেলুন
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        <div className="surface-card flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5">
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-brand/25 bg-gradient-to-br from-emerald-tint/65 via-surface to-surface px-4 py-3.5 shadow-xs dark:from-emerald-brand/12 dark:via-surface dark:to-surface dark:border-emerald-brand/30">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-tint text-emerald-deep border border-emerald-brand/25">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-tint text-emerald-deep border border-emerald-brand/25 dark:text-[#7de0b7] dark:bg-emerald-brand/20">
               <Dices className="h-5 w-5" />
             </span>
             <div className="min-w-0">
@@ -524,7 +535,7 @@ export const ContestView: React.FC<ContestViewProps> = ({
               unlockLudoAudio();
               setActiveMiniGame('ludo');
             }}
-            className="btn-brass !min-h-0 h-9 shrink-0 px-3.5 text-xs font-bold whitespace-nowrap cursor-pointer"
+            className="btn-brass !min-h-0 h-9 shrink-0 rounded-full px-4 text-xs font-bold whitespace-nowrap cursor-pointer"
           >
             খেলুন
             <ChevronRight className="h-3.5 w-3.5" />

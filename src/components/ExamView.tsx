@@ -1167,22 +1167,32 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
   return (
     <div className="animate-soft-enter max-w-4xl space-y-6">
-      <section className="surface-card rounded-2xl p-5 sm:p-7 space-y-5 sm:space-y-6">
-        <div className="space-y-3.5 pb-4 border-b border-line/75">
-          <div>
-            <h2 className="text-xl sm:text-2xl font-bold text-ink">
+      <section className="surface-card rounded-3xl overflow-hidden">
+        <div className="editorial-banner relative overflow-hidden p-5 sm:p-6 space-y-4 border-0 border-b border-emerald-brand/15 rounded-none">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-emerald-brand/10 dark:bg-emerald-brand/15"
+          />
+          <div className="relative space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-emerald-deep dark:text-[#7de0b7]">
+              <ClipboardCheck className="h-3.5 w-3.5 text-emerald-brand dark:text-[#7de0b7] shrink-0" />
+              <span>বিসিএস ও প্রিলিমিনারি পরীক্ষা</span>
+            </div>
+            <h2 className="inline-block text-xl sm:text-2xl font-bold tracking-tight text-emerald-deep dark:text-ink">
               পরীক্ষা ও অনুশীলন সাজান
+              <span className="editorial-underline" />
             </h2>
-            <p className="mt-1 text-xs sm:text-[13px] text-ink-muted">
+            <p className="text-xs sm:text-[13px] text-ink-muted max-w-xl">
               বিষয়, প্রশ্নের সংখ্যা ও সময় নির্ধারণ করে নিজের মতো অনুশীলন বা মডেল টেস্ট দিন
             </p>
           </div>
-          <div className={`grid w-full ${onOpenSyllabus ? 'grid-cols-2 sm:flex' : 'grid-cols-3 sm:flex'} gap-2 sm:w-auto sm:flex-wrap sm:items-center`}>
+
+          <div className={`relative grid w-full ${onOpenSyllabus ? 'grid-cols-2 sm:flex' : 'grid-cols-3 sm:flex'} gap-2 sm:w-auto sm:flex-wrap sm:items-center pt-1`}>
             {onStartBookmarkExam && (
               <button
                 type="button"
                 onClick={() => onStartBookmarkExam(setup.mode)}
-                className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-3 py-2 sm:px-3.5 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
+                className="flex min-h-[40px] flex-row items-center justify-center gap-1.5 rounded-full border border-brass-line/80 bg-brass-tint/65 px-3.5 py-2 text-ink transition-all hover:border-brass hover:bg-surface active:scale-[0.97] cursor-pointer dark:bg-brass/15 dark:border-brass/35 dark:hover:bg-brass/25"
               >
                 <Bookmark className={`h-3.5 w-3.5 text-brass shrink-0 ${bookmarkedIds.length ? 'fill-current' : ''}`} />
                 <span className="truncate text-[12px] font-semibold leading-tight">
@@ -1197,7 +1207,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenMistakeNotebook}
-                className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-3 py-2 sm:px-3.5 text-ink transition-all hover:border-bad/40 hover:bg-bad-bg/50 active:scale-[0.97] cursor-pointer"
+                className="flex min-h-[40px] flex-row items-center justify-center gap-1.5 rounded-full border border-bad/25 bg-surface/90 px-3.5 py-2 text-ink transition-all hover:border-bad/55 hover:bg-bad-bg/60 active:scale-[0.97] cursor-pointer dark:bg-surface"
               >
                 <BookOpenCheck className="h-3.5 w-3.5 text-bad shrink-0" />
                 <span className="truncate text-[12px] font-semibold leading-tight">
@@ -1214,7 +1224,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenChallengeModal}
-                className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-3 py-2 sm:px-3.5 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/50 active:scale-[0.97] cursor-pointer"
+                className="flex min-h-[40px] flex-row items-center justify-center gap-1.5 rounded-full border border-brass-line/80 bg-brass-tint/65 px-3.5 py-2 text-ink transition-all hover:border-brass hover:bg-surface active:scale-[0.97] cursor-pointer dark:bg-brass/15 dark:border-brass/35 dark:hover:bg-brass/25"
               >
                 <Swords className="h-3.5 w-3.5 text-brass shrink-0" />
                 <span className="truncate text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
@@ -1227,7 +1237,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenSyllabus}
-                className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-3 py-2 sm:px-3.5 text-ink transition-all hover:border-emerald-brand/60 hover:bg-emerald-tint/50 active:scale-[0.97] cursor-pointer"
+                className="flex min-h-[40px] flex-row items-center justify-center gap-1.5 rounded-full border border-emerald-brand/25 bg-surface/90 px-3.5 py-2 text-ink transition-all hover:border-emerald-brand/60 hover:bg-emerald-tint/60 active:scale-[0.97] cursor-pointer dark:bg-surface"
               >
                 <ClipboardCheck className="h-3.5 w-3.5 text-emerald-brand shrink-0" />
                 <span className="truncate text-[12px] font-semibold leading-tight">সিলেবাস</span>
@@ -1236,22 +1246,27 @@ export const ExamView: React.FC<ExamViewProps> = ({
           </div>
         </div>
 
+        <div className="p-5 sm:p-6 space-y-5 sm:space-y-6">
         {/* Full 200-Mark BCS Prelim Mock Test Card */}
         {onStartBcs200Mock && questions.length > 0 && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-emerald-brand/30 bg-emerald-tint/45 p-4">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-sm font-bold text-ink">
-                <Award className="h-4 w-4 text-emerald-brand shrink-0" />
-                <span>২০০ নম্বরের পূর্ণাঙ্গ বিসিএস প্রিলি মক</span>
+          <div className="hero-surface relative overflow-hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 rounded-2xl p-4 sm:p-5 text-white">
+            <div className="flex items-start sm:items-center gap-3 min-w-0">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/12 ring-1 ring-white/18">
+                <Award className="h-5 w-5 text-[#f0d07a]" />
               </div>
-              <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
-                {toBanglaDigits(Math.min(200, questions.length))} প্রশ্ন · ১২০ মিনিট · নেগেটিভ ০.৫০
-              </p>
+              <div className="min-w-0">
+                <div className="text-[14.5px] sm:text-[15.5px] font-bold text-white leading-snug">
+                  ২০০ নম্বরের পূর্ণাঙ্গ বিসিএস প্রিলি মক
+                </div>
+                <p className="mt-0.5 text-xs text-white/80 tabular-nums">
+                  {toBanglaDigits(Math.min(200, questions.length))} প্রশ্ন · ১২০ মিনিট · নেগেটিভ ০.৫০
+                </p>
+              </div>
             </div>
             <button
               type="button"
               onClick={onStartBcs200Mock}
-              className="btn-primary w-full sm:w-auto min-h-[40px] px-4 text-xs shrink-0"
+              className="btn-brass w-full sm:w-auto min-h-[42px] px-5 text-xs sm:text-[13px] font-bold shrink-0"
             >
               <Play className="h-3.5 w-3.5 fill-current" />
               মক শুরু করুন
@@ -1261,11 +1276,11 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
         {/* Automatic Mixed Ready Model Tests (AI-Free, Bank-Verified) */}
         {onStartReadyModelTest && readyModelTests.length > 0 && (
-          <div className="space-y-3 rounded-2xl border border-line bg-canvas/55 p-4">
+          <div className="space-y-3.5 rounded-2xl border border-brass-line/80 bg-gradient-to-br from-brass-tint/55 via-surface to-surface p-4 sm:p-5 dark:from-brass/10 dark:via-surface dark:to-surface dark:border-brass/25">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-ink">
-                  অটো রেডি মডেল টেস্ট (প্রশ্নব্যাংক থেকে মিক্সড)
+                <h3 className="text-sm font-bold text-emerald-deep dark:text-ink">
+                  অটো রেডি মডেল টেস্ট
                 </h3>
                 <p className="mt-0.5 text-xs text-ink-muted">
                   প্রতিদিন সব বিষয় মিলিয়ে ডুপ্লিকেট-মুক্ত মিক্সড সেট স্বয়ংক্রিয়ভাবে প্রস্তুত থাকে
@@ -1279,9 +1294,9 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   saveReadyTestShuffleSeed(next);
                   onToast?.('নতুন মিক্সড মডেল টেস্ট সেট তৈরি হয়েছে!');
                 }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink-soft hover:border-emerald-brand/50 hover:text-emerald-deep transition cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-emerald-brand/25 bg-surface px-3.5 text-xs font-semibold text-emerald-deep dark:text-ink-soft hover:border-emerald-brand/60 hover:bg-emerald-tint/40 transition cursor-pointer whitespace-nowrap shrink-0"
               >
-                <RefreshCw className="h-3.5 w-3.5" />
+                <RefreshCw className="h-3.5 w-3.5 text-emerald-brand" />
                 নতুন মিক্স
               </button>
             </div>
@@ -1292,7 +1307,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 return (
                   <div
                     key={set.id}
-                    className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-surface p-3.5 transition hover:border-emerald-brand/45"
+                    className="flex flex-col justify-between gap-3 rounded-2xl border border-line bg-surface p-4 transition hover:border-emerald-brand/45 hover:shadow-xs"
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex items-start justify-between gap-2">
@@ -1559,6 +1574,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
           <Play className="h-4 w-4 fill-current" />
           এখনই শুরু করুন · Start Now
         </button>
+        </div>
       </section>
     </div>
   );

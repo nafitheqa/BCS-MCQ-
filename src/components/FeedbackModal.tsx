@@ -410,14 +410,14 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:border-emerald-brand hover:text-emerald-brand transition-colors cursor-pointer"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-emerald-brand/25 bg-surface px-3.5 text-xs font-semibold text-emerald-deep dark:text-ink hover:border-emerald-brand hover:bg-emerald-tint/50 transition-colors cursor-pointer"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-4 w-4 text-emerald-brand" />
             <span>প্রজ্ঞাচর্চায় ফিরে যান</span>
           </button>
 
           <div className="text-center min-w-0">
-            <h1 id="feedback-page-title" className="text-sm sm:text-base font-bold text-ink truncate">
+            <h1 id="feedback-page-title" className="text-sm sm:text-base font-bold text-emerald-deep dark:text-ink truncate">
               সাপোর্ট টিকেট ও পরামর্শ
             </h1>
             <p className="text-[11px] text-ink-soft hidden sm:block">
@@ -429,7 +429,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="বন্ধ করুন"
-            className="flex h-8 w-8 items-center justify-center rounded-xl border border-line bg-surface text-ink-muted hover:bg-surface-subtle hover:text-ink transition-colors cursor-pointer"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-ink-muted hover:bg-surface-subtle hover:text-ink transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -437,24 +437,29 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
       </header>
 
       {/* Main Full-Page Content */}
-      <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 py-6 pb-24 space-y-7">
+      <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 py-6 pb-24 space-y-6">
         {/* Hero Card Banner */}
-        <div className="hero-surface rounded-3xl p-6 text-white shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brass text-[#11221c] shadow">
+        <div className="editorial-banner relative overflow-hidden rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-emerald-brand/10 dark:bg-emerald-brand/15"
+          />
+          <div className="relative flex items-center gap-3.5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#f2d07a] to-brass text-[#11221c] shadow-sm">
               <MessageSquare className="h-6 w-6" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-white leading-snug">
+              <h2 className="inline-block text-lg sm:text-xl font-bold text-emerald-deep dark:text-ink leading-snug">
                 সাপোর্ট টিকেট ও কমিউনিকেশন
+                <span className="editorial-underline" />
               </h2>
-              <p className="mt-0.5 text-xs text-white/80 leading-relaxed">
+              <p className="mt-1 text-xs sm:text-[13px] text-ink-muted leading-relaxed">
                 প্রতিটি বার্তার অনন্য Ticket ID থাকবে। অ্যাডমিনের সাথে দ্বিমুখী নিরাপদ বার্তা চালাচালি করা যাবে।
               </p>
             </div>
           </div>
           {user && (
-            <div className="inline-flex items-center gap-2 rounded-xl bg-white/10 px-3 py-1.5 text-xs text-white/90 border border-white/15">
+            <div className="relative inline-flex items-center gap-2 rounded-full bg-surface/90 px-3.5 py-1.5 text-xs text-ink border border-brass-line/80 shadow-xs">
               <span>প্রেরক: <strong>{user.displayName || 'শিক্ষার্থী'}</strong></span>
               {username ? (
                 <span className="font-semibold text-brass">@{username}</span>

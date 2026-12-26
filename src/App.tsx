@@ -3091,28 +3091,28 @@ export default function App() {
           {/* Sidebar (Desktop) / Compact Top Header (Mobile & Tablet) */}
           <aside className="no-print lg:sticky lg:top-8 space-y-4 pt-3 lg:pt-0">
             {/* Brand Card */}
-            <header className="hero-surface relative z-30 flex items-center justify-between gap-2 lg:block rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 lg:p-6 text-white">
+            <header className="hero-surface relative z-30 flex items-center justify-between gap-2 lg:block rounded-3xl px-4 py-2.5 sm:px-5 sm:py-3 lg:p-6 text-white">
               <div className="flex items-center justify-between gap-2 min-w-0 w-full">
                 <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                   <BrandMark className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 drop-shadow-[0_4px_10px_rgba(0,0,0,0.28)]" />
                   <div className="min-w-0">
-                    <h1 className="text-[17px] sm:text-[18px] font-bold tracking-tight text-white leading-snug whitespace-nowrap">
+                    <h1 className="text-[17px] sm:text-[18.5px] font-bold tracking-tight text-white leading-snug whitespace-nowrap">
                       প্রজ্ঞাচর্চা
                     </h1>
-                    <p className="text-[10.5px] sm:text-[11.5px] text-white/75 leading-normal mt-0.5 truncate">
+                    <p className="text-[10.5px] sm:text-[11.5px] text-white/78 leading-normal mt-0.5 truncate">
                       প্রিলিমিনারি অনুশীলন ও মডেল টেস্ট
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-1 pl-2 border-l border-white/15 shrink-0">
                   {/* Dark Mode Quick Toggle */}
                   <button
                     type="button"
                     onClick={toggleTheme}
                     aria-label={theme === 'dark' ? 'দিনের মোড চালু করুন' : 'রাতের মোড চালু করুন'}
                     title={theme === 'dark' ? 'দিনের মোড' : 'রাতের মোড (Dark Mode)'}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/80 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/85 hover:bg-white/12 hover:text-white transition-colors cursor-pointer"
                   >
                     {theme === 'dark' ? (
                       <Sun className="h-4 w-4 text-[#f0d07a]" />
@@ -3184,7 +3184,7 @@ export default function App() {
 
             {/* Tablet Horizontal & Desktop Vertical Navigation */}
             <nav
-              className="surface-card hidden md:flex lg:flex-col gap-1.5 rounded-2xl p-2 md:overflow-x-auto lg:overflow-visible no-scrollbar"
+              className="surface-card hidden md:flex lg:flex-col gap-1.5 rounded-3xl p-2.5 md:overflow-x-auto lg:overflow-visible no-scrollbar"
               aria-label="Primary navigation"
             >
               {navItems.map((item) => {
@@ -3195,16 +3195,16 @@ export default function App() {
                     key={item.id}
                     type="button"
                     onClick={() => goTab(item.id)}
-                    className={`group flex flex-1 lg:flex-none items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-all duration-150 whitespace-nowrap cursor-pointer ${
+                    className={`group flex flex-1 lg:flex-none items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left transition-all duration-150 whitespace-nowrap cursor-pointer ${
                       active
-                        ? 'bg-emerald-deep text-white shadow-[0_4px_12px_-3px_rgba(6,78,59,0.4)]'
-                        : 'text-ink-muted hover:bg-surface-subtle hover:text-ink'
+                        ? 'hero-surface text-white shadow-[0_4px_12px_-3px_rgba(6,78,59,0.4)]'
+                        : 'text-ink-muted hover:bg-emerald-tint/45 hover:text-ink dark:hover:bg-emerald-brand/12'
                     }`}
                   >
                     <span
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors ${
                         active
-                          ? 'bg-white/12 text-[#f0d07a]'
+                          ? 'bg-white/14 text-[#f0d07a]'
                           : 'bg-canvas text-ink-soft group-hover:bg-surface group-hover:text-emerald-brand'
                       }`}
                     >
@@ -3945,37 +3945,37 @@ export default function App() {
         </div>
       </div>
 
-      {/* Mobile Fixed Bottom Navigation (6 user tabs) */}
+      {/* Mobile Fixed Bottom Navigation */}
       <nav
-        className="no-print md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-line bg-surface/95 backdrop-blur-md shadow-[0_-6px_24px_rgba(17,34,28,0.08)]"
+        className="no-print md:hidden fixed bottom-0 left-0 right-0 z-30 rounded-t-3xl border-t border-emerald-brand/15 bg-surface/97 backdrop-blur-md shadow-[0_-8px_28px_rgba(6,78,59,0.09)] dark:border-emerald-brand/20"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
         aria-label="Mobile navigation"
       >
-        <div className="flex items-stretch">
+        <div className="flex items-stretch divide-x divide-line/45 px-1">
           {mobileNavItems.map((item) => {
             const Icon = item.icon;
-            const active = activeTab === item.id;
+            const active = activeTab === item.id || (item.id === 'profile' && activeTab === 'hist');
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => goTab(item.id)}
-                className={`relative flex flex-1 min-w-0 min-h-[54px] flex-col items-center justify-center gap-0.5 py-2 px-1 text-[11px] font-semibold transition-all duration-150 active:scale-95 cursor-pointer ${
-                  active || (item.id === 'profile' && activeTab === 'hist')
-                    ? 'text-emerald-brand'
+                className={`relative flex flex-1 min-w-0 min-h-[56px] flex-col items-center justify-center gap-0.5 py-2 px-1 text-[11px] font-bold transition-all duration-150 active:scale-95 cursor-pointer ${
+                  active
+                    ? 'text-emerald-deep dark:text-[#7de0b7]'
                     : 'text-ink-soft hover:text-ink-muted'
                 }`}
               >
-                {(active || (item.id === 'profile' && activeTab === 'hist')) && (
+                {active && (
                   <span
                     aria-hidden="true"
-                    className="animate-nav-indicator absolute top-0 h-[3px] w-8 rounded-b-full bg-emerald-brand"
+                    className="animate-nav-indicator absolute top-0 h-[3.5px] w-9 rounded-b-full bg-emerald-brand dark:bg-[#5cd8a7]"
                   />
                 )}
                 <Icon
                   className={`h-[21px] w-[21px] transition-transform duration-200 ${
-                    active || (item.id === 'profile' && activeTab === 'hist')
-                      ? 'animate-nav-pop text-emerald-brand scale-[1.08]'
+                    active
+                      ? 'animate-nav-pop text-emerald-brand dark:text-[#7de0b7] scale-[1.08]'
                       : 'text-ink-soft'
                   }`}
                 />
