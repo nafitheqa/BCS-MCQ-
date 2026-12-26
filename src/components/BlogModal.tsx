@@ -125,11 +125,16 @@ function formatBanglaDate(ms?: number): string {
 const AdminAvatar: React.FC<{ size?: 'sm' | 'md' }> = ({ size = 'md' }) => (
   <span
     aria-hidden="true"
-    className={`flex shrink-0 items-center justify-center rounded-full bg-emerald-deep font-bold text-white ring-2 ring-brass-line/60 ${
-      size === 'sm' ? 'h-9 w-9 text-xs' : 'h-10 w-10 text-sm'
+    className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#064e3b] ring-2 ring-brass-line/75 shadow-xs ${
+      size === 'sm' ? 'h-9 w-9' : 'h-10 w-10'
     }`}
   >
-    প্র
+    <img
+      src="./icon-192.png"
+      alt="প্রজ্ঞাচর্চা"
+      className="h-full w-full object-cover"
+      draggable={false}
+    />
   </span>
 );
 
@@ -1479,16 +1484,16 @@ export const BlogModal: React.FC<BlogModalProps> = ({
 
             {/* Topic Filter Chips */}
             {categoryTabs.length > 1 && (
-              <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+              <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto overflow-y-hidden sm:flex-wrap sm:overflow-visible pb-0.5">
                 {categoryTabs.map((tab) => (
                   <button
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveCategory(tab.id)}
-                    className={`rounded-xl px-3 py-1.5 text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                    className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap cursor-pointer ${
                       activeCategory === tab.id
-                        ? 'bg-emerald-deep text-white shadow-xs'
-                        : 'border border-line bg-surface text-ink-muted hover:text-ink'
+                        ? 'border-emerald-deep bg-emerald-deep text-white shadow-xs'
+                        : 'border-line bg-surface text-ink-soft hover:border-emerald-brand/45 hover:text-ink'
                     }`}
                   >
                     {tab.label}

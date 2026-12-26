@@ -17,6 +17,7 @@ import {
   Loader2,
   MinusCircle,
   Play,
+  RefreshCw,
   RotateCcw,
   Share2,
   Swords,
@@ -38,6 +39,13 @@ import {
   formatDuration,
   stableQuestionId,
 } from '../lib/parser';
+import {
+  buildReadyModelTestSets,
+  loadReadyTestShuffleSeed,
+  saveReadyTestShuffleSeed,
+  type ReadyModelTestSet,
+  type ReadyTestCompletion,
+} from '../lib/bcsFeatures';
 import { buildChallengeShareUrl, type ChallengePayload } from '../lib/studyTools';
 import { buildChallengeRoomUrl, type LiveChallenge } from '../lib/challengesApi';
 import { CelebrationBurst } from './CelebrationBurst';
@@ -71,6 +79,7 @@ interface ExamViewProps {
   onToggleBookmark?: (id: string) => void;
   onStartBookmarkExam?: (mode: 'practice' | 'exam') => void;
   mistakeCount?: number;
+  dueMistakeCount?: number;
   onOpenMistakeNotebook?: () => void;
   onOpenChallengeModal?: () => void;
   activeChallenge?: ChallengePayload | null;
@@ -81,6 +90,8 @@ interface ExamViewProps {
   onToast?: (msg: string) => void;
   onStartBcs200Mock?: () => void;
   onOpenSyllabus?: () => void;
+  readyCompletions?: Record<string, ReadyTestCompletion>;
+  onStartReadyModelTest?: (set: ReadyModelTestSet, mode: 'practice' | 'exam') => void;
 }
 
 type ReviewFilter = 'all' | 'wrong' | 'skipped' | 'correct';
@@ -106,6 +117,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
   onToggleBookmark,
   onStartBookmarkExam,
   mistakeCount = 0,
+  dueMistakeCount = 0,
   onOpenMistakeNotebook,
   onOpenChallengeModal,
   activeChallenge,
@@ -116,7 +128,16 @@ export const ExamView: React.FC<ExamViewProps> = ({
   onToast,
   onStartBcs200Mock,
   onOpenSyllabus,
+  readyCompletions = {},
+  onStartReadyModelTest,
 }) => {
+  const [readyShuffleSeed, setReadyShuffleSeed] = useState<number>(() =>
+    loadReadyTestShuffleSeed(),
+  );
+  const readyModelTests = useMemo(
+    () => buildReadyModelTestSets(questions, readyShuffleSeed),
+    [questions, readyShuffleSeed],
+  );
   const [setupError, setSetupError] = useState('');
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('all');
   const [openReviewExp, setOpenReviewExp] = useState<Record<string, boolean>>({});
@@ -1182,7 +1203,9 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 <span className="truncate text-[12px] font-semibold leading-tight">
                   ভুল খাতা
                   <span className="ml-1 text-[11px] font-medium text-ink-muted tabular-nums">
-                    ({toBanglaDigits(mistakeCount)})
+                    {dueMistakeCount > 0
+                      ? `(আজ ${toBanglaDigits(dueMistakeCount)})`
+                      : `(${toBanglaDigits(mistakeCount)})`}
                   </span>
                 </span>
               </button>
@@ -1233,6 +1256,85 @@ export const ExamView: React.FC<ExamViewProps> = ({
               <Play className="h-3.5 w-3.5 fill-current" />
               মক শুরু করুন
             </button>
+          </div>
+        )}
+
+        {/* Automatic Mixed Ready Model Tests (AI-Free, Bank-Verified) */}
+        {onStartReadyModelTest && readyModelTests.length > 0 && (
+          <div className="space-y-3 rounded-2xl border border-line bg-canvas/55 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-ink">
+                  অটো রেডি মডেল টেস্ট (প্রশ্নব্যাংক থেকে মিক্সড)
+                </h3>
+                <p className="mt-0.5 text-xs text-ink-muted">
+                  প্রতিদিন সব বিষয় মিলিয়ে ডুপ্লিকেট-মুক্ত মিক্সড সেট স্বয়ংক্রিয়ভাবে প্রস্তুত থাকে
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = readyShuffleSeed + 1;
+                  setReadyShuffleSeed(next);
+                  saveReadyTestShuffleSeed(next);
+                  onToast?.('নতুন মিক্সড মডেল টেস্ট সেট তৈরি হয়েছে!');
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink-soft hover:border-emerald-brand/50 hover:text-emerald-deep transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                নতুন মিক্স
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {readyModelTests.map((set) => {
+                const done = readyCompletions[set.id];
+                return (
+                  <div
+                    key={set.id}
+                    className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-surface p-3.5 transition hover:border-emerald-brand/45"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <h4 className="text-[13.5px] font-bold text-ink leading-snug">
+                          {set.title}
+                        </h4>
+                        {done && (
+                          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-ok tabular-nums">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            {formatScoreBn(done.score)}/{toBanglaDigits(done.max)}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11.5px] text-ink-muted leading-snug">
+                        {set.subtitle}
+                      </p>
+                      <p className="text-[11px] font-semibold text-emerald-brand tabular-nums">
+                        {toBanglaDigits(set.questionCount)} প্রশ্ন · {toBanglaDigits(set.durationMin)} মি. · {set.subjectsSummary}
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => onStartReadyModelTest(set, 'practice')}
+                        className="btn-secondary h-9 px-3 text-xs"
+                      >
+                        অনুশীলন
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onStartReadyModelTest(set, 'exam')}
+                        className="btn-primary h-9 px-3 text-xs"
+                      >
+                        <Play className="h-3 w-3 fill-current" />
+                        পরীক্ষা দিন
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 

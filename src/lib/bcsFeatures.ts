@@ -549,6 +549,8 @@ export function enqueueOfflineSession(entry: HistoryEntry): HistoryEntry[] {
   return deduped;
 }
 
+import { getBangladeshDateKey, hashString } from './bangladesh';
+
 export function saveOfflineSessionQueue(queue: HistoryEntry[]): void {
   try {
     if (!queue.length) {
@@ -560,3 +562,272 @@ export function saveOfflineSessionQueue(queue: HistoryEntry[]): void {
     // ignore
   }
 }
+
+// ==================== 4. Automatic Mixed Ready Model Tests & Auto Contest ====================
+
+const READY_TESTS_DONE_KEY = 'proggachorcha_ready_tests_done_v1';
+const READY_TESTS_SEED_KEY = 'proggachorcha_ready_tests_seed_v1';
+
+export interface ReadyModelTestSet {
+  id: string;
+  title: string;
+  subtitle: string;
+  questionCount: number;
+  durationMin: number;
+  neg: number;
+  questions: Question[];
+  subjectsSummary: string;
+}
+
+export interface ReadyTestCompletion {
+  score: number;
+  max: number;
+  correct: number;
+  completedAt: number;
+}
+
+function seededShuffle<T>(arr: T[], seedStr: string): T[] {
+  const copy = arr.slice();
+  let state = hashString(seedStr) || 1337;
+  const nextRand = () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRand() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+type SyllabusId = 'bn' | 'en' | 'bd' | 'intl' | 'math_mental' | 'sci_ict' | 'geo_ethics';
+
+const SYLLABUS_SHORT_LABELS: Record<SyllabusId, string> = {
+  bn: 'বাংলা',
+  en: 'ইংরেজি',
+  bd: 'বাংলাদেশ',
+  intl: 'আন্তর্জাতিক',
+  math_mental: 'গণিত',
+  sci_ict: 'বিজ্ঞান/ICT',
+  geo_ethics: 'ভূগোল/নৈতিকতা',
+};
+
+function pickBalancedQuestionsSeeded(
+  pool: Question[],
+  targetCount: number,
+  quotas: Partial<Record<SyllabusId, number>>,
+  seedStr: string,
+  preferUnusedIds?: Set<string>,
+): Question[] {
+  const maxTake = Math.min(targetCount, pool.length);
+  if (maxTake <= 0) return [];
+
+  const chosenIds = new Set<string>();
+  const picked: Question[] = [];
+
+  const orderedPool = preferUnusedIds
+    ? [
+        ...seededShuffle(pool.filter((q) => !preferUnusedIds.has(q.id)), `${seedStr}_fresh`),
+        ...seededShuffle(pool.filter((q) => preferUnusedIds.has(q.id)), `${seedStr}_reuse`),
+      ]
+    : seededShuffle(pool, seedStr);
+
+  const bySubject = new Map<SyllabusId | 'other', Question[]>();
+  for (const q of orderedPool) {
+    const sid = matchCategoryToSyllabusId(q.cat) ?? 'other';
+    const list = bySubject.get(sid) || [];
+    list.push(q);
+    bySubject.set(sid, list);
+  }
+
+  for (const [sid, rawQuota] of Object.entries(quotas) as Array<[SyllabusId, number]>) {
+    if (picked.length >= maxTake) break;
+    const list = bySubject.get(sid) || [];
+    const want = Math.min(rawQuota, maxTake - picked.length);
+    let added = 0;
+    for (const q of list) {
+      if (added >= want || picked.length >= maxTake) break;
+      if (chosenIds.has(q.id)) continue;
+      chosenIds.add(q.id);
+      picked.push(q);
+      added++;
+    }
+  }
+
+  if (picked.length < maxTake) {
+    for (const q of orderedPool) {
+      if (picked.length >= maxTake) break;
+      if (chosenIds.has(q.id)) continue;
+      chosenIds.add(q.id);
+      picked.push(q);
+    }
+  }
+
+  return seededShuffle(picked, `${seedStr}_final`);
+}
+
+export function loadReadyTestShuffleSeed(): number {
+  try {
+    const raw = localStorage.getItem(READY_TESTS_SEED_KEY);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw) as { dayKey?: string; seed?: number };
+    if (parsed.dayKey !== getBangladeshDateKey()) return 0;
+    return Math.max(0, Math.floor(Number(parsed.seed) || 0));
+  } catch {
+    return 0;
+  }
+}
+
+export function saveReadyTestShuffleSeed(seed: number): void {
+  try {
+    localStorage.setItem(
+      READY_TESTS_SEED_KEY,
+      JSON.stringify({ dayKey: getBangladeshDateKey(), seed }),
+    );
+  } catch {
+    // ignore
+  }
+}
+
+export function loadReadyTestCompletions(): Record<string, ReadyTestCompletion> {
+  try {
+    const raw = localStorage.getItem(READY_TESTS_DONE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as {
+      dayKey?: string;
+      items?: Record<string, ReadyTestCompletion>;
+    };
+    if (parsed.dayKey !== getBangladeshDateKey() || !parsed.items) return {};
+    return parsed.items;
+  } catch {
+    return {};
+  }
+}
+
+export function saveReadyTestCompletion(
+  setId: string,
+  completion: ReadyTestCompletion,
+): Record<string, ReadyTestCompletion> {
+  const existing = loadReadyTestCompletions();
+  const next = { ...existing, [setId]: completion };
+  try {
+    localStorage.setItem(
+      READY_TESTS_DONE_KEY,
+      JSON.stringify({ dayKey: getBangladeshDateKey(), items: next }),
+    );
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
+export function buildReadyModelTestSets(
+  allQuestions: Question[],
+  shuffleSeed = 0,
+): ReadyModelTestSet[] {
+  if (!allQuestions.length) return [];
+  const dayKey = getBangladeshDateKey();
+  const usedAcrossSets = new Set<string>();
+
+  const specs: Array<{
+    key: string;
+    title: string;
+    subtitle: string;
+    targetCount: number;
+    durationMin: number;
+    quotas: Partial<Record<SyllabusId, number>>;
+  }> = [
+    {
+      key: 'set1_full_mix',
+      title: 'রেডি সেট ১ · স্ট্যান্ডার্ড মিক্সড মডেল',
+      subtitle: 'সব বিষয় সমন্বয়ে ৫০ নম্বরের পূর্ণাঙ্গ অনুশীলন পরীক্ষা',
+      targetCount: 50,
+      durationMin: 50,
+      quotas: { bn: 9, en: 9, bd: 8, intl: 5, math_mental: 7, sci_ict: 7, geo_ethics: 5 },
+    },
+    {
+      key: 'set2_sprint_mix',
+      title: 'রেডি সেট ২ · প্রিলি বুস্টার (২৫ প্রশ্ন)',
+      subtitle: 'কম সময়ে ঝালিয়ে নেওয়ার জন্য ২৫ প্রশ্নের ব্যালেন্সড মিক্স',
+      targetCount: 25,
+      durationMin: 25,
+      quotas: { bn: 4, en: 4, bd: 4, intl: 3, math_mental: 4, sci_ict: 4, geo_ethics: 2 },
+    },
+    {
+      key: 'set3_gk_science',
+      title: 'রেডি সেট ৩ · সাধারণ জ্ঞান ও বিজ্ঞান স্পেশাল',
+      subtitle: 'বাংলাদেশ, আন্তর্জাতিক, বিজ্ঞান ও ভূগোল সমন্বিত সেট',
+      targetCount: 30,
+      durationMin: 30,
+      quotas: { bd: 9, intl: 7, sci_ict: 8, geo_ethics: 6 },
+    },
+    {
+      key: 'set4_lang_math',
+      title: 'রেডি সেট ৪ · বাংলা, ইংরেজি ও গণিত স্পেশাল',
+      subtitle: 'ভাষা ও গাণিতিক দক্ষতা যাচাইয়ের মিশ্র মডেল টেস্ট',
+      targetCount: 30,
+      durationMin: 30,
+      quotas: { bn: 10, en: 10, math_mental: 10 },
+    },
+  ];
+
+  const results: ReadyModelTestSet[] = [];
+  for (const spec of specs) {
+    const picked = pickBalancedQuestionsSeeded(
+      allQuestions,
+      spec.targetCount,
+      spec.quotas,
+      `${dayKey}_${shuffleSeed}_${spec.key}`,
+      usedAcrossSets,
+    );
+    if (!picked.length) continue;
+    picked.forEach((q) => usedAcrossSets.add(q.id));
+
+    const presentSubjects = new Set<string>();
+    for (const q of picked) {
+      const sid = matchCategoryToSyllabusId(q.cat);
+      if (sid) presentSubjects.add(SYLLABUS_SHORT_LABELS[sid]);
+    }
+    const subjectsSummary = Array.from(presentSubjects).slice(0, 4).join(' · ') || 'মিশ্র বিষয়';
+
+    results.push({
+      id: `${spec.key}_v${shuffleSeed}`,
+      title: spec.title,
+      subtitle: spec.subtitle,
+      questionCount: picked.length,
+      durationMin: Math.min(spec.durationMin, Math.max(10, picked.length)),
+      neg: 0.5,
+      questions: picked,
+      subjectsSummary,
+    });
+  }
+
+  return results;
+}
+
+export function buildBalancedContestQuestions(
+  eligibleBank: Question[],
+  targetCount: 30 | 50,
+  recentQuestionTexts: Set<string> = new Set(),
+): Question[] {
+  const quotas: Partial<Record<SyllabusId, number>> =
+    targetCount === 50
+      ? { bn: 9, en: 9, bd: 8, intl: 5, math_mental: 7, sci_ict: 7, geo_ethics: 5 }
+      : { bn: 5, en: 5, bd: 5, intl: 4, math_mental: 4, sci_ict: 4, geo_ethics: 3 };
+
+  const usedIds = new Set<string>();
+  for (const q of eligibleBank) {
+    if (recentQuestionTexts.has(q.q.trim().toLowerCase())) {
+      usedIds.add(q.id);
+    }
+  }
+
+  return pickBalancedQuestionsSeeded(
+    eligibleBank,
+    targetCount,
+    quotas,
+    `contest_${Date.now()}_${Math.random()}`,
+    usedIds,
+  );
+}
+

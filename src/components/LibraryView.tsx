@@ -12,6 +12,7 @@ import {
   EyeOff,
   FileDown,
   RefreshCw,
+  RotateCcw,
   Search,
   Swords,
   Tags,
@@ -28,6 +29,7 @@ import {
   Layers,
   Calculator,
   Film,
+  Gamepad2,
   Newspaper,
 } from 'lucide-react';
 import { OPTION_LETTERS } from '../lib/constants';
@@ -95,13 +97,16 @@ interface LibraryViewProps {
   userRank: number | null;
   onGoContest: (contestId?: string) => void;
   onOpenAnimations: () => void;
+  onOpenGames: () => void;
   onOpenBlog: () => void;
   highlightQuestionRequest?: { questionId: string; nonce: number } | null;
   bookmarkedIds: string[];
   onToggleBookmark: (id: string) => void;
   onStartBookmarkExam?: (mode: 'practice' | 'exam', customQs?: Question[]) => void;
   mistakeCount: number;
+  dueMistakeCount?: number;
   onOpenMistakeNotebook: () => void;
+  onStartDueRevision?: () => void;
   onOpenChallengeModal: () => void;
   dailyQuestionGoal: number;
   todayQuestionCount: number;
@@ -150,13 +155,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   userRank,
   onGoContest,
   onOpenAnimations,
+  onOpenGames,
   onOpenBlog,
   highlightQuestionRequest,
   bookmarkedIds,
   onToggleBookmark,
   onStartBookmarkExam,
   mistakeCount,
+  dueMistakeCount = 0,
   onOpenMistakeNotebook,
+  onStartDueRevision,
   onOpenChallengeModal,
   dailyQuestionGoal,
   todayQuestionCount,
@@ -501,13 +509,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <button
             type="button"
             onClick={onOpenMistakeNotebook}
-            className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-subtle/55 sm:bg-surface px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-bad/40 hover:bg-bad-bg/50 active:scale-[0.97] cursor-pointer"
+            className={`flex flex-row items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 sm:px-3.5 text-ink transition-all active:scale-[0.97] cursor-pointer ${
+              dueMistakeCount > 0
+                ? 'border-bad/45 bg-bad-bg/55 hover:border-bad/70 hover:bg-bad-bg/80'
+                : 'border-line bg-surface-subtle/55 sm:bg-surface hover:border-bad/40 hover:bg-bad-bg/50'
+            }`}
           >
             <BookOpenCheck className="h-3.5 w-3.5 shrink-0 text-bad" />
             <span className="truncate text-[12px] font-semibold leading-tight">
               ভুল খাতা
               <span className="ml-1 text-[11px] font-medium text-ink-muted tabular-nums">
-                ({toBanglaDigits(mistakeCount)})
+                {dueMistakeCount > 0
+                  ? `(আজ ${toBanglaDigits(dueMistakeCount)})`
+                  : `(${toBanglaDigits(mistakeCount)})`}
               </span>
             </span>
           </button>
@@ -570,8 +584,57 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               ব্লগ
             </span>
           </button>
+          <button
+            type="button"
+            onClick={onOpenGames}
+            className={`${onStartBookmarkExam ? 'col-span-3' : 'col-span-2'} sm:col-auto flex flex-row items-center justify-center gap-1.5 rounded-xl border border-emerald-brand/45 bg-emerald-tint/50 sm:bg-surface px-3 py-2 sm:px-3.5 text-ink transition-all hover:border-emerald-brand hover:bg-emerald-tint/80 active:scale-[0.97] cursor-pointer`}
+          >
+            <Gamepad2 className="h-3.5 w-3.5 shrink-0 text-emerald-deep" />
+            <span className="truncate text-[12px] font-bold sm:font-semibold leading-tight sm:whitespace-nowrap">
+              গেম ঘর
+            </span>
+          </button>
         </div>
       </section>
+
+      {/* Smart Spaced Repetition: Today's Due Revisions */}
+      {dueMistakeCount > 0 && (
+        <section className="surface-card flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-brass-line bg-gradient-to-r from-brass-tint/45 via-surface to-surface px-4 py-3.5 sm:px-5">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brass-tint border border-brass-line text-warn">
+              <RotateCcw className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[11.5px] font-bold text-warn">
+                স্মার্ট রিভিশন সূচি (৩ · ৭ · ১৪ দিন)
+              </p>
+              <h3 className="text-sm sm:text-[15px] font-bold text-ink truncate">
+                আজকের রিভিশন: {toBanglaDigits(dueMistakeCount)}টি ভুল প্রশ্ন প্রস্তুত
+              </h3>
+              <p className="text-xs text-ink-muted leading-snug">
+                আগের ভুল প্রশ্নগুলো ঝালিয়ে নিলে পরবর্তী ধাপে (৩/৭/১৪ দিন পর) সরে যাবে
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenMistakeNotebook}
+              className="btn-secondary h-9 px-3 text-xs whitespace-nowrap"
+            >
+              তালিকা দেখুন
+            </button>
+            <button
+              type="button"
+              onClick={onStartDueRevision || onOpenMistakeNotebook}
+              className="btn-primary h-9 px-3.5 text-xs whitespace-nowrap"
+            >
+              রিভিশন শুরু করুন
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Continue Reading Card */}
       {continueState && questions.some((q) => q.id === continueState.questionId) && (

@@ -156,7 +156,7 @@ service cloud.firestore {
 
     function isValidAnimationMeta(data) {
       return data.keys().hasAll(['title', 'topic', 'description', 'sourceType', 'url', 'sizeKb', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['title', 'topic', 'description', 'sourceType', 'url', 'sizeKb', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'topic', 'description', 'sourceType', 'url', 'sizeKb', 'viewCount', 'createdAt', 'updatedAt'])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
         && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 100
         && data.description is string && data.description.size() <= 500
@@ -167,6 +167,7 @@ service cloud.firestore {
           || (data.sourceType == 'url' && data.url.size() >= 10 && data.url.matches('^https://.*'))
         )
         && data.sizeKb is number && data.sizeKb >= 0 && data.sizeKb <= 500
+        && (!('viewCount' in data) || (data.viewCount is number && data.viewCount >= 0 && data.viewCount <= 100000000))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -176,6 +177,34 @@ service cloud.firestore {
         && data.keys().hasOnly(['html', 'sizeKb', 'updatedAt'])
         && data.html is string && data.html.size() >= 1 && data.html.size() <= 260000
         && data.sizeKb is number && data.sizeKb >= 0 && data.sizeKb <= 500
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGameMeta(data) {
+      return data.keys().hasAll(['title', 'category', 'emoji', 'sourceType', 'url', 'hidden', 'sortOrder', 'sizeKb', 'playCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'category', 'emoji', 'sourceType', 'url', 'hidden', 'sortOrder', 'sizeKb', 'playCount', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.emoji is string && data.emoji.size() >= 1 && data.emoji.size() <= 16
+        && data.sourceType is string && (data.sourceType in ['upload', 'url'])
+        && data.url is string && data.url.size() <= 1000
+        && (
+          (data.sourceType == 'upload' && data.url == '')
+          || (data.sourceType == 'url' && data.url.size() >= 10 && data.url.matches('^https://.*'))
+        )
+        && data.hidden is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100000
+        && data.sizeKb is number && data.sizeKb >= 0 && data.sizeKb <= 250
+        && data.playCount is number && data.playCount >= 0 && data.playCount <= 100000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGamePayload(data) {
+      return data.keys().hasAll(['html', 'sizeKb', 'updatedAt'])
+        && data.keys().hasOnly(['html', 'sizeKb', 'updatedAt'])
+        && data.html is string && data.html.size() >= 1 && data.html.size() <= 210000
+        && data.sizeKb is number && data.sizeKb >= 0 && data.sizeKb <= 250
         && data.updatedAt is timestamp;
     }
 
@@ -834,20 +863,37 @@ service cloud.firestore {
       allow delete: if isValidId(shortcutId) && isAdmin();
     }
 
-    // ---------- /animations/{animationId} (Lightweight Public Metadata, Owner-Admin Write) ----------
+    // ---------- /animations/{animationId} (Lightweight Public Metadata, Owner-Admin Write, Atomic View Increment) ----------
     match /animations/{animationId} {
       allow get, list: if true;
       allow create: if isValidId(animationId)
         && isAdmin()
         && isValidAnimationMeta(incoming())
+        && (!('viewCount' in incoming()) || incoming().viewCount == 0)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(animationId)
-        && isAdmin()
         && isValidAnimationMeta(incoming())
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'topic', 'description', 'sourceType', 'url', 'sizeKb', 'updatedAt']);
+        && (
+          (
+            isAdmin()
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'topic', 'description', 'sourceType', 'url', 'sizeKb', 'updatedAt'])
+          )
+          || (
+            isSignedIn()
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == existing().updatedAt
+            && incoming().diff(existing()).affectedKeys().hasOnly(['viewCount'])
+            && incoming().viewCount is number
+            && incoming().viewCount <= 100000000
+            && (
+              (!('viewCount' in existing()) && incoming().viewCount == 1)
+              || (('viewCount' in existing()) && existing().viewCount is number && incoming().viewCount == existing().viewCount + 1)
+            )
+          )
+        );
       allow delete: if isValidId(animationId) && isAdmin();
     }
 
@@ -860,6 +906,57 @@ service cloud.firestore {
         && isValidAnimationPayload(incoming())
         && incoming().updatedAt == request.time;
       allow delete: if isValidId(animationId) && isAdmin();
+    }
+
+    // ---------- /games/{gameId} (Lightweight Metadata, Hidden Admin-Only, Owner-Admin Write, Atomic Play Increment) ----------
+    match /games/{gameId} {
+      allow get: if isValidId(gameId) && (resource.data.hidden == false || isAdmin());
+      allow list: if resource.data.hidden == false || isAdmin();
+      allow create: if isValidId(gameId)
+        && isAdmin()
+        && isValidGameMeta(incoming())
+        && incoming().playCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(gameId)
+        && isValidGameMeta(incoming())
+        && (
+          (
+            isAdmin()
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'emoji', 'sourceType', 'url', 'hidden', 'sortOrder', 'sizeKb', 'updatedAt'])
+          )
+          || (
+            isSignedIn()
+            && existing().hidden == false
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == existing().updatedAt
+            && incoming().diff(existing()).affectedKeys().hasOnly(['playCount'])
+            && incoming().playCount is number
+            && incoming().playCount <= 100000000
+            && incoming().playCount == existing().playCount + 1
+          )
+        );
+      allow delete: if isValidId(gameId) && isAdmin();
+    }
+
+    // ---------- /gamePayloads/{gameId} (Lazy Get-Only HTML Body max 200 KB, List Blocked, Hidden Admin-Only, Owner-Admin Write) ----------
+    match /gamePayloads/{gameId} {
+      allow get: if isValidId(gameId)
+        && (
+          isAdmin()
+          || (
+            exists(/databases/$(database)/documents/games/$(gameId))
+            && get(/databases/$(database)/documents/games/$(gameId)).data.hidden == false
+          )
+        );
+      allow list: if false;
+      allow create, update: if isValidId(gameId)
+        && isAdmin()
+        && isValidGamePayload(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(gameId) && isAdmin();
     }
 
     // ---------- /blogPosts/{postId} (Public Published Read, Owner-Admin Write, Atomic Signed-In Like Counter) ----------

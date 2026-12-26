@@ -19,6 +19,7 @@ import {
   Trash2,
   Unlock,
   Users,
+  Wand2,
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
@@ -74,6 +75,7 @@ import { CertificateModal } from './CertificateModal';
 import { QuestionPaperModal } from './QuestionPaperModal';
 import { ContestPosterModal, type PosterModalMode } from './ContestPosterModal';
 import { RegistrationFormModal } from './RegistrationFormModal';
+import { buildBalancedContestQuestions } from '../lib/bcsFeatures';
 
 interface AdminContestPanelProps {
   user: User;
@@ -112,6 +114,7 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
     contest: Contest;
   } | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const [autoDraftingCount, setAutoDraftingCount] = useState<30 | 50 | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingWasPublished, setEditingWasPublished] = useState(false);
   const [emergencyUnlock, setEmergencyUnlock] = useState(false);
@@ -265,6 +268,102 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
     setAutoRepeatWeekly(false);
     setPaperItems([]);
     setSubTab('editor');
+  };
+
+  const handleAutoCreateContestDraft = async (targetCount: 30 | 50) => {
+    if (autoDraftingCount !== null) return;
+    if (eligibleBank.length < targetCount) {
+      onToast(
+        `অটো কনটেস্ট তৈরি করতে প্রশ্নব্যাংকে কমপক্ষে ${toBanglaDigits(targetCount)}টি যোগ্য প্রশ্ন প্রয়োজন (বর্তমানে ${toBanglaDigits(eligibleBank.length)}টি)।`,
+      );
+      return;
+    }
+
+    setAutoDraftingCount(targetCount);
+    try {
+      const recentTexts = new Set<string>();
+      const recentContests = activeContests.slice(0, 2);
+      for (const rc of recentContests) {
+        try {
+          const items = await fetchContestPaperAdmin(rc.id);
+          items.forEach((it) => recentTexts.add(it.q.trim().toLowerCase()));
+        } catch {
+          // ignore read error for optional recent deduplication
+        }
+      }
+
+      const picked = buildBalancedContestQuestions(eligibleBank, targetCount, recentTexts);
+      if (picked.length < targetCount) {
+        onToast(`পর্যাপ্ত প্রশ্ন বাছাই করা যায়নি (${toBanglaDigits(picked.length)}টি পাওয়া গেছে)।`);
+        return;
+      }
+
+      // Schedule tomorrow at 8:00 PM Bangladesh Time (+06:00)
+      const tomorrowDhakaMs = Date.now() + 24 * 60 * 60 * 1000 + 6 * 60 * 60 * 1000;
+      const dt = new Date(tomorrowDhakaMs);
+      const y = dt.getUTCFullYear();
+      const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+      const d = String(dt.getUTCDate()).padStart(2, '0');
+      const startAtMs = Date.parse(`${y}-${m}-${d}T20:00:00+06:00`);
+      const durationMin = targetCount;
+      const endAtMs = startAtMs + durationMin * 60 * 1000;
+      const regDeadlineMs = startAtMs - 15 * 60 * 1000;
+      const resultAtMs = endAtMs + 5 * 60 * 1000;
+
+      const dateLabel = new Intl.DateTimeFormat('bn-BD', {
+        timeZone: 'Asia/Dhaka',
+        day: 'numeric',
+        month: 'short',
+      }).format(new Date(startAtMs));
+
+      const contestTitle =
+        targetCount === 50
+          ? `অটো বিসিএস মিক্সড মডেল কনটেস্ট (${dateLabel})`
+          : `অটো সাপ্তাহিক মিক্সড কনটেস্ট (${dateLabel})`;
+
+      const saved = await saveContestDraftOrPublish(
+        user.uid,
+        {
+          title: contestTitle,
+          description:
+            'প্রশ্নব্যাংকের সকল বিষয় সমন্বয়ে স্বয়ংক্রিয়ভাবে প্রস্তুতকৃত ব্যালেন্সড লাইভ কনটেস্ট।',
+          type: targetCount === 50 ? 'model' : 'weekly',
+          status: 'draft',
+          questionCount: targetCount,
+          durationMinutes: durationMin,
+          marksPerQuestion: 1,
+          negativeMark: 0.5,
+          startAtMs,
+          endAtMs,
+          resultAtMs,
+          regDeadlineMs,
+          autoRepeatWeekly: false,
+          resultsPublished: false,
+          paperPublished: false,
+          questions: picked.map((q, i) => ({
+            idx: i,
+            cat: q.cat,
+            q: q.q,
+            opts: q.opts.slice(0, 4),
+            ans: Math.max(0, Math.min(3, q.ans)),
+            exp: q.exp || '',
+            origin: 'bank' as const,
+          })),
+        },
+        false,
+        false,
+      );
+
+      await onRefreshContests();
+      onToast(
+        `“${saved.title}” খসড়া হিসেবে রেডি হয়েছে! প্রশ্ন যাচাই করে প্রকাশ করুন।`,
+      );
+      await openEditContest(saved);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'অটো কনটেস্ট খসড়া তৈরি করা যায়নি।');
+    } finally {
+      setAutoDraftingCount(null);
+    }
   };
 
   const openEditContest = async (c: Contest) => {
@@ -648,6 +747,26 @@ export const AdminContestPanel: React.FC<AdminContestPanelProps> = ({
           >
             <Plus className="h-3.5 w-3.5" />
             নতুন প্রতিযোগিতা
+          </button>
+          <button
+            type="button"
+            disabled={autoDraftingCount !== null}
+            onClick={() => void handleAutoCreateContestDraft(30)}
+            className="btn-secondary"
+            title="প্রশ্নব্যাংক থেকে সব বিষয় মিলিয়ে ৩০ প্রশ্নের অটো কনটেস্ট খসড়া তৈরি করুন"
+          >
+            <Wand2 className="h-3.5 w-3.5 text-emerald-brand" />
+            {autoDraftingCount === 30 ? 'রেডি হচ্ছে…' : 'অটো খসড়া (৩০)'}
+          </button>
+          <button
+            type="button"
+            disabled={autoDraftingCount !== null}
+            onClick={() => void handleAutoCreateContestDraft(50)}
+            className="btn-secondary"
+            title="প্রশ্নব্যাংক থেকে সব বিষয় মিলিয়ে ৫০ প্রশ্নের অটো মডেল কনটেস্ট খসড়া তৈরি করুন"
+          >
+            <Wand2 className="h-3.5 w-3.5 text-brass" />
+            {autoDraftingCount === 50 ? 'রেডি হচ্ছে…' : 'অটো খসড়া (৫০)'}
           </button>
         </div>
         <button

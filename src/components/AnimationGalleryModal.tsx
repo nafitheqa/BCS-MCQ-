@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Eye,
   Film,
   Globe,
   Maximize2,
@@ -25,6 +26,7 @@ import {
   fetchAnimationsList,
   getUtf8Bytes,
   normalizeAnimationUrl,
+  recordAnimationView,
   updateAnimation,
   type AnimationMetaItem,
   type AnimationSourceType,
@@ -148,6 +150,20 @@ export const AnimationGalleryModal: React.FC<AnimationGalleryModalProps> = ({
     setPayloadError(null);
     setReplayKey((k) => k + 1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    void recordAnimationView(item.id).then((counted) => {
+      if (!counted) return;
+      setItems((prev) =>
+        prev.map((it) =>
+          it.id === item.id ? { ...it, viewCount: it.viewCount + 1 } : it,
+        ),
+      );
+      setPlayingItem((prev) =>
+        prev && prev.id === item.id
+          ? { ...prev, viewCount: prev.viewCount + 1 }
+          : prev,
+      );
+    });
 
     if (item.sourceType === 'url') {
       return;
@@ -367,7 +383,14 @@ export const AnimationGalleryModal: React.FC<AnimationGalleryModalProps> = ({
                 <h2 className="text-sm sm:text-base font-bold truncate">
                   {playingItem.title}
                 </h2>
-                <p className="text-[11px] text-white/75 truncate">{playingItem.topic}</p>
+                <p className="flex items-center gap-1.5 text-[11px] text-white/75 truncate tabular-nums">
+                  <span className="truncate">{playingItem.topic}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex shrink-0 items-center gap-1">
+                    <Eye className="h-3 w-3" />
+                    {toBanglaDigits(playingItem.viewCount)} ভিউ
+                  </span>
+                </p>
               </div>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -511,16 +534,16 @@ export const AnimationGalleryModal: React.FC<AnimationGalleryModalProps> = ({
         <>
           {/* Topic Filter Tabs */}
           {topicTabs.length > 1 && (
-            <div className="flex items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2.5 overflow-x-auto">
+            <div className="no-scrollbar flex items-center gap-1.5 rounded-2xl border border-line bg-surface px-3.5 py-2.5 overflow-x-auto overflow-y-hidden sm:flex-wrap sm:overflow-visible">
               {topicTabs.map((tab) => (
                 <button
                   key={tab}
                   type="button"
                   onClick={() => setActiveTopic(tab)}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                  className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap cursor-pointer ${
                     activeTopic === tab
-                      ? 'bg-emerald-deep text-white shadow-sm'
-                      : 'bg-canvas text-ink-muted hover:bg-surface-subtle hover:text-ink'
+                      ? 'border-emerald-deep bg-emerald-deep text-white shadow-xs'
+                      : 'border-line/80 bg-canvas text-ink-soft hover:border-emerald-brand/45 hover:text-ink'
                   }`}
                 >
                   {tab === 'all' ? `সবগুলো (${toBanglaDigits(items.length)})` : tab}
@@ -815,14 +838,23 @@ export const AnimationGalleryModal: React.FC<AnimationGalleryModalProps> = ({
                         )}
 
                         <div className="flex items-center justify-between gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => void handleOpenPlayer(item)}
-                            className="btn-primary h-9 px-4 text-xs"
-                          >
-                            <Play className="h-3.5 w-3.5 fill-current" />
-                            <span>দেখুন</span>
-                          </button>
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => void handleOpenPlayer(item)}
+                              className="btn-primary h-9 px-4 text-xs shrink-0"
+                            >
+                              <Play className="h-3.5 w-3.5 fill-current" />
+                              <span>দেখুন</span>
+                            </button>
+                            <span
+                              className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-ink-muted tabular-nums whitespace-nowrap"
+                              title="মোট ভিউ"
+                            >
+                              <Eye className="h-3.5 w-3.5 text-emerald-brand/80 shrink-0" />
+                              {toBanglaDigits(item.viewCount)} ভিউ
+                            </span>
+                          </div>
 
                           {isAdmin && (
                             <div className="flex items-center gap-1.5">

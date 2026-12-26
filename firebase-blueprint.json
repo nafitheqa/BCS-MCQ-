@@ -896,6 +896,10 @@
           "type": "number",
           "description": "Approximate HTML size in KB (0 for external URLs)."
         },
+        "viewCount": {
+          "type": "number",
+          "description": "Total view count incremented atomically when users watch the animation."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -916,6 +920,84 @@
           "type": "string",
           "description": "Self-contained HTML/CSS/JS animation code (max 250 KB UTF-8 bytes / 260000 chars).",
           "maxLength": 260000
+        },
+        "sizeKb": {
+          "type": "number",
+          "description": "Stored HTML size in KB."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["html", "sizeKb", "updatedAt"]
+    },
+    "GameMeta": {
+      "title": "GameMeta",
+      "description": "Lightweight metadata for an educational HTML game inside গেম ঘর (stored separately from HTML payload to minimize Firestore reads and stay within free tier).",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Display name of the game in Bangla or English.",
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "description": "Category label (e.g., গণিত, বাংলা, ইংরেজি, বিজ্ঞান, সাধারণ জ্ঞান, মাইন্ড গেম).",
+          "maxLength": 80
+        },
+        "emoji": {
+          "type": "string",
+          "description": "Emoji icon displayed on the game card.",
+          "maxLength": 16
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["upload", "url"],
+          "description": "Storage mode matching animations: 'url' for GitHub Pages/HTTPS link (zero Firestore payload cost) or 'upload' for Firestore gamePayloads doc (max 200 KB)."
+        },
+        "url": {
+          "type": "string",
+          "description": "HTTPS URL for externally hosted games (e.g. GitHub Pages); empty string when sourceType is 'upload'.",
+          "maxLength": 1000
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "When true, hidden from regular users and visible only to owner admin."
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Manual display order managed by owner admin (lower comes first)."
+        },
+        "sizeKb": {
+          "type": "number",
+          "description": "Approximate compacted HTML size in KB (0 for URL-hosted games, max 200 KB for uploads)."
+        },
+        "playCount": {
+          "type": "number",
+          "description": "Total play count incremented atomically when signed-in users open the game (zero effect on contest ranking)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "category", "emoji", "sourceType", "url", "hidden", "sortOrder", "sizeKb", "playCount", "createdAt", "updatedAt"]
+    },
+    "GamePayload": {
+      "title": "GamePayload",
+      "description": "Lazy-loaded HTML body for an uploaded game (get-only, list blocked, max 200 KB).",
+      "type": "object",
+      "properties": {
+        "html": {
+          "type": "string",
+          "description": "Self-contained HTML/CSS/JS game code (max 200 KB UTF-8 bytes / 210000 chars).",
+          "maxLength": 210000
         },
         "sizeKb": {
           "type": "number",
@@ -1171,11 +1253,19 @@
     },
     "/animations/{animationId}": {
       "schema": { "$ref": "#/entities/AnimationMeta" },
-      "description": "Lightweight metadata list for educational HTML animations; public read, owner-admin write."
+      "description": "Lightweight metadata list for educational HTML animations; public read, owner-admin write, atomic +1 viewCount increment for signed-in viewers."
     },
     "/animationPayloads/{animationId}": {
       "schema": { "$ref": "#/entities/AnimationPayload" },
       "description": "Lazy get-only HTML payload for uploaded animations; list disabled, owner-admin write."
+    },
+    "/games/{gameId}": {
+      "schema": { "$ref": "#/entities/GameMeta" },
+      "description": "Lightweight metadata for গেম ঘর HTML games; visible games publicly readable, hidden games admin-only, writes admin-only with atomic +1 playCount increment for signed-in users."
+    },
+    "/gamePayloads/{gameId}": {
+      "schema": { "$ref": "#/entities/GamePayload" },
+      "description": "Lazy get-only HTML payload for uploaded games (max 200 KB); list blocked, hidden payloads admin-only, writes admin-only."
     },
     "/blogPosts/{postId}": {
       "schema": { "$ref": "#/entities/BlogPost" },

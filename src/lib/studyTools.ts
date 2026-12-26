@@ -108,6 +108,224 @@ export function mergeMistakeIds(
   return capped;
 }
 
+const MISTAKE_SRS_KEY = 'proggachorcha_mistake_srs_v1';
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const MISTAKE_SRS_INTERVAL_DAYS = [0, 3, 7, 14] as const;
+
+export interface MistakeSrsEntry {
+  box: number;
+  nextReviewAt: number;
+  lastReviewedAt: number;
+  correctStreak: number;
+}
+
+export type MistakeSrsMap = Record<string, MistakeSrsEntry>;
+
+function getLocalDayStartMs(ms = Date.now()): number {
+  const dt = new Date(ms);
+  return new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime();
+}
+
+function getNextReviewAtMs(nextBox: number, nowMs = Date.now()): number {
+  const days = MISTAKE_SRS_INTERVAL_DAYS[nextBox];
+  if (!days || days <= 0) return nowMs;
+  return getLocalDayStartMs(nowMs) + days * DAY_MS;
+}
+
+export function loadMistakeSrsMap(mistakeIds?: string[], nowMs = Date.now()): MistakeSrsMap {
+  const raw = readJson<unknown>(MISTAKE_SRS_KEY, {});
+  const clean: MistakeSrsMap = {};
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const [id, val] of Object.entries(raw as Record<string, unknown>)) {
+      if (!id || !val || typeof val !== 'object') continue;
+      const rec = val as Partial<MistakeSrsEntry>;
+      const box = Math.max(0, Math.min(3, Math.floor(Number(rec.box) || 0)));
+      const nextReviewAt = Number(rec.nextReviewAt);
+      const lastReviewedAt = Number(rec.lastReviewedAt);
+      const correctStreak = Math.max(0, Math.floor(Number(rec.correctStreak) || 0));
+      clean[id] = {
+        box,
+        nextReviewAt: Number.isFinite(nextReviewAt) ? nextReviewAt : nowMs,
+        lastReviewedAt: Number.isFinite(lastReviewedAt) ? lastReviewedAt : nowMs,
+        correctStreak,
+      };
+    }
+  }
+  if (mistakeIds) {
+    return syncMistakeSrsMap(mistakeIds, clean, nowMs);
+  }
+  return clean;
+}
+
+export function saveMistakeSrsMap(map: MistakeSrsMap): void {
+  writeJson(MISTAKE_SRS_KEY, map);
+}
+
+export function syncMistakeSrsMap(
+  mistakeIds: string[],
+  currentMap: MistakeSrsMap,
+  nowMs = Date.now(),
+): MistakeSrsMap {
+  const next: MistakeSrsMap = {};
+  let changed = false;
+  const idSet = new Set(mistakeIds);
+
+  for (const existingId of Object.keys(currentMap)) {
+    if (!idSet.has(existingId)) changed = true;
+  }
+
+  for (const id of mistakeIds) {
+    if (!id) continue;
+    if (currentMap[id]) {
+      next[id] = currentMap[id];
+    } else {
+      changed = true;
+      next[id] = {
+        box: 0,
+        nextReviewAt: nowMs,
+        lastReviewedAt: nowMs,
+        correctStreak: 0,
+      };
+    }
+  }
+
+  if (changed) {
+    saveMistakeSrsMap(next);
+  }
+  return next;
+}
+
+export function isMistakeDue(entry: MistakeSrsEntry | undefined, nowMs = Date.now()): boolean {
+  if (!entry) return true;
+  return nowMs >= entry.nextReviewAt;
+}
+
+export function getDueMistakeIds(
+  mistakeIds: string[],
+  srsMap: MistakeSrsMap,
+  nowMs = Date.now(),
+): string[] {
+  return mistakeIds.filter((id) => isMistakeDue(srsMap[id], nowMs));
+}
+
+export function getMistakeDaysUntil(entry: MistakeSrsEntry | undefined, nowMs = Date.now()): number {
+  if (!entry || nowMs >= entry.nextReviewAt) return 0;
+  const diffDays = Math.round((entry.nextReviewAt - getLocalDayStartMs(nowMs)) / DAY_MS);
+  return Math.max(1, diffDays);
+}
+
+export function formatMistakeNextReviewBn(entry: MistakeSrsEntry | undefined, nowMs = Date.now()): string {
+  const days = getMistakeDaysUntil(entry, nowMs);
+  if (days <= 0) return 'আজকের রিভিশন';
+  if (days === 1) return 'আগামীকাল';
+  return `${days} দিন পর`;
+}
+
+export function getNextStepDaysAfterPass(entry: MistakeSrsEntry | undefined): number | null {
+  const curBox = entry ? entry.box : 0;
+  const nextBox = curBox + 1;
+  if (nextBox >= MISTAKE_SRS_INTERVAL_DAYS.length) return null; // mastered
+  return MISTAKE_SRS_INTERVAL_DAYS[nextBox];
+}
+
+export function applyMistakeSrsSession(
+  currentIds: string[],
+  currentSrs: MistakeSrsMap,
+  wrongIds: string[],
+  correctIds: string[],
+  nowMs = Date.now(),
+): {
+  nextIds: string[];
+  nextSrs: MistakeSrsMap;
+  scheduledCount: number;
+  masteredCount: number;
+} {
+  const currentSet = new Set(currentIds);
+  const wrongSet = new Set(wrongIds.filter(Boolean));
+  const masteredIds: string[] = [];
+  const nextSrs: MistakeSrsMap = { ...currentSrs };
+  let scheduledCount = 0;
+
+  for (const id of wrongSet) {
+    nextSrs[id] = {
+      box: 0,
+      nextReviewAt: nowMs,
+      lastReviewedAt: nowMs,
+      correctStreak: 0,
+    };
+  }
+
+  for (const id of correctIds) {
+    if (!id || wrongSet.has(id) || !currentSet.has(id)) continue;
+    const entry = nextSrs[id];
+    if (!isMistakeDue(entry, nowMs)) continue;
+
+    const curBox = entry ? entry.box : 0;
+    const nextBox = curBox + 1;
+    if (nextBox >= MISTAKE_SRS_INTERVAL_DAYS.length) {
+      masteredIds.push(id);
+      delete nextSrs[id];
+    } else {
+      scheduledCount++;
+      nextSrs[id] = {
+        box: nextBox,
+        nextReviewAt: getNextReviewAtMs(nextBox, nowMs),
+        lastReviewedAt: nowMs,
+        correctStreak: (entry?.correctStreak ?? 0) + 1,
+      };
+    }
+  }
+
+  const nextIds = mergeMistakeIds(currentIds, Array.from(wrongSet), masteredIds);
+  const syncedSrs = syncMistakeSrsMap(nextIds, nextSrs, nowMs);
+  saveMistakeSrsMap(syncedSrs);
+
+  return {
+    nextIds,
+    nextSrs: syncedSrs,
+    scheduledCount,
+    masteredCount: masteredIds.length,
+  };
+}
+
+export function advanceSingleMistakeSrs(
+  currentIds: string[],
+  currentSrs: MistakeSrsMap,
+  questionId: string,
+  nowMs = Date.now(),
+): {
+  nextIds: string[];
+  nextSrs: MistakeSrsMap;
+  nextIntervalDays: number | null;
+} {
+  const entry = currentSrs[questionId];
+  const curBox = entry ? entry.box : 0;
+  const nextBox = curBox + 1;
+
+  if (nextBox >= MISTAKE_SRS_INTERVAL_DAYS.length) {
+    const nextIds = currentIds.filter((x) => x !== questionId);
+    saveMistakeIds(nextIds);
+    const copy = { ...currentSrs };
+    delete copy[questionId];
+    const synced = syncMistakeSrsMap(nextIds, copy, nowMs);
+    saveMistakeSrsMap(synced);
+    return { nextIds, nextSrs: synced, nextIntervalDays: null };
+  }
+
+  const nextIntervalDays = MISTAKE_SRS_INTERVAL_DAYS[nextBox];
+  const nextSrs: MistakeSrsMap = {
+    ...currentSrs,
+    [questionId]: {
+      box: nextBox,
+      nextReviewAt: getNextReviewAtMs(nextBox, nowMs),
+      lastReviewedAt: nowMs,
+      correctStreak: (entry?.correctStreak ?? 0) + 1,
+    },
+  };
+  saveMistakeSrsMap(nextSrs);
+  return { nextIds: currentIds, nextSrs, nextIntervalDays };
+}
+
 // ==================== Daily Question Goal ====================
 
 export function loadDailyQuestionGoal(): number {

@@ -130,6 +130,7 @@ import { ReportMistakeModal } from './components/ReportMistakeModal';
 import { ContestView } from './components/ContestView';
 import { BlogModal } from './components/BlogModal';
 import { AnimationGalleryModal } from './components/AnimationGalleryModal';
+import { GameRoomModal } from './components/GameRoomModal';
 import { syncPostUrlParam } from './lib/blogApi';
 import { SubmitQuestionModal } from './components/SubmitQuestionModal';
 import { CertificateVerifyView } from './components/CertificateVerifyView';
@@ -154,17 +155,23 @@ import {
 } from './lib/challengesApi';
 import {
   addTodayQuestionCount,
+  advanceSingleMistakeSrs,
+  applyMistakeSrsSession,
   decodeChallengePayload,
+  getDueMistakeIds,
   loadBookmarks,
   loadDailyQuestionGoal,
   loadMistakeIds,
+  loadMistakeSrsMap,
   loadTodayQuestionCount,
-  mergeMistakeIds,
   saveDailyQuestionGoal,
   saveMistakeIds,
+  saveMistakeSrsMap,
+  syncMistakeSrsMap,
   toggleBookmarkId,
   triggerHaptic,
   type ChallengePayload,
+  type MistakeSrsMap,
 } from './lib/studyTools';
 import { SyllabusTrackerModal } from './components/SyllabusTrackerModal';
 import {
@@ -173,11 +180,20 @@ import {
   getSyllabusCoveragePct,
   loadOfflineQuestionPack,
   loadOfflineSessionQueue,
+  loadReadyTestCompletions,
   loadSyllabusDoneMap,
   saveOfflineQuestionPack,
   saveOfflineSessionQueue,
+  saveReadyTestCompletion,
+  type ReadyModelTestSet,
+  type ReadyTestCompletion,
 } from './lib/bcsFeatures';
-import { toBanglaDigits } from './lib/bangladesh';
+import {
+  AI_GK_UPDATED_EVENT,
+  loadAiGkQueueState,
+  runAutonomousAiGkSweep,
+} from './lib/aiGkAutoPilot';
+import { formatScoreBn, toBanglaDigits } from './lib/bangladesh';
 import { Toast } from './components/Toast';
 import type {
   ActiveSession,
@@ -332,6 +348,13 @@ export default function App() {
   const [submitQuestionOpen, setSubmitQuestionOpen] = useState(false);
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() => loadBookmarks());
   const [mistakeIds, setMistakeIds] = useState<string[]>(() => loadMistakeIds());
+  const [mistakeSrs, setMistakeSrs] = useState<MistakeSrsMap>(() =>
+    loadMistakeSrsMap(loadMistakeIds()),
+  );
+  const mistakeIdsRef = useRef<string[]>(mistakeIds);
+  const mistakeSrsRef = useRef<MistakeSrsMap>(mistakeSrs);
+  mistakeIdsRef.current = mistakeIds;
+  mistakeSrsRef.current = mistakeSrs;
   const [dailyQuestionGoal, setDailyQuestionGoal] = useState<number>(() => loadDailyQuestionGoal());
   const [todayQuestionCount, setTodayQuestionCount] = useState<number>(() => loadTodayQuestionCount());
   const [mistakeModalOpen, setMistakeModalOpen] = useState(false);
@@ -363,6 +386,14 @@ export default function App() {
   const activeRoomRef = useRef<LiveChallenge | null>(null);
   activeRoomRef.current = activeRoom;
   const activeExamRoomIdRef = useRef<string | null>(null);
+  const [readyCompletions, setReadyCompletions] = useState<
+    Record<string, ReadyTestCompletion>
+  >(() => loadReadyTestCompletions());
+  const activeReadyTestIdRef = useRef<string | null>(null);
+  const [aiPendingCount, setAiPendingCount] = useState<number>(() => {
+    const q = loadAiGkQueueState();
+    return q.updates.length + q.newQuestions.length;
+  });
   const [scorecardModal, setScorecardModal] = useState<{
     open: boolean;
     roomId: string | null;
@@ -1826,14 +1857,53 @@ export default function App() {
       };
       setSession(finished);
 
-      // Update Smart Mistake Notebook & Daily Question Goal automatically
+      const finishedReadyId = activeReadyTestIdRef.current;
+      if (finishedReadyId) {
+        activeReadyTestIdRef.current = null;
+        setReadyCompletions(
+          saveReadyTestCompletion(finishedReadyId, {
+            score,
+            max: cur.qs.length,
+            correct: c,
+            completedAt: Date.now(),
+          }),
+        );
+        showToast(
+          `রেডি মডেল টেস্ট সম্পন্ন! স্কোর: ${formatScoreBn(score)} / ${toBanglaDigits(cur.qs.length)}`,
+        );
+      }
+
+      // Update Smart Mistake Notebook (Spaced Repetition 3/7/14d) & Daily Question Goal automatically
       const wrongIds: string[] = [];
+      const correctIds: string[] = [];
       cur.qs.forEach((q, idx) => {
         const p = cur.pick[idx];
-        if (p >= 0 && p !== q.ans) wrongIds.push(q.id);
+        if (p < 0) return;
+        if (p !== q.ans) wrongIds.push(q.id);
+        else correctIds.push(q.id);
       });
-      if (wrongIds.length > 0) {
-        setMistakeIds((prev) => mergeMistakeIds(prev, wrongIds));
+      const prevMistakeSet = new Set(mistakeIdsRef.current);
+      if (wrongIds.length > 0 || correctIds.some((id) => prevMistakeSet.has(id))) {
+        const srsRes = applyMistakeSrsSession(
+          mistakeIdsRef.current,
+          mistakeSrsRef.current,
+          wrongIds,
+          correctIds,
+        );
+        mistakeIdsRef.current = srsRes.nextIds;
+        mistakeSrsRef.current = srsRes.nextSrs;
+        setMistakeIds(srsRes.nextIds);
+        setMistakeSrs(srsRes.nextSrs);
+        if (srsRes.masteredCount > 0 || srsRes.scheduledCount > 0) {
+          const parts: string[] = [];
+          if (srsRes.scheduledCount > 0) {
+            parts.push(`${srsRes.scheduledCount}টি পরবর্তী সূচিতে (৩/৭/১৪ দিন)`);
+          }
+          if (srsRes.masteredCount > 0) {
+            parts.push(`${srsRes.masteredCount}টি আয়ত্ত হয়েছে`);
+          }
+          showToast(`স্মার্ট রিভিশন আপডেট: ${parts.join(', ')}`);
+        }
       }
       const answeredTotal = c + w;
       if (answeredTotal > 0) {
@@ -1934,6 +2004,7 @@ export default function App() {
 
   const startSession = useCallback(
     (customPool?: Question[], overrideSetup?: ExamSetup) => {
+      activeReadyTestIdRef.current = null;
       const cfg = overrideSetup || setup;
       const selectedSet = new Set(cfg.cats);
       let pool = customPool
@@ -2558,6 +2629,65 @@ export default function App() {
     return false;
   };
 
+  const handleApproveAiQuestions = useCallback(
+    async (items: Question[]) => {
+      if (!isAdmin || !items.length) return;
+      const existingKeys = new Set(
+        dbRef.current.questions.map((q) => normText(`${q.cat}|${q.q}`)),
+      );
+      const fresh = items.filter((item) => {
+        const key = normText(`${item.cat}|${item.q}`);
+        if (existingKeys.has(key)) return false;
+        existingKeys.add(key);
+        return true;
+      });
+      if (!fresh.length) {
+        showToast('এই প্রশ্নগুলো আগে থেকেই প্রশ্নব্যাংকে রয়েছে।');
+        return;
+      }
+      const prepared: Question[] = fresh.map((q, idx) => ({
+        ...q,
+        id: `ai_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 8)}`,
+        src: 'sheet',
+      }));
+      persistDB((prev) => ({
+        ...prev,
+        questions: [...prepared, ...prev.questions],
+      }));
+
+      const spreadsheetId = extractSpreadsheetId(editSheetUrl);
+      const token = getSheetsAccessToken();
+      if (sheetsMeta && spreadsheetId && token) {
+        try {
+          const res = await appendQuestionsToGoogleSheet(
+            spreadsheetId,
+            token,
+            prepared,
+            sheetsMeta,
+          );
+          showToast(
+            `কনফার্মড: ${toBanglaDigits(prepared.length)}টি নতুন প্রশ্ন প্রশ্নব্যাংকে ও Google Sheet (${res.sheetTitle})-এ যোগ হয়েছে`,
+          );
+          return;
+        } catch {
+          showToast(
+            `কনফার্মড: ${toBanglaDigits(prepared.length)}টি প্রশ্ন অ্যাপে সেভ হয়েছে (Google Sheet সিঙ্ক পরে করুন)`,
+          );
+          return;
+        }
+      }
+
+      if (dbRef.current.sync.script) {
+        prepared.forEach((q) => enqueueOp({ t: 'add', row: rowOf(q) }));
+        void pushNow();
+      }
+      showToast(
+        `কনফার্মড: ${toBanglaDigits(prepared.length)}টি নতুন প্রশ্ন প্রশ্নব্যাংকে যোগ হয়েছে!`,
+      );
+    },
+    [editSheetUrl, enqueueOp, isAdmin, persistDB, pushNow, sheetsMeta, showToast],
+  );
+
   const handleWipeAll = () => {
     setConfirmState({
       message: 'সব প্রশ্ন ও ইতিহাস মুছে যাবে। আগে CSV ফাইল নামবে। Sheet-এ কিছু হবে না। নিশ্চিত?',
@@ -2631,6 +2761,40 @@ export default function App() {
     [db.questions, approvedSubmitted],
   );
 
+  useEffect(() => {
+    const syncPending = () => {
+      const q = loadAiGkQueueState();
+      setAiPendingCount(q.updates.length + q.newQuestions.length);
+    };
+    window.addEventListener(AI_GK_UPDATED_EVENT, syncPending);
+    return () => window.removeEventListener(AI_GK_UPDATED_EVENT, syncPending);
+  }, []);
+
+  useEffect(() => {
+    if (!isAdmin || !user || !allQuestions.length) return;
+    const timer = window.setTimeout(() => {
+      void runAutonomousAiGkSweep(allQuestions, { mode: 'auto' }).then((res) => {
+        if (res && (res.newUpdates > 0 || res.newQuestions > 0)) {
+          showToast(
+            `AI অটো-মনিটর: ${toBanglaDigits(res.newUpdates)}টি আপডেট ও ${toBanglaDigits(
+              res.newQuestions,
+            )}টি নতুন সাম্প্রতিক প্রশ্ন কনফার্মেশনের জন্য রেডি!`,
+          );
+        }
+      });
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [isAdmin, user, allQuestions, showToast]);
+
+  const dueMistakeQuestions = useMemo(() => {
+    if (!mistakeIds.length || !allQuestions.length) return [];
+    const byId = new Map(allQuestions.map((q) => [q.id, q]));
+    const dueIds = getDueMistakeIds(mistakeIds, mistakeSrs);
+    return dueIds
+      .map((id) => byId.get(id))
+      .filter((q): q is Question => Boolean(q));
+  }, [allQuestions, mistakeIds, mistakeSrs]);
+
   const handleSaveOfflinePack = useCallback(() => {
     if (!allQuestions.length) {
       showToast('অফলাইন প্যাক সেভ করার জন্য কোনো প্রশ্ন পাওয়া যায়নি।');
@@ -2665,6 +2829,30 @@ export default function App() {
     });
     showToast(`২০০ নম্বরের বিসিএস প্রিলি মক শুরু হয়েছে (${built.questions.length}টি প্রশ্ন · ১২০ মিনিট)`);
   }, [allQuestions, setup, showToast, startSession]);
+
+  const handleStartReadyModelTest = useCallback(
+    (testSet: ReadyModelTestSet, mode: 'practice' | 'exam') => {
+      if (!testSet.questions.length) return;
+      activeExamRoomIdRef.current = null;
+      startSession(testSet.questions, {
+        ...setup,
+        cats: Array.from(new Set(testSet.questions.map((q) => q.cat))),
+        mode,
+        n: String(testSet.questions.length),
+        min: mode === 'exam' ? String(testSet.durationMin) : '',
+        neg: mode === 'exam' ? String(testSet.neg) : '0',
+        shuf: false,
+        sopt: true,
+      });
+      activeReadyTestIdRef.current = testSet.id;
+      showToast(
+        `${testSet.title}: ${toBanglaDigits(testSet.questions.length)}টি প্রশ্ন নিয়ে ${
+          mode === 'exam' ? 'পরীক্ষা' : 'অনুশীলন'
+        } শুরু!`,
+      );
+    },
+    [setup, showToast, startSession],
+  );
 
   const handleStartTopicPractice = useCallback(
     (pickedQuestions: Question[], title: string) => {
@@ -2868,7 +3056,8 @@ export default function App() {
     () => adminMistakeReports.filter((r) => r.status === 'open').length,
     [adminMistakeReports],
   );
-  const unreadFeedbackCount = adminActionableTickets.length + openMistakeReportCount;
+  const unreadFeedbackCount =
+    adminActionableTickets.length + openMistakeReportCount + aiPendingCount;
   const unseenAdminNotifCount = useMemo(() => {
     const seenSet = new Set(seenNotifKeys);
     return adminActionableTickets.filter(
@@ -3245,6 +3434,7 @@ export default function App() {
                   goTab('contest');
                 }}
                 onOpenAnimations={() => goTab('anim')}
+                onOpenGames={() => goTab('games')}
                 onOpenBlog={() => goTab('blog')}
                 highlightQuestionRequest={highlightQuestionRequest}
                 bookmarkedIds={bookmarkedIds}
@@ -3253,7 +3443,21 @@ export default function App() {
                 }}
                 onStartBookmarkExam={handleStartBookmarkExam}
                 mistakeCount={mistakeIds.length}
+                dueMistakeCount={dueMistakeQuestions.length}
                 onOpenMistakeNotebook={() => setMistakeModalOpen(true)}
+                onStartDueRevision={() => {
+                  if (!dueMistakeQuestions.length) {
+                    setMistakeModalOpen(true);
+                    return;
+                  }
+                  const retryCfg: ExamSetup = {
+                    ...setup,
+                    mode: 'practice',
+                    shuf: false,
+                    sopt: true,
+                  };
+                  startSession(dueMistakeQuestions, retryCfg);
+                }}
                 onOpenChallengeModal={() => setChallengeModalOpen(true)}
                 dailyQuestionGoal={dailyQuestionGoal}
                 todayQuestionCount={todayQuestionCount}
@@ -3308,6 +3512,15 @@ export default function App() {
 
             {activeTab === 'anim' && (
               <AnimationGalleryModal
+                open
+                onClose={() => goTab('lib')}
+                onToast={showToast}
+                isAdmin={isAdmin}
+              />
+            )}
+
+            {activeTab === 'games' && (
+              <GameRoomModal
                 open
                 onClose={() => goTab('lib')}
                 onToast={showToast}
@@ -3371,6 +3584,7 @@ export default function App() {
                 }}
                 onStartBookmarkExam={handleStartBookmarkExam}
                 mistakeCount={mistakeIds.length}
+                dueMistakeCount={dueMistakeQuestions.length}
                 onOpenMistakeNotebook={() => setMistakeModalOpen(true)}
                 onOpenChallengeModal={() => setChallengeModalOpen(true)}
                 activeChallenge={activeChallenge}
@@ -3381,6 +3595,8 @@ export default function App() {
                 onToast={showToast}
                 onStartBcs200Mock={handleStartBcs200Mock}
                 onOpenSyllabus={() => setSyllabusOpen(true)}
+                readyCompletions={readyCompletions}
+                onStartReadyModelTest={handleStartReadyModelTest}
               />
             )}
 
@@ -3503,6 +3719,7 @@ export default function App() {
                 onGoHistory={() => goTab('hist')}
                 onOpenMistakeNotebook={() => setMistakeModalOpen(true)}
                 mistakeCount={mistakeIds.length}
+                dueMistakeCount={dueMistakeQuestions.length}
                 onOpenFeedback={openFeedbackModal}
                 onOpenSyllabus={() => setSyllabusOpen(true)}
                 syllabusCoverage={syllabusCoverage}
@@ -3626,6 +3843,8 @@ export default function App() {
                 onConfirm={setConfirmState}
                 onToast={showToast}
                 onApprovedSubmissionsChanged={() => void loadApprovedSubmitted()}
+                onApplyAiQuestionUpdate={handleSaveEdit}
+                onApproveAiQuestions={handleApproveAiQuestions}
               />
             )}
 
@@ -3833,6 +4052,7 @@ export default function App() {
         open={mistakeModalOpen}
         onClose={() => setMistakeModalOpen(false)}
         mistakeIds={mistakeIds}
+        mistakeSrs={mistakeSrs}
         questions={allQuestions}
         onStartRevision={(items) => {
           const retryCfg: ExamSetup = {
@@ -3843,17 +4063,39 @@ export default function App() {
           };
           startSession(items, retryCfg);
         }}
+        onAdvanceMistake={(id) => {
+          const res = advanceSingleMistakeSrs(
+            mistakeIdsRef.current,
+            mistakeSrsRef.current,
+            id,
+          );
+          mistakeIdsRef.current = res.nextIds;
+          mistakeSrsRef.current = res.nextSrs;
+          setMistakeIds(res.nextIds);
+          setMistakeSrs(res.nextSrs);
+          showToast(
+            res.nextIntervalDays
+              ? `পরবর্তী রিভিশন ${res.nextIntervalDays} দিন পর নির্ধারিত হয়েছে`
+              : 'প্রশ্নটি সম্পূর্ণ আয়ত্ত হয়েছে ও ভুল খাতা থেকে সরানো হয়েছে!',
+          );
+        }}
         onRemoveMistake={(id) => {
-          setMistakeIds((prev) => {
-            const next = prev.filter((x) => x !== id);
-            saveMistakeIds(next);
-            return next;
-          });
+          const next = mistakeIdsRef.current.filter((x) => x !== id);
+          saveMistakeIds(next);
+          const synced = syncMistakeSrsMap(next, mistakeSrsRef.current);
+          mistakeIdsRef.current = next;
+          mistakeSrsRef.current = synced;
+          setMistakeIds(next);
+          setMistakeSrs(synced);
           showToast('প্রশ্নটি ভুল খাতা থেকে সরানো হয়েছে');
         }}
         onClearAll={() => {
-          setMistakeIds([]);
           saveMistakeIds([]);
+          saveMistakeSrsMap({});
+          mistakeIdsRef.current = [];
+          mistakeSrsRef.current = {};
+          setMistakeIds([]);
+          setMistakeSrs({});
           showToast('ভুল খাতা পরিষ্কার করা হয়েছে');
         }}
       />

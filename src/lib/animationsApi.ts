@@ -3,13 +3,15 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   limit,
   orderBy,
   query,
   serverTimestamp,
+  updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import { auth, db, handleFirestoreError, OperationType } from './firebase';
 
 export type AnimationSourceType = 'upload' | 'url';
 
@@ -21,6 +23,7 @@ export interface AnimationMetaItem {
   sourceType: AnimationSourceType;
   url: string;
   sizeKb: number;
+  viewCount: number;
   createdAtMs?: number;
   updatedAtMs?: number;
 }
@@ -200,6 +203,9 @@ function mapDocToMeta(id: string, data: Record<string, unknown>): AnimationMetaI
   const sizeKb = typeof data.sizeKb === 'number' && Number.isFinite(data.sizeKb)
     ? Math.max(0, data.sizeKb)
     : 0;
+  const viewCount = typeof data.viewCount === 'number' && Number.isFinite(data.viewCount)
+    ? Math.max(0, Math.floor(data.viewCount))
+    : 0;
   const createdTs = data.createdAt as { toMillis?: () => number } | undefined;
   const updatedTs = data.updatedAt as { toMillis?: () => number } | undefined;
   return {
@@ -210,6 +216,7 @@ function mapDocToMeta(id: string, data: Record<string, unknown>): AnimationMetaI
     sourceType,
     url,
     sizeKb,
+    viewCount,
     createdAtMs: typeof createdTs?.toMillis === 'function' ? createdTs.toMillis() : undefined,
     updatedAtMs: typeof updatedTs?.toMillis === 'function' ? updatedTs.toMillis() : undefined,
   };
@@ -324,6 +331,7 @@ export async function createAnimation(input: AnimationSaveInput): Promise<Animat
       sourceType: prepared.sourceType,
       url: prepared.url,
       sizeKb: prepared.sizeKb,
+      viewCount: 0,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -348,6 +356,7 @@ export async function createAnimation(input: AnimationSaveInput): Promise<Animat
       sourceType: prepared.sourceType,
       url: prepared.url,
       sizeKb: prepared.sizeKb,
+      viewCount: 0,
       createdAtMs: now,
       updatedAtMs: now,
     };
@@ -415,6 +424,18 @@ export async function updateAnimation(
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${META_COLLECTION}/${existing.id}`);
+  }
+}
+
+export async function recordAnimationView(id: string): Promise<boolean> {
+  if (!id || !auth.currentUser) return false;
+  try {
+    await updateDoc(doc(db, META_COLLECTION, id), {
+      viewCount: increment(1),
+    });
+    return true;
+  } catch {
+    return false;
   }
 }
 

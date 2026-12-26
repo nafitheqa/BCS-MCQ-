@@ -73,6 +73,7 @@ interface ProfileViewProps {
   onGoHistory?: () => void;
   onOpenMistakeNotebook?: () => void;
   mistakeCount?: number;
+  dueMistakeCount?: number;
   onOpenFeedback: () => void;
   onOpenSyllabus?: () => void;
   syllabusCoverage?: { completed: number; total: number; pct: number };
@@ -117,6 +118,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onGoHistory,
   onOpenMistakeNotebook,
   mistakeCount = 0,
+  dueMistakeCount = 0,
   onOpenFeedback,
   onOpenSyllabus,
   syllabusCoverage,
@@ -772,8 +774,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <BookOpenCheck className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-ink truncate">ভুল খাতা</p>
-                  <p className="text-xs text-ink-muted tabular-nums">{mistakeCount}টি ভুল প্রশ্ন রিভিশনের জন্য</p>
+                  <p className="text-sm font-bold text-ink truncate">ভুল খাতা ও স্মার্ট রিভিশন</p>
+                  <p className="text-xs text-ink-muted tabular-nums">
+                    {dueMistakeCount > 0
+                      ? `আজকের রিভিশন ${dueMistakeCount}টি · মোট ${mistakeCount}টি প্রশ্ন`
+                      : `${mistakeCount}টি ভুল প্রশ্ন রিভিশন সূচিতে`}
+                  </p>
                 </div>
               </div>
               <span className="text-xs font-semibold text-emerald-brand shrink-0">খুলুন ›</span>

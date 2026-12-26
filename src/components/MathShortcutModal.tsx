@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Bookmark,
   Calculator,
+  Lightbulb,
   Pencil,
   Plus,
   RefreshCw,
@@ -119,7 +121,7 @@ export const MathShortcutModal: React.FC<MathShortcutModalProps> = ({
         onToast('বুকমার্ক সরানো হয়েছে');
       } else {
         next[id] = true;
-        onToast('বুকমার্ক সংরক্ষিত হয়েছে — "⭐ বুকমার্কড" ট্যাবে পাবেন');
+        onToast('বুকমার্ক সংরক্ষিত হয়েছে — "বুকমার্কড" ট্যাবে পাবেন');
       }
       saveBookmarks(next);
       return next;
@@ -275,13 +277,15 @@ export const MathShortcutModal: React.FC<MathShortcutModalProps> = ({
       if (!matchesCore) extraTopics.add(key);
     });
 
-    const tabs = [
-      { id: 'all', label: `সকল শর্টকাট (${toBanglaDigits(formulas.length)})` },
+    const tabs: Array<{ id: string; label: string; count?: number; isBookmark?: boolean }> = [
+      { id: 'all', label: 'সকল শর্টকাট', count: formulas.length },
       ...CORE_FILTER_IDS.map((id) => ({ id, label: id })),
       ...Array.from(extraTopics).map((topicKey) => ({ id: topicKey, label: topicKey })),
       {
         id: 'bookmark',
-        label: `⭐ বুকমার্কড (${toBanglaDigits(bookmarkedCount)})`,
+        label: 'বুকমার্কড',
+        count: bookmarkedCount,
+        isBookmark: true,
       },
     ];
     return tabs;
@@ -355,21 +359,48 @@ export const MathShortcutModal: React.FC<MathShortcutModalProps> = ({
         </div>
 
         {/* Filter Tabs */}
-        <div className="flex items-center gap-2 border-b border-line bg-canvas px-4 sm:px-5 py-2.5 overflow-x-auto">
-          {filterTabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition whitespace-nowrap cursor-pointer ${
-                activeTab === tab.id
-                  ? 'bg-emerald-deep text-white shadow-sm'
-                  : 'bg-surface text-ink-muted hover:bg-surface-subtle hover:text-ink'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div className="shrink-0 border-b border-line bg-surface-subtle/45 px-4 sm:px-5 py-2.5">
+          <div
+            role="tablist"
+            aria-label="গণিত শর্টকাট বিষয় ফিল্টার"
+            className="no-scrollbar flex items-center gap-1.5 overflow-x-auto overflow-y-hidden sm:flex-wrap sm:overflow-visible"
+          >
+            {filterTabs.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                    active
+                      ? 'border-emerald-deep bg-emerald-deep text-white shadow-xs'
+                      : 'border-line/85 bg-surface text-ink-soft hover:border-emerald-brand/45 hover:text-ink'
+                  }`}
+                >
+                  {tab.isBookmark && (
+                    <Bookmark
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        active ? 'text-[#f5d27b] fill-current' : 'text-brass'
+                      }`}
+                    />
+                  )}
+                  <span>{tab.label}</span>
+                  {typeof tab.count === 'number' && (
+                    <span
+                      className={`tabular-nums text-[11px] font-medium ${
+                        active ? 'text-white/85' : 'text-ink-muted'
+                      }`}
+                    >
+                      ({toBanglaDigits(tab.count)})
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Content List */}
@@ -519,7 +550,7 @@ export const MathShortcutModal: React.FC<MathShortcutModalProps> = ({
                     এখনো কোনো সূত্র বুকমার্ক করা হয়নি।
                   </p>
                   <p className="text-xs text-ink-muted leading-relaxed">
-                    যেকোনো সূত্রের কার্ডের ডানপাশে থাকা <strong>☆ বুকমার্ক</strong> বাটনে চাপ দিলে সেটি স্থায়ীভাবে এই ট্যাবে সংরক্ষিত থাকবে।
+                    যেকোনো সূত্রের কার্ডের ডানপাশে থাকা <strong>বুকমার্ক</strong> বাটনে চাপ দিলে সেটি স্থায়ীভাবে এই ট্যাবে সংরক্ষিত থাকবে।
                   </p>
                 </>
               ) : formulas.length === 0 ? (
@@ -577,13 +608,14 @@ export const MathShortcutModal: React.FC<MathShortcutModalProps> = ({
                       <button
                         type="button"
                         onClick={() => toggleBookmark(item.id)}
-                        className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                           isBookmarked
                             ? 'border-brass bg-brass-tint text-warn shadow-xs'
                             : 'border-line bg-canvas text-ink-soft hover:text-ink'
                         }`}
                       >
-                        {isBookmarked ? '⭐ বুকমার্কড' : '☆ বুকমার্ক'}
+                        <Bookmark className={`h-3.5 w-3.5 shrink-0 ${isBookmarked ? 'fill-current' : ''}`} />
+                        <span>{isBookmarked ? 'বুকমার্কড' : 'বুকমার্ক'}</span>
                       </button>
                       {isAdmin && (
                         <>
@@ -634,8 +666,9 @@ export const MathShortcutModal: React.FC<MathShortcutModalProps> = ({
                     </div>
                   )}
 
-                  <div className="rounded-xl border border-emerald-brand/30 bg-emerald-tint/25 p-3 text-xs sm:text-sm font-semibold text-emerald-deep whitespace-pre-wrap break-words">
-                    💡 শর্টকাট ট্রিকস: {item.shortcut}
+                  <div className="flex items-start gap-2 rounded-xl border border-emerald-brand/30 bg-emerald-tint/25 p-3 text-xs sm:text-sm font-semibold text-emerald-deep whitespace-pre-wrap break-words">
+                    <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-emerald-brand" />
+                    <span>শর্টকাট ট্রিকস: {item.shortcut}</span>
                   </div>
 
                   {(item.example || item.explanation) && (

@@ -53,6 +53,7 @@ import { isActionableAdminTicket } from './AdminNotificationsModal';
 import { AdminMistakeReportsSection } from './AdminMistakeReportsSection';
 import { AdminSubmittedQuestionsSection } from './AdminSubmittedQuestionsSection';
 import { AdminMemberCertSection } from './AdminMemberCertSection';
+import { AdminAiGkSection } from './AdminAiGkSection';
 import type {
   ConfirmModalState,
   FeedbackCategory,
@@ -145,6 +146,8 @@ interface AdminViewProps {
   onConfirm: (state: ConfirmModalState) => void;
   onToast: (msg: string) => void;
   onApprovedSubmissionsChanged?: () => void;
+  onApplyAiQuestionUpdate: (id: string, updated: Question) => Promise<void>;
+  onApproveAiQuestions: (items: Question[]) => Promise<void>;
 }
 
 export const AdminView: React.FC<AdminViewProps> = ({
@@ -197,6 +200,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onConfirm,
   onToast,
   onApprovedSubmissionsChanged,
+  onApplyAiQuestionUpdate,
+  onApproveAiQuestions,
 }) => {
   const [deleteReqTicket, setDeleteReqTicket] = useState<FeedbackMessage | null>(null);
   const [deleteReqReason, setDeleteReqReason] = useState('');
@@ -686,6 +691,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
       {/* Admin Member Certificate Download */}
       <AdminMemberCertSection onToast={onToast} />
+
+      {/* AI Current Affairs Monitor & Admin Confirmation Queue */}
+      <AdminAiGkSection
+        questions={questions}
+        onApplyQuestionUpdate={onApplyAiQuestionUpdate}
+        onApproveNewQuestions={onApproveAiQuestions}
+        onToast={onToast}
+      />
 
       {/* Question Mistake Reports Inbox */}
       <div data-admin-section="reports">
