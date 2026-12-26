@@ -2,15 +2,18 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   Bookmark,
+  BookOpen,
   BookOpenCheck,
   Check,
   ChevronDown,
   ChevronUp,
   ClipboardCheck,
+  Clock,
   Download,
   Eye,
   EyeOff,
   FileDown,
+  GraduationCap,
   RefreshCw,
   RotateCcw,
   Search,
@@ -32,6 +35,7 @@ import {
   Gamepad2,
   Newspaper,
 } from 'lucide-react';
+import heroStudyBooksImg from '../assets/images/hero_study_books_1798299422457.jpg';
 import { OPTION_LETTERS } from '../lib/constants';
 import { toBanglaDigits } from '../lib/bangladesh';
 import {
@@ -186,6 +190,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [hideAnswers, setHideAnswers] = useState(false);
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
   const [libFontScale, setLibFontScale] = useState<LibFontScale>(() => loadLibFontScale());
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [continueState, setContinueState] = useState<ContinueReadingState | null>(() =>
     loadContinueReading(),
   );
@@ -430,61 +435,96 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const shown = filteredQuestions.slice(0, visibleLimit);
 
   return (
-    <div className="animate-soft-enter space-y-6">
-      {/* Primary Hero Launch Panel */}
-      <section className="surface-card relative overflow-hidden rounded-3xl border border-emerald-brand/20 bg-gradient-to-br from-emerald-tint/70 via-surface to-brass-tint/40 p-5 sm:p-7">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-16 -right-14 h-52 w-52 rounded-full bg-emerald-brand/[0.07]"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-20 -left-12 h-44 w-44 rounded-full bg-brass/[0.07]"
-        />
+    <div className="animate-soft-enter space-y-5">
+      {/* Primary Editorial Hero Banner */}
+      <section className="surface-card relative overflow-hidden rounded-3xl border border-emerald-brand/20 bg-gradient-to-br from-[#e7f2eb] via-[#edf5f0] to-[#f7f4e9] dark:from-[#132922] dark:via-[#14251f] dark:to-[#18241d] px-4 py-4 sm:px-7 sm:py-6">
+        <div className="relative z-10 flex items-center justify-between gap-3 sm:gap-6">
+          <div className="min-w-0 flex-1 space-y-2 sm:space-y-2.5">
+            {/* Clean unboxed kicker */}
+            <p className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold tracking-wide text-emerald-deep dark:text-[#74e0b5]">
+              <GraduationCap className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-emerald-brand" aria-hidden="true" />
+              <span className="truncate">প্রজ্ঞাচর্চা · বিসিএস ও প্রিলিমিনারি প্রস্তুতি</span>
+            </p>
 
-        <div className="relative z-10 flex flex-col gap-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[11.5px] font-semibold tracking-wide text-emerald-brand">
-              প্রজ্ঞাচর্চা · বিসিএস ও প্রিলিমিনারি প্রস্তুতি
-            </p>
-            <p className="text-xs font-medium text-ink-soft tabular-nums">
-              {toBanglaDigits(questions.length)} প্রশ্ন · {toBanglaDigits(catNames.length)} বিষয় · {toBanglaDigits(sessionCount)} সেশন
-            </p>
+            {/* Inline unboxed stat row with crisp separators */}
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] sm:text-xs font-semibold text-ink-muted tabular-nums">
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                <BookOpen className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-emerald-brand shrink-0" aria-hidden="true" />
+                {toBanglaDigits(questions.length)} প্রশ্ন
+              </span>
+              <span className="text-line-strong" aria-hidden="true">|</span>
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                <Layers className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-emerald-brand shrink-0" aria-hidden="true" />
+                {toBanglaDigits(catNames.length)} বিষয়
+              </span>
+              <span className="text-line-strong" aria-hidden="true">|</span>
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                <Clock className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-emerald-brand shrink-0" aria-hidden="true" />
+                {toBanglaDigits(sessionCount)} সেশন
+              </span>
+            </div>
+
+            {/* Bold single-line headline with warm brass accent underline */}
+            <div>
+              <h2 className="inline-block whitespace-nowrap text-[clamp(17px,4.9vw,29px)] font-bold leading-tight tracking-tight text-emerald-deep dark:text-ink">
+                আজকের প্রস্তুতি শুরু করুন
+                <span
+                  aria-hidden="true"
+                  className="mt-1 block h-[3px] w-3/4 rounded-full bg-gradient-to-r from-brass via-[#e0b24e] to-transparent"
+                />
+              </h2>
+              <p className="mt-1.5 max-w-xl text-[11.5px] sm:text-[13.5px] leading-relaxed text-ink-muted">
+                বিষয়ভিত্তিক ব্যাখ্যাসহ অনুশীলন কিংবা সময়নিয়ন্ত্রিত মডেল টেস্ট বেছে নিন
+              </p>
+            </div>
           </div>
-          <div>
-            <h2
-              className="text-xl sm:text-[26px] font-bold leading-snug text-ink"
-              style={{ textWrap: 'balance' }}
-            >
-              আজকের প্রস্তুতি শুরু করুন
-            </h2>
-            <p className="mt-1 text-xs sm:text-[13px] text-ink-muted">
-              বিষয়ভিত্তিক ব্যাখ্যাসহ অনুশীলন কিংবা সময়নিয়ন্ত্রিত মডেল টেস্ট বেছে নিন
-            </p>
+
+          {/* Harmonized Study Illustration */}
+          <div className="shrink-0 flex items-center justify-center">
+            {!heroImgFailed ? (
+              <div className="relative h-[68px] w-[68px] min-[410px]:h-20 min-[410px]:w-20 sm:h-36 sm:w-36 md:h-40 md:w-40 overflow-hidden rounded-2xl dark:bg-[#e5f0e9] dark:p-1 dark:shadow-md dark:ring-1 dark:ring-white/10">
+                <img
+                  src={heroStudyBooksImg}
+                  alt="বিসিএস প্রস্তুতির বই ও গ্র্যাজুয়েশন ক্যাপ"
+                  referrerPolicy="no-referrer"
+                  onError={() => setHeroImgFailed(true)}
+                  className="h-full w-full object-contain mix-blend-multiply dark:mix-blend-normal select-none"
+                />
+              </div>
+            ) : (
+              <div
+                aria-hidden="true"
+                className="flex h-16 w-16 sm:h-28 sm:w-28 items-center justify-center rounded-2xl border border-emerald-brand/25 bg-surface/80 text-emerald-deep"
+              >
+                <GraduationCap className="h-8 w-8 sm:h-12 sm:w-12" />
+              </div>
+            )}
           </div>
         </div>
+      </section>
 
-        {/* Quick Start Action Tiles */}
-        <div className="relative z-10 mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+      {/* Primary Action Tiles (cleanly separated, zero nested card clutter) */}
+      <section className="space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <button
             type="button"
             onClick={() => onQuickStart('practice')}
             className="group hero-surface flex items-center justify-between gap-3 rounded-2xl p-4 sm:p-5 text-left text-white transition-all duration-150 hover:-translate-y-0.5 hover:brightness-105 active:translate-y-0 active:scale-[0.99] cursor-pointer"
           >
-            <div className="min-w-0 flex items-start gap-3.5">
-              <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/12 border border-white/15 text-[#f0d07a]">
+            <div className="min-w-0 flex items-center gap-3.5">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/12 border border-white/15 text-[#f0d07a]">
                 <BookOpenCheck className="h-5 w-5" />
               </span>
               <div className="min-w-0">
-                <div className="text-[15.5px] font-bold text-white leading-snug">
+                <div className="text-[16px] font-bold text-white leading-snug">
                   অনুশীলন শুরু করুন
                 </div>
-                <p className="mt-1 text-xs leading-relaxed text-white/80">
+                <p className="mt-0.5 text-xs leading-relaxed text-white/80">
                   প্রতিটি উত্তরের পরেই সঠিক উত্তর ও সমাধান
                 </p>
               </div>
             </div>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/12 text-[#f0d07a] transition-transform duration-150 group-hover:translate-x-0.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/14 text-[#f0d07a] transition-transform duration-150 group-hover:translate-x-0.5">
               <ArrowRight className="h-4 w-4" />
             </span>
           </button>
@@ -492,40 +532,40 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <button
             type="button"
             onClick={() => onQuickStart('exam')}
-            className="group flex items-center justify-between gap-3 rounded-2xl border border-brass-line bg-surface p-4 sm:p-5 text-left text-ink shadow-[var(--shadow-card)] transition-all duration-150 hover:-translate-y-0.5 hover:border-brass/75 hover:shadow-[var(--shadow-card-hover)] active:translate-y-0 active:scale-[0.99] cursor-pointer"
+            className="group flex items-center justify-between gap-3 rounded-2xl border border-brass-line bg-gradient-to-br from-brass-tint/75 via-surface to-surface p-4 sm:p-5 text-left text-ink shadow-[var(--shadow-card)] transition-all duration-150 hover:-translate-y-0.5 hover:border-brass/75 hover:shadow-[var(--shadow-card-hover)] active:translate-y-0 active:scale-[0.99] cursor-pointer"
           >
-            <div className="min-w-0 flex items-start gap-3.5">
-              <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brass-tint border border-brass-line text-warn">
+            <div className="min-w-0 flex items-center gap-3.5">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brass-tint border border-brass-line text-warn">
                 <Timer className="h-5 w-5" />
               </span>
               <div className="min-w-0">
-                <div className="text-[15.5px] font-bold text-ink leading-snug">
+                <div className="text-[16px] font-bold text-ink leading-snug">
                   পূর্ণাঙ্গ মডেল টেস্ট
                 </div>
-                <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">
                   ২৫টি প্রশ্ন · ২৫ মিনিট · প্রতি ভুলে ০.৫ কাটা
                 </p>
               </div>
             </div>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brass-tint text-warn transition-transform duration-150 group-hover:translate-x-0.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brass-tint text-warn border border-brass-line/70 transition-transform duration-150 group-hover:translate-x-0.5">
               <ArrowRight className="h-4 w-4" />
             </span>
           </button>
         </div>
 
-        {/* Quick Action Row: Mistake Notebook, Bookmarks & Tools */}
-        <div className={`relative z-10 mt-4 pt-4 border-t border-emerald-brand/15 grid w-full ${onStartBookmarkExam ? 'grid-cols-3' : 'grid-cols-2'} gap-2 sm:flex sm:w-auto sm:flex-wrap`}>
+        {/* Clean Quick Tools Grid */}
+        <div className={`grid w-full ${onStartBookmarkExam ? 'grid-cols-3' : 'grid-cols-2'} gap-2 sm:flex sm:flex-wrap sm:items-center`}>
           <button
             type="button"
             onClick={onOpenMistakeNotebook}
-            className={`flex flex-row items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 sm:px-3.5 text-ink transition-all active:scale-[0.97] cursor-pointer ${
+            className={`flex min-h-[42px] flex-row items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 sm:px-3.5 text-ink shadow-[var(--shadow-card)] transition-all active:scale-[0.97] cursor-pointer ${
               dueMistakeCount > 0
                 ? 'border-bad/45 bg-bad-bg/75 hover:border-bad/70 hover:bg-bad-bg/95'
-                : 'border-line bg-surface/90 hover:border-bad/40 hover:bg-bad-bg/60'
+                : 'border-line bg-surface hover:border-bad/45 hover:bg-bad-bg/45'
             }`}
           >
-            <BookOpenCheck className="h-3.5 w-3.5 shrink-0 text-bad" />
-            <span className="truncate text-[12px] font-semibold leading-tight">
+            <BookOpenCheck className="h-4 w-4 shrink-0 text-bad" />
+            <span className="truncate text-[12px] font-semibold leading-tight whitespace-nowrap">
               ভুল খাতা
               <span className="ml-1 text-[11px] font-medium text-ink-muted tabular-nums">
                 {dueMistakeCount > 0
@@ -538,10 +578,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             <button
               type="button"
               onClick={() => onStartBookmarkExam('exam')}
-              className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface/90 px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/70 active:scale-[0.97] cursor-pointer"
+              className="flex min-h-[42px] flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-2.5 py-2 sm:px-3.5 text-ink shadow-[var(--shadow-card)] transition-all hover:border-brass/70 hover:bg-brass-tint/55 active:scale-[0.97] cursor-pointer"
             >
-              <Bookmark className={`h-3.5 w-3.5 shrink-0 text-brass ${bookmarkedIds.length ? 'fill-current' : ''}`} />
-              <span className="truncate text-[12px] font-semibold leading-tight">
+              <Bookmark className={`h-4 w-4 shrink-0 text-brass ${bookmarkedIds.length ? 'fill-current' : ''}`} />
+              <span className="truncate text-[12px] font-semibold leading-tight whitespace-nowrap">
                 <span className="sm:hidden">বুকমার্ক</span>
                 <span className="hidden sm:inline">বুকমার্ক পরীক্ষা</span>
                 <span className="ml-1 text-[11px] font-medium text-ink-muted tabular-nums">
@@ -553,10 +593,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <button
             type="button"
             onClick={onOpenChallengeModal}
-            className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface/90 px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/70 active:scale-[0.97] cursor-pointer"
+            className="flex min-h-[42px] flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-2.5 py-2 sm:px-3.5 text-ink shadow-[var(--shadow-card)] transition-all hover:border-brass/70 hover:bg-brass-tint/55 active:scale-[0.97] cursor-pointer"
           >
-            <Swords className="h-3.5 w-3.5 shrink-0 text-brass" />
-            <span className="truncate text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
+            <Swords className="h-4 w-4 shrink-0 text-brass" />
+            <span className="truncate text-[12px] font-semibold leading-tight whitespace-nowrap">
               <span className="sm:hidden">চ্যালেঞ্জ</span>
               <span className="hidden sm:inline">লাইভ চ্যালেঞ্জ</span>
             </span>
@@ -564,10 +604,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <button
             type="button"
             onClick={() => setMathShortcutsOpen(true)}
-            className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface/90 px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-emerald-brand/70 hover:bg-emerald-tint/70 active:scale-[0.97] cursor-pointer"
+            className="flex min-h-[42px] flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-2.5 py-2 sm:px-3.5 text-ink shadow-[var(--shadow-card)] transition-all hover:border-emerald-brand/70 hover:bg-emerald-tint/55 active:scale-[0.97] cursor-pointer"
           >
-            <Calculator className="h-3.5 w-3.5 shrink-0 text-emerald-brand" />
-            <span className="truncate text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
+            <Calculator className="h-4 w-4 shrink-0 text-emerald-brand" />
+            <span className="truncate text-[12px] font-semibold leading-tight whitespace-nowrap">
               <span className="sm:hidden">ম্যাথ</span>
               <span className="hidden sm:inline">ম্যাথ শর্টকাট</span>
             </span>
@@ -575,10 +615,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <button
             type="button"
             onClick={onOpenAnimations}
-            className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface/90 px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-brass/70 hover:bg-brass-tint/70 active:scale-[0.97] cursor-pointer"
+            className="flex min-h-[42px] flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-2.5 py-2 sm:px-3.5 text-ink shadow-[var(--shadow-card)] transition-all hover:border-brass/70 hover:bg-brass-tint/55 active:scale-[0.97] cursor-pointer"
           >
-            <Film className="h-3.5 w-3.5 shrink-0 text-brass" />
-            <span className="truncate text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
+            <Film className="h-4 w-4 shrink-0 text-brass" />
+            <span className="truncate text-[12px] font-semibold leading-tight whitespace-nowrap">
               <span className="sm:hidden">অ্যানিমেশন</span>
               <span className="hidden sm:inline">অ্যানিমেশন ক্লাস</span>
             </span>
@@ -586,23 +626,23 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <button
             type="button"
             onClick={onOpenBlog}
-            className="flex flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface/90 px-2.5 py-2 sm:px-3.5 text-ink transition-all hover:border-emerald-brand/70 hover:bg-emerald-tint/70 active:scale-[0.97] cursor-pointer"
+            className="flex min-h-[42px] flex-row items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-2.5 py-2 sm:px-3.5 text-ink shadow-[var(--shadow-card)] transition-all hover:border-emerald-brand/70 hover:bg-emerald-tint/55 active:scale-[0.97] cursor-pointer"
           >
-            <Newspaper className="h-3.5 w-3.5 shrink-0 text-emerald-brand" />
-            <span className="truncate text-[12px] font-semibold leading-tight sm:whitespace-nowrap">
+            <Newspaper className="h-4 w-4 shrink-0 text-emerald-brand" />
+            <span className="truncate text-[12px] font-semibold leading-tight whitespace-nowrap">
               ব্লগ
             </span>
           </button>
           <button
             type="button"
             onClick={onOpenGames}
-            className={`${onStartBookmarkExam ? 'col-span-3' : 'col-span-2'} sm:col-auto group flex flex-row items-center justify-center gap-2 rounded-xl border border-emerald-deep/90 bg-gradient-to-r from-[#0e4a38] via-emerald-deep to-[#145e47] px-3.5 py-2.5 sm:py-2 sm:px-3.5 text-white shadow-[0_6px_16px_rgba(14,74,56,0.22)] transition-all hover:brightness-110 hover:shadow-[0_8px_20px_rgba(14,74,56,0.28)] active:scale-[0.98] cursor-pointer`}
+            className={`${onStartBookmarkExam ? 'col-span-3' : 'col-span-2'} sm:col-auto group hero-surface flex min-h-[44px] sm:min-h-[42px] flex-row items-center justify-center gap-2 rounded-xl px-4 py-2 text-white transition-all hover:brightness-110 active:scale-[0.98] cursor-pointer`}
           >
             <Gamepad2 className="h-4 w-4 shrink-0 text-[#f0d07a]" />
-            <span className="truncate text-[13px] sm:text-[12px] font-bold leading-tight sm:whitespace-nowrap">
+            <span className="truncate text-[13.5px] sm:text-[12.5px] font-bold leading-tight whitespace-nowrap">
               গেম ঘর
             </span>
-            <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#f0d07a]/90 transition-transform duration-150 group-hover:translate-x-0.5 sm:hidden" />
+            <ArrowRight className="h-4 w-4 shrink-0 text-[#f0d07a] transition-transform duration-150 group-hover:translate-x-0.5 sm:hidden" />
           </button>
         </div>
       </section>

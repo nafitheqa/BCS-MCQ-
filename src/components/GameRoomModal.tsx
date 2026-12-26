@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   Eye,
@@ -10,6 +11,7 @@ import {
   FileCode2,
   Gamepad2,
   Globe,
+  Layers,
   Loader2,
   Maximize2,
   Minimize2,
@@ -71,10 +73,10 @@ type EditorTab = 'form' | 'preview';
 const FAVORITES_FILTER = '__fav__';
 
 const EMOJI_STAGE_TONES = [
-  'bg-emerald-tint/65 border-emerald-brand/20',
-  'bg-brass-tint/65 border-brass-line',
-  'bg-surface-subtle border-line',
-  'bg-emerald-tint/45 border-line',
+  'bg-gradient-to-br from-[#dff3e8] via-[#ebf7f0] to-[#d6efe2] dark:from-[#153328] dark:via-[#163026] dark:to-[#122920] border-emerald-brand/15',
+  'bg-gradient-to-br from-[#fce7ee] via-[#fdf0f4] to-[#f9dce6] dark:from-[#331c24] dark:via-[#2c1920] dark:to-[#27151c] border-[#e8b9c9]/45 dark:border-[#693547]/50',
+  'bg-gradient-to-br from-[#fdf1d4] via-[#fcf6e6] to-[#f6e6bc] dark:from-[#2f2514] dark:via-[#282012] dark:to-[#221b0f] border-brass-line/80',
+  'bg-gradient-to-br from-[#e3eef8] via-[#edf4fb] to-[#d9e8f5] dark:from-[#162736] dark:via-[#142330] dark:to-[#111e2a] border-[#bed4ea]/55 dark:border-[#2c4a66]/55',
 ];
 
 function getStageTone(category: string): string {
@@ -675,28 +677,33 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
 
   return (
     <div className="space-y-4 pb-8">
-      {/* Header Card */}
-      <section className="surface-card rounded-2xl border border-line bg-surface p-4 sm:p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Cohesive Header & Filter Card */}
+      <section className="surface-card relative overflow-hidden rounded-3xl border border-emerald-brand/20 bg-gradient-to-br from-[#e7f2eb] via-[#edf5f0] to-[#f7f4e9] dark:from-[#132922] dark:via-[#14251f] dark:to-[#18241d] p-4 sm:p-5">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-12 -right-12 h-40 w-40 rounded-full bg-emerald-brand/[0.06]"
+        />
+
+        <div className="relative z-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-line bg-surface-subtle text-ink hover:border-emerald-brand/50 hover:text-emerald-brand transition-colors cursor-pointer"
+              className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-emerald-brand/20 bg-surface/90 text-emerald-deep shadow-xs hover:bg-emerald-tint transition-colors cursor-pointer"
               aria-label="লাইব্রেরিতে ফিরে যান"
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-lg sm:text-xl font-bold text-ink leading-tight flex items-center gap-2">
+                <h1 className="text-xl sm:text-[22px] font-bold text-emerald-deep dark:text-ink leading-tight flex items-center gap-2">
                   <Gamepad2 className="h-5 w-5 text-emerald-brand shrink-0" />
                   <span>গেম ঘর</span>
                 </h1>
                 {hasLoaded && (
-                  <span className="text-xs font-medium text-ink-muted tabular-nums">
-                    {toBanglaDigits(items.length)}টি গেম
-                    {isAdmin && hiddenCount > 0 ? ` · ${toBanglaDigits(hiddenCount)}টি লুকানো` : ''}
+                  <span className="text-xs font-semibold text-ink-muted tabular-nums">
+                    · {toBanglaDigits(items.length)}টি গেম
+                    {isAdmin && hiddenCount > 0 ? ` (${toBanglaDigits(hiddenCount)}টি লুকানো)` : ''}
                   </span>
                 )}
               </div>
@@ -711,7 +718,7 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
               type="button"
               onClick={() => void loadList()}
               disabled={loading}
-              className="btn-secondary h-9 px-3 text-xs whitespace-nowrap"
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface/95 px-3.5 text-xs font-bold text-ink shadow-xs hover:border-emerald-brand/50 hover:bg-surface transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
               title="তালিকা রিফ্রেশ করুন"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -721,26 +728,26 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
               <button
                 type="button"
                 onClick={openCreateEditor}
-                className="btn-primary h-9 px-3.5 text-xs whitespace-nowrap"
+                className="hero-surface inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-bold text-white transition-all hover:brightness-110 active:scale-[0.98] cursor-pointer whitespace-nowrap"
               >
-                <Plus className="h-4 w-4" />
+                <Plus className="h-4 w-4 text-[#f0d07a]" />
                 <span>নতুন গেম</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Search, Category Filter & Sort */}
-        <div className="mt-4 pt-4 border-t border-line/75 space-y-3">
+        {/* Search, Sort & Category Filter Strip */}
+        <div className="relative z-10 mt-4 pt-4 border-t border-emerald-brand/15 space-y-3">
           <div className="flex flex-col sm:flex-row gap-2.5">
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-emerald-brand" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="গেমের নাম বা বিষয় লিখুন..."
-                className="w-full h-10 rounded-xl border border-line bg-canvas pl-9 pr-9 text-sm text-ink placeholder:text-ink-muted/70 focus:outline-none focus:border-emerald-brand"
+                className="w-full h-10 rounded-xl border border-emerald-brand/20 bg-surface/95 pl-10 pr-9 text-sm text-ink placeholder:text-ink-muted/75 shadow-2xs focus:outline-none focus:border-emerald-brand"
               />
               {searchQuery && (
                 <button
@@ -754,29 +761,32 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
               )}
             </div>
 
-            <select
-              value={sortMode}
-              onChange={(e) => setSortMode(e.target.value as SortMode)}
-              aria-label="গেম সাজানোর ধরন"
-              className="h-10 rounded-xl border border-line bg-canvas px-3 text-xs sm:text-sm font-medium text-ink focus:outline-none focus:border-emerald-brand shrink-0"
-            >
-              <option value="order">সাজানো ক্রম</option>
-              <option value="favorites">প্রিয় গেম আগে</option>
-              <option value="popular">সবচেয়ে বেশি খেলা</option>
-              <option value="newest">সর্বশেষ যুক্ত</option>
-            </select>
+            <div className="relative shrink-0">
+              <Layers className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-emerald-brand" />
+              <select
+                value={sortMode}
+                onChange={(e) => setSortMode(e.target.value as SortMode)}
+                aria-label="গেম সাজানোর ধরন"
+                className="h-10 w-full sm:w-auto rounded-xl border border-emerald-brand/20 bg-surface/95 pl-9 pr-4 text-xs sm:text-sm font-semibold text-ink shadow-2xs focus:outline-none focus:border-emerald-brand"
+              >
+                <option value="order">সাজানো ক্রম</option>
+                <option value="favorites">প্রিয় গেম আগে</option>
+                <option value="popular">সবচেয়ে বেশি খেলা</option>
+                <option value="newest">সর্বশেষ যুক্ত</option>
+              </select>
+            </div>
           </div>
 
           {/* Horizontal Category & Favorites Filter Strip */}
           {items.length > 0 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <button
                 type="button"
                 onClick={() => setActiveCategory('all')}
-                className={`shrink-0 h-8 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`shrink-0 h-8 px-3.5 rounded-full border text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                   activeCategory === 'all'
-                    ? 'border-emerald-deep bg-emerald-deep text-white'
-                    : 'border-line bg-surface-subtle/70 text-ink hover:border-emerald-brand/50'
+                    ? 'border-emerald-deep hero-surface text-white'
+                    : 'border-brass-line/70 bg-surface/90 text-ink hover:border-emerald-brand/50'
                 }`}
               >
                 সব ({toBanglaDigits(items.length)})
@@ -784,12 +794,12 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveCategory(FAVORITES_FILTER)}
-                className={`shrink-0 inline-flex items-center gap-1 h-8 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`shrink-0 inline-flex items-center gap-1 h-8 px-3.5 rounded-full border text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                   activeCategory === FAVORITES_FILTER
-                    ? 'border-brass bg-brass text-white'
+                    ? 'border-brass bg-brass text-white shadow-xs'
                     : favoriteItemsCount > 0
                       ? 'border-brass-line bg-brass-tint text-brass hover:border-brass'
-                      : 'border-line bg-surface-subtle/70 text-ink hover:border-brass/60 hover:text-brass'
+                      : 'border-brass-line/80 bg-brass-tint/70 text-ink hover:border-brass hover:text-brass'
                 }`}
               >
                 <Star
@@ -806,10 +816,10 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
                   key={cat}
                   type="button"
                   onClick={() => setActiveCategory(cat)}
-                  className={`shrink-0 h-8 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`shrink-0 h-8 px-3.5 rounded-full border text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                     activeCategory === cat
-                      ? 'border-emerald-deep bg-emerald-deep text-white'
-                      : 'border-line bg-surface-subtle/70 text-ink hover:border-emerald-brand/50'
+                      ? 'border-emerald-deep hero-surface text-white'
+                      : 'border-brass-line/70 bg-brass-tint/55 text-ink hover:border-emerald-brand/50 hover:bg-surface'
                   }`}
                 >
                   {cat} ({toBanglaDigits(count)})
@@ -961,10 +971,10 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
                   aria-pressed={isFav}
                   aria-label={isFav ? 'প্রিয় তালিকা থেকে সরান' : 'প্রিয় তালিকায় যোগ করুন'}
                   title={isFav ? 'প্রিয় তালিকা থেকে সরান' : 'প্রিয় তালিকায় রাখুন'}
-                  className={`absolute top-2 right-2 z-10 flex h-8 w-8 items-center justify-center rounded-full border shadow-xs transition-colors cursor-pointer ${
+                  className={`absolute top-2.5 right-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border shadow-xs transition-all cursor-pointer ${
                     isFav
                       ? 'border-brass/70 bg-brass-tint text-brass'
-                      : 'border-line/85 bg-surface/90 text-ink-muted hover:border-brass/60 hover:text-brass'
+                      : 'border-line/80 bg-surface/95 text-ink-muted hover:border-brass/60 hover:text-brass'
                   }`}
                 >
                   <Star className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
@@ -977,12 +987,16 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
                   className="flex flex-1 flex-col text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-brand"
                 >
                   <div
-                    className={`relative flex h-28 sm:h-32 w-full items-center justify-center border-b ${getStageTone(
+                    className={`relative flex h-32 sm:h-36 w-full items-center justify-center overflow-hidden border-b ${getStageTone(
                       game.category,
                     )}`}
                   >
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -bottom-8 left-0 right-0 h-14 rounded-t-[100%] bg-white/30 dark:bg-white/[0.04]"
+                    />
                     <span
-                      className="text-5xl sm:text-[54px] leading-none select-none transition-transform duration-150 group-hover:scale-110"
+                      className="relative z-10 text-[54px] sm:text-[60px] leading-none select-none drop-shadow-xs transition-transform duration-150 group-hover:scale-110"
                       aria-hidden="true"
                     >
                       {game.emoji}
@@ -990,41 +1004,44 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
 
                     {/* Explicit "নতুন" badge for recent games */}
                     {showNew && !game.hidden && (
-                      <span className="absolute top-2 left-2 rounded-md bg-emerald-deep px-1.5 py-0.5 text-[10.5px] font-bold text-white shadow-xs">
+                      <span className="absolute top-2.5 left-2.5 z-10 rounded-md bg-emerald-deep px-2 py-0.5 text-[10.5px] font-bold text-white shadow-xs">
                         নতুন
                       </span>
                     )}
 
                     {/* Admin-only hidden status */}
                     {isAdmin && game.hidden && (
-                      <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-md bg-warn/90 px-1.5 py-0.5 text-[10.5px] font-bold text-white">
+                      <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 rounded-md bg-warn/90 px-2 py-0.5 text-[10.5px] font-bold text-white">
                         <EyeOff className="h-3 w-3" />
                         লুকানো
                       </span>
                     )}
 
-                    {/* Subtle play cue on hover */}
-                    <span className="absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-surface/90 text-emerald-deep border border-line shadow-xs opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                    {/* Crisp play button cue */}
+                    <span className="absolute bottom-2.5 right-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-surface/95 text-emerald-deep border border-line/80 shadow-xs transition-transform duration-150 group-hover:scale-105 group-hover:bg-emerald-deep group-hover:text-white group-hover:border-emerald-deep">
                       <Play className="h-3.5 w-3.5 fill-current ml-0.5" />
                     </span>
                   </div>
 
                   <div className="p-3 sm:p-3.5 flex-1 flex flex-col justify-between gap-1.5">
-                    <h3 className="text-[13.5px] sm:text-[15px] font-bold text-ink leading-snug line-clamp-2">
+                    <h3 className="text-[14px] sm:text-[15.5px] font-bold text-ink leading-snug line-clamp-2">
                       {game.title}
                     </h3>
-                    <p className="text-[11.5px] sm:text-xs text-ink-muted leading-snug tabular-nums">
-                      {game.category} · {toBanglaDigits(game.playCount)} বার খেলা
+                    <p className="inline-flex items-center gap-1.5 text-[11.5px] sm:text-xs text-ink-muted leading-snug tabular-nums min-w-0">
+                      <BookOpen className="h-3.5 w-3.5 text-emerald-brand shrink-0" aria-hidden="true" />
+                      <span className="truncate">
+                        {game.category} · {toBanglaDigits(game.playCount)} বার খেলা
+                      </span>
                     </p>
                   </div>
                 </button>
 
-                {/* Admin-only Compact Management Bar */}
+                {/* Admin-only Divided Management Bar */}
                 {isAdmin && (
-                  <div className="border-t border-line/75 bg-surface-subtle/50 px-2 py-1.5">
+                  <div className="border-t border-line/80 bg-surface-subtle/40 px-1.5 py-1">
                     {confirmingDelete ? (
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="text-[11px] font-semibold text-bad truncate pl-1">
+                      <div className="flex items-center justify-between gap-1.5 px-1 py-0.5">
+                        <span className="text-[11px] font-semibold text-bad truncate">
                           মুছে ফেলবেন?
                         </span>
                         <div className="flex items-center gap-1 shrink-0">
@@ -1032,7 +1049,7 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleConfirmDelete(game)}
-                            className="h-7 px-2 rounded-md bg-bad text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                            className="h-7 px-2.5 rounded-md bg-bad text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
                           >
                             হ্যাঁ
                           </button>
@@ -1040,15 +1057,15 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
                             type="button"
                             disabled={isBusy}
                             onClick={() => setPendingDeleteId(null)}
-                            className="h-7 px-2 rounded-md border border-line bg-surface text-ink text-[11px] font-semibold cursor-pointer"
+                            className="h-7 px-2.5 rounded-md border border-line bg-surface text-ink text-[11px] font-semibold cursor-pointer"
                           >
                             না
                           </button>
                         </div>
                       </div>
                     ) : (
-                      <div className="flex items-center justify-between gap-1">
-                        <div className="flex items-center gap-1">
+                      <div className="grid grid-cols-[1fr_1px_1.5fr] items-center gap-1">
+                        <div className="grid grid-cols-2 items-center">
                           <button
                             type="button"
                             disabled={!canMoveUp}
@@ -1061,7 +1078,7 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
                                   : 'আগে নিন'
                             }
                             aria-label="গেম আগে নিন"
-                            className="h-7 w-7 flex items-center justify-center rounded-md border border-line/80 bg-surface text-ink hover:border-emerald-brand/60 hover:text-emerald-deep disabled:border-transparent disabled:bg-transparent disabled:text-ink-muted disabled:opacity-25 cursor-pointer disabled:cursor-not-allowed transition-colors"
+                            className="h-8 flex items-center justify-center rounded-md text-emerald-deep hover:bg-surface disabled:text-ink-muted disabled:opacity-25 cursor-pointer disabled:cursor-not-allowed transition-colors"
                           >
                             {isBusy ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1081,20 +1098,22 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
                                   : 'পরে নিন'
                             }
                             aria-label="গেম পরে নিন"
-                            className="h-7 w-7 flex items-center justify-center rounded-md border border-line/80 bg-surface text-ink hover:border-emerald-brand/60 hover:text-emerald-deep disabled:border-transparent disabled:bg-transparent disabled:text-ink-muted disabled:opacity-25 cursor-pointer disabled:cursor-not-allowed transition-colors"
+                            className="h-8 flex items-center justify-center rounded-md text-emerald-deep hover:bg-surface disabled:text-ink-muted disabled:opacity-25 cursor-pointer disabled:cursor-not-allowed transition-colors"
                           >
                             <ArrowDown className="h-3.5 w-3.5" />
                           </button>
                         </div>
 
-                        <div className="flex items-center gap-0.5">
+                        <span className="h-4 w-px bg-line-strong/60" aria-hidden="true" />
+
+                        <div className="grid grid-cols-3 items-center">
                           <button
                             type="button"
                             disabled={isBusy}
                             onClick={() => openEditEditor(game)}
                             title="এডিট বা ফাইল পরিবর্তন"
                             aria-label="গেম এডিট করুন"
-                            className="h-7 w-7 flex items-center justify-center rounded-md text-ink-muted hover:text-emerald-brand hover:bg-surface cursor-pointer"
+                            className="h-8 flex items-center justify-center rounded-md text-ink-muted hover:text-emerald-brand hover:bg-surface cursor-pointer transition-colors"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
@@ -1104,7 +1123,7 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
                             onClick={() => void handleToggleHidden(game)}
                             title={game.hidden ? 'প্রকাশ করুন' : 'লুকান'}
                             aria-label={game.hidden ? 'গেম প্রকাশ করুন' : 'গেম লুকান'}
-                            className="h-7 w-7 flex items-center justify-center rounded-md text-ink-muted hover:text-warn hover:bg-surface cursor-pointer"
+                            className="h-8 flex items-center justify-center rounded-md text-ink-muted hover:text-warn hover:bg-surface cursor-pointer transition-colors"
                           >
                             {game.hidden ? (
                               <Eye className="h-3.5 w-3.5" />
@@ -1118,7 +1137,7 @@ export const GameRoomModal: React.FC<GameRoomModalProps> = ({
                             onClick={() => setPendingDeleteId(game.id)}
                             title="মুছে ফেলুন"
                             aria-label="গেম মুছে ফেলুন"
-                            className="h-7 w-7 flex items-center justify-center rounded-md text-ink-muted hover:text-bad hover:bg-bad-bg/60 cursor-pointer"
+                            className="h-8 flex items-center justify-center rounded-md text-ink-muted hover:text-bad hover:bg-bad-bg/60 cursor-pointer transition-colors"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
