@@ -1030,6 +1030,7 @@ export const PraggaLudoModal: React.FC<PraggaLudoModalProps> = ({
       setPhase('ONLINE_LOBBY');
       onToast?.(`রুম তৈরি হয়েছে! কোড: ${room.code}`);
     } catch (err) {
+      console.error('[Ludo Room Creation Error]:', err);
       const msg = formatLudoErrorMessage(err, 'রুম তৈরি করা যায়নি।');
       setOnlineError(msg);
       onToast?.(msg);

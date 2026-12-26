@@ -609,8 +609,7 @@ service cloud.firestore {
         ])
         && seat.uid is string && isValidId(seat.uid)
         && seat.name is string && seat.name.size() >= 1 && seat.name.size() <= 120
-        && !seat.name.matches('.*@.*')
-        && (!('username' in seat) || isValidUsername(seat.username))
+        && (!('username' in seat) || (seat.username is string && seat.username.size() >= 1 && seat.username.size() <= 30))
         && seat.color is string && (seat.color in ['green', 'gold', 'blue', 'red'])
         && seat.tokens is list && (seat.tokens.size() == 2 || seat.tokens.size() == 4)
         && seat.shields is number && seat.shields >= 0 && seat.shields <= 20
@@ -640,8 +639,7 @@ service cloud.firestore {
         && isValidRoomCode(data.code)
         && data.creatorUid is string && isValidId(data.creatorUid)
         && data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 120
-        && !data.creatorName.matches('.*@.*')
-        && (!('creatorUsername' in data) || isValidUsername(data.creatorUsername))
+        && (!('creatorUsername' in data) || (data.creatorUsername is string && data.creatorUsername.size() >= 1 && data.creatorUsername.size() <= 30))
         && data.isPublic is bool
         && data.tokensPerPlayer is number && (data.tokensPerPlayer == 2 || data.tokensPerPlayer == 4)
         && data.maxPlayers is number && data.maxPlayers >= 2 && data.maxPlayers <= 4
@@ -1623,14 +1621,7 @@ service cloud.firestore {
         && isSignedIn()
         && isValidLudoCodeEntry(incoming(), code)
         && incoming().creatorUid == request.auth.uid
-        && incoming().createdAt == request.time
-        && (
-          existsAfter(/databases/$(database)/documents/ludoRooms/$(incoming().roomId))
-          || (
-            exists(/databases/$(database)/documents/ludoRooms/$(incoming().roomId))
-            && get(/databases/$(database)/documents/ludoRooms/$(incoming().roomId)).data.creatorUid == request.auth.uid
-          )
-        );
+        && incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isValidRoomCode(code)
         && (isAdmin() || (isSignedIn() && existing().creatorUid == request.auth.uid));
